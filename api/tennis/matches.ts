@@ -1,0 +1,26 @@
+import { fetchUpcomingMatchesFromEspnDirect } from '../../src/services/espnLiveService';
+import { DEFAULT_MODEL_WEIGHTS } from '../../src/utils/supervisedEngine';
+
+export default async function handler(req: any, res: any) {
+  try {
+    let weights = DEFAULT_MODEL_WEIGHTS;
+    if (req.query?.weights) {
+      try {
+        weights = JSON.parse(req.query.weights as string);
+      } catch (e) {}
+    }
+
+    const matches = await fetchUpcomingMatchesFromEspnDirect(weights);
+
+    res.status(200).json({
+      success: true,
+      count: matches.length,
+      isRealData: true,
+      onlyUpcoming: true,
+      source: 'ESPN Live API (Vercel Serverless)',
+      matches,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to fetch matches', message: err?.message });
+  }
+}

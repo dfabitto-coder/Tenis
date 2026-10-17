@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>Remix Tenis en Vivo y Predicciones</title>
+    <meta name="description" content="Análisis y predicciones de los 10 principales partidos de tenis del día con IA, estadísticas en tiempo real y calibración supervisada." />
+    <meta property="og:title" content="Remix Tenis en Vivo y Predicciones" />
+    <meta property="og:description" content="Análisis y predicciones de los 10 principales partidos de tenis del día con IA, estadísticas en tiempo real y calibración supervisada." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0b0f17" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AcePredict" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // Gracefully handle Vite dev HMR WebSocket disconnection in AI Studio iframe sandbox
+      (function() {
+        const origError = console.error;
+        console.error = function(...args) {
+          const msg = args.map(function(a) {
+            return (a && (a.message || a.stack)) || String(a);
+          }).join(' ');
+          if (msg.includes('WebSocket') || msg.includes('ws') || msg.includes('closed without opened') || msg.includes('[vite]')) {
+            return;
+          }
+          origError.apply(console, args);
+        };
+
+        const origWarn = console.warn;
+        console.warn = function(...args) {
+          const msg = args.map(function(a) {
+            return (a && (a.message || a.stack)) || String(a);
+          }).join(' ');
+          if (msg.includes('WebSocket') || msg.includes('ws') || msg.includes('closed without opened') || msg.includes('[vite]')) {
+            return;
+          }
+          origWarn.apply(console, args);
+        };
+
+        window.addEventListener('error', function(e) {
+          const msg = (e && (e.message || (e.error && e.error.message))) || '';
+          if (msg.includes('WebSocket') || msg.includes('closed without opened') || msg.includes('[vite]')) {
+            if (e.preventDefault) e.preventDefault();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+            return true;
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function(e) {
+          const reason = (e && e.reason && (e.reason.message || String(e.reason))) || '';
+          if (reason.includes('WebSocket') || reason.includes('closed without opened') || reason.includes('[vite]')) {
+            if (e.preventDefault) e.preventDefault();
+            return true;
+          }
+        }, true);
+
+        // Dummy WebSocket handler for vite-hmr to prevent abrupt connection termination errors
+        if (typeof window !== 'undefined' && window.WebSocket) {
+          const RealWebSocket = window.WebSocket;
+          class ViteSilentWebSocket extends EventTarget {
+            static CONNECTING = 0;
+            static OPEN = 1;
+            static CLOSING = 2;
+            static CLOSED = 3;
+            CONNECTING = 0;
+            OPEN = 1;
+            CLOSING = 2;
+            CLOSED = 3;
+            readyState = 1;
+            url = '';
+            protocol = 'vite-hmr';
+            extensions = '';
+            bufferedAmount = 0;
+            binaryType = 'blob';
+            onopen = null;
+            onclose = null;
+            onerror = null;
+            onmessage = null;
+
+            constructor(url, protocols) {
+              super();
+              this.url = String(url);
+              Promise.resolve().then(() => {
+                const ev = new Event('open');
+                if (this.onopen) this.onopen(ev);
+                this.dispatchEvent(ev);
+              });
+            }
+            send() {}
+            close() {
+              this.readyState = 3;
+              const ev = new CloseEvent('close', { wasClean: true, code: 1000, reason: 'Normal Closure' });
+              if (this.onclose) this.onclose(ev);
+              this.dispatchEvent(ev);
+            }
+          }
+
+          window.WebSocket = function(url, protocols) {
+            const isVite = (protocols === 'vite-hmr' || (Array.isArray(protocols) && protocols.includes('vite-hmr')) || (typeof url === 'string' && (url.includes('vite') || url.includes('3000'))));
+            if (isVite) {
+              return new ViteSilentWebSocket(url, protocols);
+            }
+            return new RealWebSocket(url, protocols);
+          };
+          window.WebSocket.CONNECTING = 0;
+          window.WebSocket.OPEN = 1;
+          window.WebSocket.CLOSING = 2;
+          window.WebSocket.CLOSED = 3;
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

@@ -1,0 +1,2089 @@
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { fireCelebration } from './utils/confetti';
+import {
+  TennisMatch,
+  ModelWeights,
+  FeedbackLogEntry,
+  PushNotificationSettings,
+  FinishedMatchResult,
+  PlayerInjuryAlert,
+  getMatchCircuit,
+} from './types/tennis';
+import {
+  loadModelWeights,
+  saveModelWeights,
+  loadFeedbackLogs,
+  saveFeedbackLogs,
+  updateWeightsWithFeedback,
+  computeMatchPrediction,
+  sortMatchesByProbability,
+  DEFAULT_MODEL_WEIGHTS,
+} from './utils/supervisedEngine';
+import { exportCalibrationJSON } from './utils/calibrationBackup';
+import { fetchUpcomingMatchesFromEspnDirect, fetchUpcomingAndFinishedFromEspnDirect } from './services/espnLiveService';
+import { INITIAL_REAL_MATCHES } from './data/realTennisData';
+import { Header } from './components/Header';
+import { SupervisedCalibrationBanner } from './components/SupervisedCalibrationBanner';
+import { MatchCard } from './components/MatchCard';
+import { PushNotificationModal } from './components/PushNotificationModal';
+import { H2HSimulatorModal } from './components/H2HSimulatorModal';
+import { LearningHistoryModal } from './components/LearningHistoryModal';
+import { CloudSyncModal } from './components/CloudSyncModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { RecommendedBetsSection, OddsFilterType } from './components/RecommendedBetsSection';
+import { RiskProfileManager } from './components/RiskProfileManager';
+import {
+  getOddsForMatches,
+  MatchOddsComparison,
+  getSavedOddsApiKey,
+  getSavedBankroll,
+  getOrCreateMatchOdds,
+  loadRiskProfileSettings,
+  saveRiskProfileSettings,
+  loadSemaphoreThresholds,
+  saveSemaphoreThresholds,
+  RiskProfileSettings,
+  SemaphoreThresholds,
+} from './services/oddsService';
+import { playSuccessChime, playMissChime } from './utils/audioChime';
+import { getSavedSyncKey, saveToCloud, loadFromCloud } from './services/cloudSyncService';
+import { subscribeToNotificationBanners, AppNotificationPayload, triggerNotification, registerServiceWorker } from './utils/notifications';
+import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw } from 'lucide-react';
+
+const STORAGE_KEY_MATCHES = 'acepredict_upcoming_matches_v2';
+const STORAGE_KEY_TOP10_VALIDATION = 'acepredict_top10_validation_v2';
+const STORAGE_KEY_THEME = 'acepredict_theme';
+const STORAGE_KEY_PUSH_SETTINGS = 'acepredict_push_settings_v3';
+const STORAGE_KEY_PUSH_FALLBACK = 'acepredict_push_settings';
+
+// Strictly purges phantom matches and deduplicates fixtures & players
+function cleanAndDeduplicateMatches(matchesList: TennisMatch[]): TennisMatch[] {
+  const seenMatchups = new Set<string>();
+  const seenPlayers = new Set<string>();
+  const result: TennisMatch[] = [];
+
+  for (const m of matchesList) {
+    if (!m || !m.player1 || !m.player2) continue;
+    const n1 = (m.player1.name || '').trim();
+    const n2 = (m.player2.name || '').trim();
+    if (!n1 || !n2) continue;
+
+    const norm1 = n1.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const norm2 = n2.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    // Remove non-existent/phantom or already finished matches
+    if (
+      (norm1.includes('goffin') && norm2.includes('zverev')) ||
+      (norm2.includes('goffin') && norm1.includes('zverev')) ||
+      (norm1.includes('shelton') && (norm2.includes('baena') || norm2.includes('carball'))) ||
+      (norm2.includes('shelton') && (norm1.includes('baena') || norm1.includes('carball'))) ||
+      (norm1.includes('shelton') && norm2.includes('altmaier')) ||
+      (norm2.includes('shelton') && norm1.includes('altmaier')) ||
+      (norm1.includes('shelton') && norm2.includes('gea')) ||
+      (norm2.includes('shelton') && norm1.includes('gea')) ||
+      (norm1.includes('bublik') && norm2.includes('zverev')) ||
+      (norm2.includes('bublik') && norm1.includes('zverev')) ||
+      m.id === 'match-atp-04' ||
+      m.id === 'match-atp-08' ||
+      m.id === 'espn-184920' ||
+      m.id === 'espn-184943' ||
+      m.id === 'espn-184959'
+    ) {
+      continue;
+    }
+
+    // Deduplicate pair: active matches deduplicate by matchup; historical matches preserve distinct games
+    const isCompleted = m.userFeedback && m.userFeedback !== 'pending';
+    const matchupKey = isCompleted
+      ? `${m.id}_${m.isoDate || m.scheduledTime || ''}`
+      : [norm1, norm2].sort().join('_vs_');
+
+    if (seenMatchups.has(matchupKey)) {
+      continue;
+    }
+
+    // For active/pending matches, each player has only 1 match in the immediate queue
+    if (!isCompleted) {
+      if (seenPlayers.has(norm1) || seenPlayers.has(norm2)) {
+        continue;
+      }
+      seenPlayers.add(norm1);
+      seenPlayers.add(norm2);
+    }
+
+    seenMatchups.add(matchupKey);
+    result.push(m);
+  }
+
+  return result;
+}
+
+export default function App() {
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_KEY_THEME);
+      return saved !== null ? saved === 'dark' : true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem(STORAGE_KEY_THEME, 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem(STORAGE_KEY_THEME, 'light');
+    }
+  }, [isDark]);
+
+  // Model Weights & Feedback Logs
+  const [weights, setWeights] = useState<ModelWeights>(() => loadModelWeights());
+  const [feedbackLogs, setFeedbackLogs] = useState<FeedbackLogEntry[]>(() => loadFeedbackLogs());
+
+  // Matches State with instant fallback so it never appears empty
+  const [matches, setMatches] = useState<TennisMatch[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_MATCHES);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const cleaned = cleanAndDeduplicateMatches(parsed);
+            if (cleaned.length > 0) return cleaned;
+          }
+        }
+      } catch (e) {}
+    }
+    return cleanAndDeduplicateMatches(INITIAL_REAL_MATCHES);
+  });
+
+  // Top 5 persistent validation queue (strictly Top 5 matches saved for user feedback and outcome verification)
+  const [validationTop10, setValidationTop10] = useState<TennisMatch[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_TOP10_VALIDATION);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const pending = parsed.filter((m: TennisMatch) => m.userFeedback === 'pending');
+            const completed = parsed
+              .filter((m: TennisMatch) => m.userFeedback !== 'pending')
+              .map((m: TennisMatch) => ({
+                ...m,
+                status: 'finished' as const,
+                scheduledTime: m.finalScore ? `Finalizado (${m.finalScore})` : 'Finalizado',
+              }));
+            return [...cleanAndDeduplicateMatches(pending).slice(0, 5), ...completed];
+          }
+        }
+      } catch (e) {}
+    }
+    return sortMatchesByProbability(cleanAndDeduplicateMatches(INITIAL_REAL_MATCHES)).slice(0, 5);
+  });
+
+  // Purge phantom/stale matches while preserving all validated historical records
+  useEffect(() => {
+    setMatches((prev) => {
+      const cleaned = cleanAndDeduplicateMatches(prev);
+      try {
+        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(cleaned));
+      } catch (e) {}
+      return cleaned;
+    });
+    setValidationTop10((prev) => {
+      const pending = prev.filter((m) => m.userFeedback === 'pending');
+      const completed = prev
+        .filter((m) => m.userFeedback !== 'pending')
+        .map((m) => ({
+          ...m,
+          status: 'finished' as const,
+          scheduledTime: m.finalScore ? `Finalizado (${m.finalScore})` : 'Finalizado',
+        }));
+      const cleanedPending = cleanAndDeduplicateMatches(pending).slice(0, 5);
+      const combined = [...cleanedPending, ...completed];
+      try {
+        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
+      } catch (e) {}
+      return combined;
+    });
+  }, []);
+  const [circuitFilter, setCircuitFilter] = useState<'all' | 'atp' | 'wta'>('all');
+  const [filterCategory, setFilterCategory] = useState<'top5' | 'all' | 'live' | 'pending'>('top5');
+  const [validationSubFilter, setValidationSubFilter] = useState<'all' | 'pending' | 'completed'>('pending');
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isPushOpen, setIsPushOpen] = useState(false);
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false);
+  const [activeSyncEmail, setActiveSyncEmail] = useState<string>(() => getSavedSyncKey());
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pushBanner, setPushBanner] = useState<AppNotificationPayload | null>(null);
+
+  // Market Odds, Risk Profiles & 1/4 Kelly Value Betting Layer
+  const [riskSettings, setRiskSettings] = useState<RiskProfileSettings>(() => loadRiskProfileSettings());
+  const [semaphoreThresholds, setSemaphoreThresholds] = useState<SemaphoreThresholds>(() => loadSemaphoreThresholds());
+
+  const handleUpdateRiskSettings = useCallback((newSettings: RiskProfileSettings) => {
+    setRiskSettings(newSettings);
+    saveRiskProfileSettings(newSettings);
+  }, []);
+
+  const handleUpdateSemaphoreThresholds = useCallback((newThresholds: SemaphoreThresholds) => {
+    setSemaphoreThresholds(newThresholds);
+    saveSemaphoreThresholds(newThresholds);
+  }, []);
+
+  const [oddsMap, setOddsMap] = useState<Map<string, MatchOddsComparison>>(new Map());
+  const [bankroll, setBankroll] = useState<number>(() => getSavedBankroll());
+  const [oddsApiKey, setOddsApiKey] = useState<string>(() => getSavedOddsApiKey());
+  const [isLoadingOdds, setIsLoadingOdds] = useState<boolean>(false);
+  const [oddsStatusFilter, setOddsStatusFilter] = useState<OddsFilterType>('all');
+
+  const fetchOddsForCurrentMatches = useCallback(async () => {
+    // Generate and sync live odds for ALL matches across the entire tournament circuit
+    const allMatchesMap = new Map<string, TennisMatch>();
+    validationTop10.forEach((m) => allMatchesMap.set(m.id, m));
+    matches.forEach((m) => allMatchesMap.set(m.id, m));
+    const finalPool = Array.from(allMatchesMap.values());
+
+    if (finalPool.length === 0) return;
+
+    setIsLoadingOdds(true);
+    try {
+      const results = await getOddsForMatches(
+        finalPool,
+        bankroll,
+        false,
+        riskSettings,
+        semaphoreThresholds
+      );
+      setOddsMap(results);
+    } catch (e) {
+      console.warn('Could not refresh odds:', e);
+    } finally {
+      setIsLoadingOdds(false);
+    }
+  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds]);
+
+  // Sync odds when validation pool changes or on startup
+  useEffect(() => {
+    fetchOddsForCurrentMatches();
+  }, [fetchOddsForCurrentMatches]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToNotificationBanners((payload) => {
+      setPushBanner(payload);
+      setTimeout(() => {
+        setPushBanner((curr) => (curr === payload ? null : curr));
+      }, 6000);
+    });
+    return unsubscribe;
+  }, []);
+
+  const [pushSettings, setPushSettings] = useState<PushNotificationSettings>(() => {
+    let hasGranted = false;
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      hasGranted = Notification.permission === 'granted';
+    }
+    const defaults: PushNotificationSettings = {
+      enabled: hasGranted,
+      advanceMinutes: 15,
+      matchStart: true,
+      notifyOnLiveStart: true,
+      notifyOnFinish: true,
+      notifyOnCancellation: true,
+      notifyOnInjuryAlert: true,
+      highConfidenceOnly: true,
+      confidenceThreshold: 70,
+      liveScoreChanges: true,
+      requestFeedbackOnFinish: true,
+      soundEnabled: true,
+      autoValidationEnabled: true,
+    };
+
+    if (typeof window !== 'undefined') {
+      try {
+        const saved =
+          localStorage.getItem(STORAGE_KEY_PUSH_SETTINGS) ||
+          localStorage.getItem(STORAGE_KEY_PUSH_FALLBACK) ||
+          localStorage.getItem('acepredict_push_settings_v2');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return {
+            ...defaults,
+            ...parsed,
+            enabled: hasGranted ? true : (parsed.enabled ?? defaults.enabled),
+          };
+        }
+      } catch (e) {}
+    }
+    return defaults;
+  });
+
+  const matchesRef = useRef<TennisMatch[]>(matches);
+  matchesRef.current = matches;
+  const validationTop10Ref = useRef<TennisMatch[]>(validationTop10);
+  validationTop10Ref.current = validationTop10;
+  const weightsRef = useRef<ModelWeights>(weights);
+  weightsRef.current = weights;
+  const feedbackLogsRef = useRef<FeedbackLogEntry[]>(feedbackLogs);
+  feedbackLogsRef.current = feedbackLogs;
+  const pushSettingsRef = useRef<PushNotificationSettings>(pushSettings);
+  pushSettingsRef.current = pushSettings;
+
+  useEffect(() => {
+    registerServiceWorker();
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'granted') {
+        setPushSettings((prev) => {
+          const updated = { ...prev, enabled: true };
+          try {
+            localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(updated));
+            localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+      }
+    }
+  }, []);
+
+  // Background Cloud Sync Check for Connected User on startup (never wipe data)
+  useEffect(() => {
+    const email = getSavedSyncKey();
+    if (email && email.includes('@')) {
+      loadFromCloud(email)
+        .then((res) => {
+          if (res.success) {
+            if (res.weights) {
+              const safeWeights = { ...DEFAULT_MODEL_WEIGHTS, ...res.weights };
+              setWeights(safeWeights);
+              saveModelWeights(safeWeights);
+
+              // Immediately recalculate predictions across all matches with calibrated weights!
+              setMatches((prev) => {
+                const updated = prev.map((m) => ({
+                  ...m,
+                  aiPrediction: computeMatchPrediction(m, safeWeights),
+                }));
+                const cleaned = cleanAndDeduplicateMatches(updated);
+                try {
+                  localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(cleaned));
+                } catch (e) {}
+                return cleaned;
+              });
+
+              setValidationTop10((prev) => {
+                const updated = prev.map((m) => ({
+                  ...m,
+                  aiPrediction: computeMatchPrediction(m, safeWeights),
+                }));
+                const pending = updated.filter((m) => m.userFeedback === 'pending');
+                const completed = updated.filter((m) => m.userFeedback !== 'pending');
+                const cleanedPending = cleanAndDeduplicateMatches(pending).slice(0, 5);
+                const combined = [...cleanedPending, ...completed];
+                try {
+                  localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
+                } catch (e) {}
+                return combined;
+              });
+            }
+            if (res.feedbackLogs && res.feedbackLogs.length > 0) {
+              setFeedbackLogs(res.feedbackLogs);
+              saveFeedbackLogs(res.feedbackLogs);
+            }
+            if (res.pushSettings) {
+              setPushSettings((prev) => {
+                const merged = { ...prev, ...res.pushSettings };
+                try {
+                  localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(merged));
+                  localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(merged));
+                } catch (e) {}
+                return merged;
+              });
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  const handleUpdatePushSettings = useCallback((newSettings: PushNotificationSettings) => {
+    setPushSettings(newSettings);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(newSettings));
+        localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(newSettings));
+      } catch (e) {}
+    }
+    const email = getSavedSyncKey();
+    if (email) {
+      saveToCloud(email, weights, feedbackLogs, undefined, newSettings).catch(() => {});
+    }
+  }, [weights, feedbackLogs]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(pushSettings));
+        localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(pushSettings));
+      } catch (e) {}
+    }
+  }, [pushSettings]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
+  // Automatic Machine-Learning Validation from finished official results across ALL predicted matches
+  const autoValidateWithResults = useCallback(
+    (finishedList: FinishedMatchResult[]) => {
+      if (!finishedList || finishedList.length === 0) return 0;
+
+      const norm = (s: string) =>
+        s
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]/g, '');
+
+      let count = 0;
+      let top5Count = 0;
+      let curWeights = weightsRef.current;
+      let curLogs = feedbackLogsRef.current;
+
+      // 1. Gather all predicted matches across the app (both from general circuit matches and validationTop10)
+      const allCandidatesMap = new Map<string, TennisMatch>();
+      matchesRef.current.forEach((m) => allCandidatesMap.set(m.id, m));
+      validationTop10Ref.current.forEach((m) => allCandidatesMap.set(m.id, m));
+      const allCandidates = Array.from(allCandidatesMap.values());
+
+      const matchUpdateMap = new Map<
+        string,
+        { outcome: 'hit' | 'miss' | 'void'; winnerName: string; score: string; actualWinnerId?: string }
+      >();
+
+      for (const match of allCandidates) {
+        // Skip already validated matches, phantom matches, or matches already recorded in feedback logs
+        if (match.userFeedback && match.userFeedback !== 'pending') continue;
+        if (match.id === 'espn-184959') continue;
+        if (curLogs.some((l) => l.matchId === match.id)) continue;
+
+        const p1Norm = norm(match.player1.name);
+        const p2Norm = norm(match.player2.name);
+        const p1Short = norm(match.player1.shortName || '');
+        const p2Short = norm(match.player2.shortName || '');
+
+        const found = finishedList.find((f) => {
+          const fp1 = norm(f.p1Name);
+          const fp2 = norm(f.p2Name);
+          return (
+            (fp1.includes(p1Norm) || p1Norm.includes(fp1) || (p1Short && fp1.includes(p1Short))) &&
+            (fp2.includes(p2Norm) || p2Norm.includes(fp2) || (p2Short && fp2.includes(p2Short)))
+          ) || (
+            (fp1.includes(p2Norm) || p2Norm.includes(fp1) || (p2Short && fp1.includes(p2Short))) &&
+            (fp2.includes(p1Norm) || p1Norm.includes(fp2) || (p1Short && fp2.includes(p1Short)))
+          );
+        });
+
+        if (found) {
+          count++;
+          const isTop5 = validationTop10Ref.current.some((v) => v.id === match.id);
+          if (isTop5) top5Count++;
+
+          let outcome: 'hit' | 'miss' | 'void' = 'hit';
+          if (found.isRetired) {
+            outcome = 'void';
+          } else {
+            const winNorm = norm(found.winnerName);
+            const predWinnerName =
+              match.aiPrediction.predictedWinnerId === match.player1.id
+                ? match.player1.name
+                : match.player2.name;
+            const predNorm = norm(predWinnerName);
+            const wasPredicted = winNorm.includes(predNorm) || predNorm.includes(winNorm);
+            outcome = wasPredicted ? 'hit' : 'miss';
+          }
+
+          const actualWinnerId =
+            outcome === 'void'
+              ? undefined
+              : norm(found.winnerName).includes(p1Norm)
+              ? match.player1.id
+              : match.player2.id;
+
+          // Supervised gradient descent calibration
+          const { updatedWeights, logEntry } = updateWeightsWithFeedback(
+            curWeights,
+            match,
+            outcome,
+            actualWinnerId
+          );
+
+          logEntry.autoValidated = true;
+          logEntry.isTop5 = isTop5;
+          logEntry.circuit = match.tour || (match.tournament?.toLowerCase().includes('wta') ? 'WTA' : 'ATP');
+          logEntry.notes = `[${isTop5 ? 'Top 5' : 'Circuito'} • ESPN Oficial] Marcador: ${found.score}. Ganó: ${found.winnerName}. ${logEntry.notes || ''}`;
+
+          curWeights = updatedWeights;
+          curLogs = [logEntry, ...curLogs];
+
+          matchUpdateMap.set(match.id, {
+            outcome,
+            winnerName: found.winnerName,
+            score: found.score,
+            actualWinnerId,
+          });
+
+          // Sound & celebration feedback for user
+          if (pushSettings.soundEnabled) {
+            if (outcome === 'hit') {
+              playSuccessChime();
+              fireCelebration();
+            } else if (outcome === 'miss') {
+              playMissChime();
+            }
+          }
+
+          if (pushSettings.notifyOnFinish) {
+            triggerNotification(
+              {
+                title:
+                  outcome === 'hit'
+                    ? (isTop5 ? '🏆 ¡Top 5 ACERTADO y Auto-Validado!' : '✅ ¡Pronóstico Acertado y Calibrado!')
+                    : outcome === 'void'
+                    ? '⚖️ Partido Retirado / Anulado'
+                    : '❌ Pronóstico Ajustado por Descenso de Gradiente',
+                body: `${match.player1.name} vs ${match.player2.name}: ${found.score}. Ganó ${found.winnerName}. Modelo recalibrado (Iteración #${updatedWeights.iterationsCount}).`,
+                icon: '/pwa-192x192.png',
+              },
+              { soundEnabled: pushSettings.soundEnabled }
+            );
+          }
+        }
+      }
+
+      if (count > 0) {
+        setWeights(curWeights);
+        setFeedbackLogs(curLogs);
+        saveModelWeights(curWeights);
+        saveFeedbackLogs(curLogs);
+
+        // Update main matches list with freshly calibrated weights
+        setMatches((prev) => {
+          const updated = prev.map((item) => {
+            const update = matchUpdateMap.get(item.id);
+            if (update) {
+              return {
+                ...item,
+                userFeedback: update.outcome,
+                autoValidated: true,
+                actualWinnerName: update.winnerName,
+                finalScore: update.score,
+                status: 'finished' as const,
+                scheduledTime: update.score ? `Finalizado (${update.score})` : 'Finalizado',
+                aiPrediction: computeMatchPrediction(item, curWeights),
+              };
+            }
+            return {
+              ...item,
+              aiPrediction: computeMatchPrediction(item, curWeights),
+            };
+          });
+          const sorted = sortMatchesByProbability(cleanAndDeduplicateMatches(updated));
+          try {
+            localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
+          } catch (e) {}
+          return sorted;
+        });
+
+        // Update validationTop10 queue: preserve top 5 priority while recording finished results
+        setValidationTop10((prev) => {
+          const updated = prev.map((item) => {
+            const update = matchUpdateMap.get(item.id);
+            if (update) {
+              return {
+                ...item,
+                userFeedback: update.outcome,
+                autoValidated: true,
+                actualWinnerName: update.winnerName,
+                finalScore: update.score,
+                status: 'finished' as const,
+                scheduledTime: update.score ? `Finalizado (${update.score})` : 'Finalizado',
+                aiPrediction: computeMatchPrediction(item, curWeights),
+              };
+            }
+            return {
+              ...item,
+              aiPrediction: computeMatchPrediction(item, curWeights),
+            };
+          });
+          try {
+            localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
+          } catch (e) {}
+          return updated;
+        });
+
+        // Auto cloud save for user's personal account
+        const email = getSavedSyncKey();
+        if (email) {
+          saveToCloud(email, curWeights, curLogs).catch((e) =>
+            console.warn('Auto cloud sync err', e)
+          );
+        }
+
+        showToast(
+          top5Count > 0
+            ? `🤖 [Auto-Validación]: ${count} partido(s) validados (${top5Count} en Top 5). Modelo calibrado a Iteración #${curWeights.iterationsCount}.`
+            : `🤖 [Aprendizaje Global]: ${count} partido(s) del circuito validados. Modelo recalibrado a Iteración #${curWeights.iterationsCount}.`
+        );
+      }
+
+      return count;
+    },
+    [pushSettings.soundEnabled, pushSettings.notifyOnFinish, showToast]
+  );
+
+  // Fetch strictly UPCOMING or LIVE matches from ESPN API (Dual source: server route + client-side direct ESPN)
+  const fetchLiveMatches = useCallback(
+    async (force = false) => {
+      setIsRefreshing(true);
+      let incomingMatches: TennisMatch[] = [];
+      let incomingFinished: FinishedMatchResult[] = [];
+
+      // 1. Attempt local or serverless endpoint
+      try {
+        const res = await fetch(
+          `/api/tennis/matches?forceRefresh=${force}&weights=${encodeURIComponent(
+            JSON.stringify(weights)
+          )}`
+        );
+        if (res.ok) {
+          const contentType = res.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            const data = await res.json();
+            if (data.matches && Array.isArray(data.matches) && data.matches.length > 0) {
+              incomingMatches = data.matches;
+            }
+            if (data.finishedResults && Array.isArray(data.finishedResults)) {
+              incomingFinished = data.finishedResults;
+            }
+          }
+        }
+      } catch (apiErr) {
+        console.warn('Backend API unavailable, using direct client-side ESPN API:', apiErr);
+      }
+
+      // 2. Direct client-side fetch from ESPN API (CORS is open on site.api.espn.com)
+      if (incomingMatches.length === 0) {
+        try {
+          const direct = await fetchUpcomingAndFinishedFromEspnDirect(weights);
+          if (direct.matches && direct.matches.length > 0) {
+            incomingMatches = direct.matches;
+          }
+          if (direct.finishedResults && direct.finishedResults.length > 0) {
+            incomingFinished = direct.finishedResults;
+          }
+        } catch (directErr) {
+          console.warn('Client-side ESPN fetch failed, falling back to local dataset:', directErr);
+        }
+      }
+
+      // 3. Fallback to initial real tennis data if network failed completely (offline)
+      if (incomingMatches.length === 0) {
+        incomingMatches = INITIAL_REAL_MATCHES.map((m) => ({
+          ...m,
+          aiPrediction: computeMatchPrediction(m, weights),
+        }));
+      }
+
+      if (incomingMatches.length > 0) {
+        const cleanedIncoming = cleanAndDeduplicateMatches(incomingMatches);
+        const sortedIncoming = sortMatchesByProbability(cleanedIncoming);
+
+        setMatches((current) => {
+          const feedbackMap = new Map(current.map((c) => [c.id, c.userFeedback]));
+          const merged = sortedIncoming.map((m: TennisMatch) => ({
+            ...m,
+            userFeedback: feedbackMap.get(m.id) || m.userFeedback || 'pending',
+            aiPrediction: computeMatchPrediction(m, weights),
+          }));
+          const cleaned = cleanAndDeduplicateMatches(merged);
+          const sorted = sortMatchesByProbability(cleaned);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
+          }
+          return sorted;
+        });
+
+        // Refresh Top 5 pending matches in validation queue with fresh incoming live matches
+        setValidationTop10((prev) => {
+          const completed = prev.filter(
+            (m) => m.userFeedback && m.userFeedback !== 'pending' && m.id !== 'espn-184959'
+          );
+          const freshPending = sortedIncoming
+            .filter((m) => m.status !== 'finished' && m.id !== 'espn-184959')
+            .slice(0, 5)
+            .map((m) => ({
+              ...m,
+              userFeedback: 'pending' as const,
+              aiPrediction: computeMatchPrediction(m, weights),
+            }));
+          const combined = [...freshPending, ...completed];
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
+          }
+          return combined;
+        });
+
+        if (force) {
+          showToast('Partidos actualizados con éxito desde ESPN.');
+        }
+      }
+
+      // Auto-validate any finished matches if feature enabled
+      if (incomingFinished.length > 0 && pushSettings.autoValidationEnabled) {
+        autoValidateWithResults(incomingFinished);
+      }
+
+      setIsRefreshing(false);
+      return incomingFinished;
+    },
+    [weights, pushSettings.autoValidationEnabled, autoValidateWithResults, showToast]
+  );
+
+  useEffect(() => {
+    fetchLiveMatches(true);
+  }, []);
+
+  useEffect(() => {
+    saveModelWeights(weights);
+  }, [weights]);
+
+  useEffect(() => {
+    saveFeedbackLogs(feedbackLogs);
+  }, [feedbackLogs]);
+
+  // Accumulate and preserve Top 5 prioritized matches in the validation queue
+  useEffect(() => {
+    if (matches.length > 0) {
+      setValidationTop10((prev) => {
+        const hasRealEspnMatches = matches.some((m) => m.id.startsWith('espn-'));
+        const top5Source = sortMatchesByProbability(
+          hasRealEspnMatches ? matches.filter((m) => m.id.startsWith('espn-')) : matches
+        ).slice(0, 5);
+
+        const map = new Map<string, TennisMatch>();
+
+        // 1. Preserve all completed/validated historical matches permanently
+        prev.forEach((old) => {
+          if (old.userFeedback && old.userFeedback !== 'pending') {
+            map.set(old.id, {
+              ...old,
+              status: 'finished' as const,
+              scheduledTime: old.finalScore ? `Finalizado (${old.finalScore})` : 'Finalizado',
+            });
+            return;
+          }
+
+          // If real ESPN matches are active, discard old placeholder dummy matches ('match-atp-*') from pending
+          if (hasRealEspnMatches && old.id.startsWith('match-')) {
+            return;
+          }
+
+          const n1 = (old.player1?.name || '').toLowerCase();
+          const n2 = (old.player2?.name || '').toLowerCase();
+          if (
+            old.id === 'match-atp-04' ||
+            old.id === 'match-atp-08' ||
+            old.id === 'espn-184920' ||
+            old.id === 'espn-184943' ||
+            (n1.includes('goffin') && n2.includes('zverev')) ||
+            (n2.includes('goffin') && n1.includes('zverev')) ||
+            (n1.includes('shelton') && (n2.includes('baena') || n2.includes('carball'))) ||
+            (n2.includes('shelton') && (n1.includes('baena') || n1.includes('carball'))) ||
+            (n1.includes('shelton') && n2.includes('altmaier')) ||
+            (n2.includes('shelton') && n1.includes('altmaier')) ||
+            (n1.includes('shelton') && n2.includes('gea')) ||
+            (n2.includes('shelton') && n1.includes('gea'))
+          ) {
+            return;
+          }
+          map.set(old.id, {
+            ...old,
+            aiPrediction: computeMatchPrediction(old, weights),
+          });
+        });
+
+        // 2. Add or update incoming Top 5 matches from current session
+        top5Source.forEach((m) => {
+          const n1 = (m.player1?.name || '').toLowerCase();
+          const n2 = (m.player2?.name || '').toLowerCase();
+          if (
+            m.id === 'match-atp-04' ||
+            m.id === 'match-atp-08' ||
+            m.id === 'espn-184920' ||
+            m.id === 'espn-184943' ||
+            (n1.includes('goffin') && n2.includes('zverev')) ||
+            (n2.includes('goffin') && n1.includes('zverev')) ||
+            (n1.includes('shelton') && (n2.includes('baena') || n2.includes('carball'))) ||
+            (n2.includes('shelton') && (n1.includes('baena') || n1.includes('carball'))) ||
+            (n1.includes('shelton') && n2.includes('altmaier')) ||
+            (n2.includes('shelton') && n1.includes('altmaier')) ||
+            (n1.includes('shelton') && n2.includes('gea')) ||
+            (n2.includes('shelton') && n1.includes('gea'))
+          ) {
+            return;
+          }
+          const existing = map.get(m.id);
+          const fb = existing?.userFeedback || m.userFeedback || 'pending';
+          const isDone = fb !== 'pending' || existing?.status === 'finished' || m.status === 'finished';
+          map.set(m.id, {
+            ...m,
+            ...existing,
+            userFeedback: fb,
+            status: isDone ? ('finished' as const) : m.status,
+            scheduledTime: isDone ? (existing?.finalScore ? `Finalizado (${existing.finalScore})` : 'Finalizado') : m.scheduledTime,
+            actualWinnerName: existing?.actualWinnerName || m.actualWinnerName,
+            finalScore: existing?.finalScore || m.finalScore,
+            aiPrediction: computeMatchPrediction(m, weights),
+          });
+        });
+
+        const dedupedAccumulated = cleanAndDeduplicateMatches(Array.from(map.values())).sort((a, b) => {
+          if (a.userFeedback === 'pending' && b.userFeedback !== 'pending') return -1;
+          if (a.userFeedback !== 'pending' && b.userFeedback === 'pending') return 1;
+          return b.aiPrediction.winProbability - a.aiPrediction.winProbability;
+        });
+
+        // Pending matches are strictly top 5
+        const pendingOnes = dedupedAccumulated.filter((m) => m.userFeedback === 'pending').slice(0, 5);
+        // Completed matches in history are preserved in FULL without capping!
+        const completedOnes = dedupedAccumulated.filter((m) => m.userFeedback !== 'pending');
+        const combined = [...pendingOnes, ...completedOnes];
+
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
+        }
+        return combined;
+      });
+    }
+  }, [matches, weights]);
+
+  // One-click sync to refresh the pending Top 5 with today's real ESPN matches
+  const handleSyncTop5PendingWithLiveEspn = useCallback(() => {
+    if (matches.length === 0) {
+      showToast('No hay partidos cargados en este momento.');
+      return;
+    }
+    const realMatches = matches.filter((m) => m.id.startsWith('espn-') || m.status === 'live' || m.status === 'scheduled');
+    const pool = realMatches.length > 0 ? realMatches : matches;
+    const freshTop5 = sortMatchesByProbability(cleanAndDeduplicateMatches(pool)).slice(0, 5);
+
+    setValidationTop10((prev) => {
+      const completed = prev.filter((m) => m.userFeedback !== 'pending');
+      const newPending = freshTop5.map((m) => ({
+        ...m,
+        userFeedback: 'pending' as const,
+        aiPrediction: computeMatchPrediction(m, weights),
+      }));
+      const merged = [...newPending, ...completed];
+      try {
+        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(merged));
+      } catch (e) {}
+      return merged;
+    });
+    showToast('Top 5 pendientes sincronizados con los partidos reales de hoy de ESPN.');
+  }, [matches, weights, showToast]);
+
+  const [isValidatingNow, setIsValidatingNow] = useState(false);
+
+  const handleRunAutoValidationNow = useCallback(async () => {
+    setIsValidatingNow(true);
+    try {
+      const finished = await fetchLiveMatches(true);
+      const matchedCount = autoValidateWithResults(finished || []);
+      if (!matchedCount || matchedCount === 0) {
+        showToast('Partidos pendientes en juego o programados. Cuando ESPN marque el final, se auto-validarán.');
+      }
+    } catch (e) {
+      showToast('Error sincronizando resultados oficiales de ESPN.');
+    } finally {
+      setIsValidatingNow(false);
+    }
+  }, [fetchLiveMatches, autoValidateWithResults, showToast]);
+
+  const handleClearCompletedValidation = useCallback(() => {
+    setValidationTop10((prev) => {
+      const remaining = prev.filter((m) => m.userFeedback === 'pending');
+      localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(remaining));
+      return remaining;
+    });
+    showToast('Partidos ya validados eliminados de la lista. Todos los pendientes se conservan.');
+  }, [showToast]);
+
+  // Automated Internet Search for Injuries & Physical News (Gemini 3.8 Flash + Google Grounding)
+  const isScanningInjuriesRef = useRef<boolean>(false);
+  const lastScanTimestampRef = useRef<number>(0);
+
+  const [isScanningInjuries, setIsScanningInjuries] = useState(false);
+  const [lastInjuryScanTime, setLastInjuryScanTime] = useState<string | null>(null);
+
+  const scanInjuryNews = useCallback(
+    async (force = false, currentMatchesList?: TennisMatch[]) => {
+      const now = Date.now();
+      // Throttle automatic scans to minimum 4 minutes to protect quota
+      if (!force && now - lastScanTimestampRef.current < 4 * 60 * 1000) {
+        return;
+      }
+      if (isScanningInjuriesRef.current) return;
+
+      const list = currentMatchesList || matchesRef.current;
+      if (!list || list.length === 0) return;
+
+      isScanningInjuriesRef.current = true;
+      setIsScanningInjuries(true);
+      const playerNames: string[] = [];
+      list.slice(0, 10).forEach((m) => {
+        playerNames.push(m.player1.name);
+        playerNames.push(m.player2.name);
+      });
+
+      try {
+        const res = await fetch('/api/tennis/scan-injury-news', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            players: Array.from(new Set(playerNames)),
+            force,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          lastScanTimestampRef.current = Date.now();
+          setLastInjuryScanTime(new Date().toLocaleTimeString());
+          if (data.alerts && Array.isArray(data.alerts) && data.alerts.length > 0) {
+            const map: Record<string, PlayerInjuryAlert> = {};
+            data.alerts.forEach((alert: PlayerInjuryAlert) => {
+              const key = alert.playerName.toLowerCase().replace(/[^a-z0-9]/g, '');
+              map[key] = alert;
+            });
+
+            const currentWeights = weightsRef.current;
+            // Apply alerts to matches and recalibrate predictions
+            setMatches((prev) =>
+              prev.map((m) => {
+                const p1Key = m.player1.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const p2Key = m.player2.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const matchedAlert = map[p1Key] || map[p2Key];
+                if (matchedAlert) {
+                  const updatedMatch = { ...m, injuryAlert: matchedAlert };
+                  return {
+                    ...updatedMatch,
+                    aiPrediction: computeMatchPrediction(updatedMatch, currentWeights),
+                  };
+                }
+                return m;
+              })
+            );
+
+            if (force) {
+              showToast(
+                `🚨 Búsqueda en Internet: ${data.alerts.length} reporte(s) médico(s) detectados y ponderados.`
+              );
+            }
+
+            const currentPush = pushSettingsRef.current;
+            // Notify user of verified medical issue
+            if (currentPush.notifyOnInjuryAlert !== false && currentPush.enabled) {
+              data.alerts.slice(0, 2).forEach((al: PlayerInjuryAlert) => {
+                const key = `injury_${al.playerName}_${al.headline}`;
+                if (!notifiedEventsRef.current.has(key)) {
+                  notifiedEventsRef.current.add(key);
+                  triggerNotification(
+                    {
+                      title: `🚨 Alerta Médica Detectada en Internet`,
+                      body: `${al.playerName}: ${al.headline} (${al.details}). Probabilidad reducida -${al.impactPercentage}%.`,
+                      icon: '/pwa-192x192.png',
+                    },
+                    { soundEnabled: currentPush.soundEnabled }
+                  );
+                }
+              });
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Could not scan injury news', e);
+      } finally {
+        isScanningInjuriesRef.current = false;
+        setIsScanningInjuries(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Automated Push Notifications Evaluation Loop for mobile
+  const notifiedEventsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('acepredict_notified_events_v2');
+      if (saved) {
+        notifiedEventsRef.current = new Set(JSON.parse(saved));
+      }
+    } catch (e) {}
+  }, []);
+
+  const evaluateAutomatedPushNotifications = useCallback(
+    (matchesToCheck: TennisMatch[]) => {
+      if (!pushSettings.enabled) return;
+      const now = Date.now();
+      const advanceMs = (pushSettings.advanceMinutes ?? 15) * 60 * 1000;
+
+      matchesToCheck.forEach((m) => {
+        const predWinner =
+          m.aiPrediction.predictedWinnerId === m.player1.id
+            ? m.player1.name
+            : m.player2.name;
+
+        // 1. High Confidence / Match Prediction Alert
+        const meetsConfidence =
+          !pushSettings.highConfidenceOnly ||
+          m.aiPrediction.winProbability >= (pushSettings.confidenceThreshold ?? 70);
+
+        if (meetsConfidence) {
+          const key = `pred_${m.id}_${m.aiPrediction.winProbability}`;
+          if (!notifiedEventsRef.current.has(key)) {
+            notifiedEventsRef.current.add(key);
+            triggerNotification(
+              {
+                title: `🔥 Pronóstico Tenis (${m.aiPrediction.winProbability}%) • ${m.tournament}`,
+                body: `${m.player1.shortName} vs ${m.player2.shortName}: Proyección para ${predWinner}. Pista ${m.surface}.`,
+                icon: '/pwa-192x192.png',
+              },
+              { soundEnabled: pushSettings.soundEnabled }
+            );
+          }
+        }
+
+        // 2. Match Starting Alert (Advance minutes)
+        if (pushSettings.matchStart && m.isoDate && m.status === 'scheduled') {
+          const matchTime = new Date(m.isoDate).getTime();
+          const diffMs = matchTime - now;
+          if (diffMs > 0 && diffMs <= Math.max(advanceMs, 5 * 60 * 1000)) {
+            const key = `start_${m.id}_${pushSettings.advanceMinutes}`;
+            if (!notifiedEventsRef.current.has(key)) {
+              notifiedEventsRef.current.add(key);
+              triggerNotification(
+                {
+                  title: `⏰ Partido Iniciando • ${m.tournament}`,
+                  body: `${m.player1.name} vs ${m.player2.name} comienza ${
+                    (pushSettings.advanceMinutes ?? 15) === 0
+                      ? 'ahora mismo'
+                      : `en menos de ${pushSettings.advanceMinutes || 15} min`
+                  } en ${m.court}.`,
+                  icon: '/pwa-192x192.png',
+                },
+                { soundEnabled: pushSettings.soundEnabled }
+              );
+            }
+          }
+        }
+
+        // 3. Live Match Entry Alert
+        if (pushSettings.notifyOnLiveStart && m.status === 'live') {
+          const key = `live_${m.id}`;
+          if (!notifiedEventsRef.current.has(key)) {
+            notifiedEventsRef.current.add(key);
+            triggerNotification(
+              {
+                title: `🔴 ¡En Directo! • ${m.tournament}`,
+                body: `${m.player1.shortName} vs ${m.player2.shortName}: Primer juego en marcha en ${m.court}.`,
+                icon: '/pwa-192x192.png',
+              },
+              { soundEnabled: pushSettings.soundEnabled }
+            );
+          }
+        }
+
+        // 4. Cancellation / Retirement Alert
+        if (pushSettings.notifyOnCancellation && m.userFeedback === 'void') {
+          const key = `cancel_${m.id}`;
+          if (!notifiedEventsRef.current.has(key)) {
+            notifiedEventsRef.current.add(key);
+            triggerNotification(
+              {
+                title: `⚠️ Partido Anulado / Retiro por Lesión`,
+                body: `${m.player1.name} vs ${m.player2.name}: Retiro registrado. Calificación como empate sin penalización.`,
+                icon: '/pwa-192x192.png',
+              },
+              { soundEnabled: pushSettings.soundEnabled }
+            );
+          }
+        }
+      });
+
+      try {
+        localStorage.setItem(
+          'acepredict_notified_events_v2',
+          JSON.stringify(Array.from(notifiedEventsRef.current).slice(-200))
+        );
+      } catch (e) {}
+    },
+    [pushSettings]
+  );
+
+  // 60-Second Minute-by-Minute Live Refresh & Evaluation Loop (Request 5)
+  const [countdownSeconds, setCountdownSeconds] = useState<number>(60);
+
+  useEffect(() => {
+    const timerInterval = setInterval(() => {
+      setCountdownSeconds((prev) => {
+        if (prev <= 1) {
+          // Minute elapsed: trigger background synchronization
+          fetchLiveMatches(false).then((finished) => {
+            if (finished && finished.length > 0 && pushSettings.autoValidationEnabled) {
+              autoValidateWithResults(finished);
+            }
+          });
+          return 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timerInterval);
+  }, [fetchLiveMatches, pushSettings.autoValidationEnabled, autoValidateWithResults]);
+
+  // 100% Automated Internet Injury Search Loop (No manual button click required)
+  useEffect(() => {
+    // 1. Initial automated scan 3 seconds after startup
+    const initialTimer = setTimeout(() => {
+      scanInjuryNews(false);
+    }, 3000);
+
+    // 2. Continuous automated background scan every 4 minutes
+    const injuryInterval = setInterval(() => {
+      scanInjuryNews(false);
+    }, 1000 * 60 * 4);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(injuryInterval);
+    };
+  }, [scanInjuryNews]);
+
+  // Evaluate notifications whenever matches change
+  useEffect(() => {
+    if (matches.length > 0) {
+      evaluateAutomatedPushNotifications(matches);
+    }
+  }, [matches, evaluateAutomatedPushNotifications]);
+
+  // Online supervised learning feedback with automatic cloud persistence
+  const handleFeedback = useCallback(
+    (targetMatch: TennisMatch, feedback: 'hit' | 'miss' | 'void') => {
+      if (pushSettings.soundEnabled) {
+        if (feedback === 'hit') {
+          playSuccessChime();
+          fireCelebration();
+        } else if (feedback === 'miss') {
+          playMissChime();
+        }
+      }
+
+      const { updatedWeights, logEntry } = updateWeightsWithFeedback(
+        weights,
+        targetMatch,
+        feedback
+      );
+
+      const isTop5 = validationTop10Ref.current.some((v) => v.id === targetMatch.id);
+      logEntry.isTop5 = isTop5;
+      logEntry.circuit = targetMatch.tour || (targetMatch.tournament?.toLowerCase().includes('wta') ? 'WTA' : 'ATP');
+      logEntry.notes = `[${isTop5 ? 'Top 5' : 'Circuito'} • Validación Manual] ${logEntry.notes || ''}`;
+
+      const nextLogs = [logEntry, ...feedbackLogs];
+      setWeights(updatedWeights);
+      setFeedbackLogs(nextLogs);
+
+      let nextMatches: TennisMatch[] = [];
+      setMatches((prev) => {
+        const updated = prev.map((m) => {
+          const isThis = m.id === targetMatch.id;
+          const status = isThis ? feedback : m.userFeedback;
+          const isDone = status && status !== 'pending';
+          return {
+            ...m,
+            userFeedback: status,
+            status: isDone ? ('finished' as const) : m.status,
+            scheduledTime: isDone ? 'Finalizado' : m.scheduledTime,
+            aiPrediction: computeMatchPrediction(m, updatedWeights),
+          };
+        });
+        nextMatches = sortMatchesByProbability(updated);
+        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(nextMatches));
+        return nextMatches;
+      });
+
+      setValidationTop10((prev) => {
+        const updated = prev.map((m) => {
+          const isThis = m.id === targetMatch.id;
+          const status = isThis ? feedback : m.userFeedback;
+          const isDone = status && status !== 'pending';
+          return {
+            ...m,
+            userFeedback: status,
+            status: isDone ? ('finished' as const) : m.status,
+            scheduledTime: isDone ? 'Finalizado' : m.scheduledTime,
+            aiPrediction: computeMatchPrediction(m, updatedWeights),
+          };
+        });
+        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
+        return updated;
+      });
+
+      // AUTOMATIC CLOUD SYNC:
+      // If user linked an email, save automatically on every Hit, Miss or Void
+      const email = getSavedSyncKey();
+      if (email) {
+        const feedbacksMap: Record<string, 'hit' | 'miss' | 'void' | 'pending'> = {};
+        nextMatches.forEach((m) => {
+          if (m.userFeedback && m.userFeedback !== 'pending') {
+            feedbacksMap[m.id] = m.userFeedback;
+          }
+        });
+        validationTop10.forEach((m) => {
+          if (m.userFeedback && m.userFeedback !== 'pending') {
+            feedbacksMap[m.id] = m.userFeedback;
+          }
+        });
+        feedbacksMap[targetMatch.id] = feedback;
+        saveToCloud(email, updatedWeights, nextLogs, feedbacksMap)
+          .then(() => {
+            // Silently saved to cloud
+          })
+          .catch((err) => {
+            console.warn('Auto-save to cloud error:', err);
+          });
+      }
+
+      showToast(
+        feedback === 'hit'
+          ? (email ? `✅ Acierto guardado en la nube (${email})` : 'Validación: Acierto registrado. Factores reforzados.')
+          : feedback === 'void'
+          ? (email ? `⚖️ Empate/Retiro guardado en la nube (${email})` : 'Validación: Empate / Retiro registrado (sin penalizar modelo).')
+          : (email ? `✅ Fallo guardado en la nube (${email})` : 'Validación: Fallo registrado y pesos reajustados.')
+      );
+    },
+    [weights, feedbackLogs, pushSettings.soundEnabled, showToast]
+  );
+
+  const handleResetFeedback = useCallback((targetMatch: TennisMatch) => {
+    setMatches((prev) => {
+      const updated = prev.map((m) =>
+        m.id === targetMatch.id ? { ...m, userFeedback: 'pending' as const } : m
+      );
+      localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(updated));
+      return updated;
+    });
+    setValidationTop10((prev) => {
+      const updated = prev.map((m) =>
+        m.id === targetMatch.id ? { ...m, userFeedback: 'pending' as const } : m
+      );
+      localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
+      return updated;
+    });
+  }, []);
+
+  const handleResetWeights = useCallback(() => {
+    setWeights(DEFAULT_MODEL_WEIGHTS);
+    setMatches((prev) => {
+      const recomputed = prev.map((m) => ({
+        ...m,
+        aiPrediction: computeMatchPrediction(m, DEFAULT_MODEL_WEIGHTS),
+      }));
+      return sortMatchesByProbability(recomputed);
+    });
+    setValidationTop10((prev) => {
+      const recomputed = prev.map((m) => ({
+        ...m,
+        aiPrediction: computeMatchPrediction(m, DEFAULT_MODEL_WEIGHTS),
+      }));
+      return sortMatchesByProbability(recomputed);
+    });
+    showToast('Pesos restablecidos al vector cuantitativo base.');
+  }, [showToast]);
+
+  const handleClearHistory = useCallback(() => {
+    setFeedbackLogs([]);
+    setWeights(DEFAULT_MODEL_WEIGHTS);
+    setMatches((prev) =>
+      prev.map((m) => ({
+        ...m,
+        userFeedback: 'pending' as const,
+        aiPrediction: computeMatchPrediction(m, DEFAULT_MODEL_WEIGHTS),
+      }))
+    );
+    setValidationTop10((prev) =>
+      prev.map((m) => ({
+        ...m,
+        userFeedback: 'pending' as const,
+        aiPrediction: computeMatchPrediction(m, DEFAULT_MODEL_WEIGHTS),
+      }))
+    );
+    showToast('Historial reiniciado.');
+  }, [showToast]);
+
+  const handleImportCalibration = useCallback(
+    (data: { weights: ModelWeights; logs: FeedbackLogEntry[] }) => {
+      setWeights(data.weights);
+      setFeedbackLogs(data.logs);
+      saveModelWeights(data.weights);
+      saveFeedbackLogs(data.logs);
+
+      setMatches((prev) => {
+        const recomputed = prev.map((m) => ({
+          ...m,
+          aiPrediction: computeMatchPrediction(m, data.weights),
+        }));
+        const sorted = sortMatchesByProbability(recomputed);
+        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
+        return sorted;
+      });
+
+      setValidationTop10((prev) => {
+        const recomputed = prev.map((m) => ({
+          ...m,
+          aiPrediction: computeMatchPrediction(m, data.weights),
+        }));
+        return sortMatchesByProbability(recomputed);
+      });
+
+      showToast(`Calibración importada con éxito (${data.logs.length} pronósticos y matriz de pesos).`);
+    },
+    [showToast]
+  );
+
+  const handleRestoreFromCloud = useCallback(
+    (
+      restoredWeights: ModelWeights,
+      restoredLogs: FeedbackLogEntry[],
+      restoredMatchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
+      restoredPushSettings?: PushNotificationSettings
+    ) => {
+      setWeights(restoredWeights);
+      setFeedbackLogs(restoredLogs);
+      saveModelWeights(restoredWeights);
+      saveFeedbackLogs(restoredLogs);
+
+      if (restoredPushSettings) {
+        setPushSettings((prev) => {
+          const merged = { ...prev, ...restoredPushSettings };
+          try {
+            localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(merged));
+            localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+      }
+
+      setMatches((current) => {
+        const recomputed = current.map((m) => {
+          const feedback = restoredMatchFeedbacks?.[m.id] || m.userFeedback;
+          return {
+            ...m,
+            userFeedback: feedback,
+            aiPrediction: computeMatchPrediction(m, restoredWeights),
+          };
+        });
+        const cleaned = cleanAndDeduplicateMatches(recomputed);
+        const sorted = sortMatchesByProbability(cleaned);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
+        }
+        return sorted;
+      });
+
+      setValidationTop10((current) => {
+        const recomputed = current.map((m) => {
+          const feedback = restoredMatchFeedbacks?.[m.id] || m.userFeedback;
+          return {
+            ...m,
+            userFeedback: feedback,
+            aiPrediction: computeMatchPrediction(m, restoredWeights),
+          };
+        });
+        const pending = recomputed.filter((m) => m.userFeedback === 'pending');
+        const completed = recomputed.filter((m) => m.userFeedback !== 'pending');
+        const sortedPending = sortMatchesByProbability(cleanAndDeduplicateMatches(pending)).slice(0, 5);
+        const combined = [...sortedPending, ...completed];
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
+        }
+        return combined;
+      });
+
+      showToast(`¡Modelo calibrado (#${restoredWeights.iterationsCount || 0}) y ${restoredLogs.length} diagnósticos aplicados!`);
+    },
+    [showToast]
+  );
+
+  const handleUpdateLearningRate = useCallback((lr: number) => {
+    setWeights((prev) => ({ ...prev, learningRate: lr }));
+  }, []);
+
+  const totalFeedbackCount = feedbackLogs.length;
+  const totalHits = feedbackLogs.filter((l) => l.outcome === 'hit').length;
+  const totalMisses = feedbackLogs.filter((l) => l.outcome === 'miss').length;
+  const accuracyRate =
+    totalFeedbackCount > 0
+      ? Math.round((totalHits / totalFeedbackCount) * 100)
+      : 0;
+
+  // Circuit partition counts
+  const atpCount = useMemo(
+    () => matches.filter((m) => getMatchCircuit(m) === 'ATP').length,
+    [matches]
+  );
+  const wtaCount = useMemo(
+    () => matches.filter((m) => getMatchCircuit(m) === 'WTA').length,
+    [matches]
+  );
+
+  // Aggregated feedbacks map for cloud backup
+  const matchFeedbacks = useMemo(() => {
+    const map: Record<string, 'hit' | 'miss' | 'void' | 'pending'> = {};
+    matches.forEach((m) => {
+      if (m.userFeedback) map[m.id] = m.userFeedback;
+    });
+    validationTop10.forEach((m) => {
+      if (m.userFeedback) map[m.id] = m.userFeedback;
+    });
+    return map;
+  }, [matches, validationTop10]);
+
+  // Circuit filtering (Todos los partidos, ATP Masculino, WTA Femenino)
+  const circuitFilteredMatches = useMemo(() => {
+    return matches.filter((m) => {
+      const circuit = getMatchCircuit(m);
+      if (circuitFilter === 'atp' && circuit !== 'ATP') return false;
+      if (circuitFilter === 'wta' && circuit !== 'WTA') return false;
+      return true;
+    });
+  }, [matches, circuitFilter]);
+
+  // Automatically evaluate every match across the circuit with the model and sort strictly from best to worst
+  const allEvaluatedSortedMatches = useMemo(() => {
+    const evaluated = circuitFilteredMatches.map((m) => {
+      const feedback = matchFeedbacks[m.id] || m.userFeedback;
+      const prediction = m.aiPrediction || computeMatchPrediction(m, weights);
+      return {
+        ...m,
+        userFeedback: feedback,
+        aiPrediction: prediction,
+      };
+    });
+    return sortMatchesByProbability(evaluated);
+  }, [circuitFilteredMatches, matchFeedbacks, weights]);
+
+  // Automatically select the Top 5 best evaluated matches (prioritizing active/pending matches)
+  const top5EvaluatedMatches = useMemo(() => {
+    const actionable = allEvaluatedSortedMatches.filter((m) => m.status !== 'finished');
+    const pool = actionable.length >= 5 ? actionable : allEvaluatedSortedMatches;
+    return pool.slice(0, 5);
+  }, [allEvaluatedSortedMatches]);
+
+  const completedMatchesCount = useMemo(() => {
+    return matches.filter(
+      (m) => (matchFeedbacks[m.id] || m.userFeedback) && (matchFeedbacks[m.id] || m.userFeedback) !== 'pending'
+    ).length;
+  }, [matches, matchFeedbacks]);
+
+  // Display matches according to section:
+  // - 'pending' (Por Validar Top 5): Automatically evaluated best matches (STRICTLY Top 5, never all)
+  // - 'all' (Todos): ALL matches across the tournament ordered from best to worst
+  // - 'live': Live matches ordered by best probability
+  // - 'top5': Top 5 best matches
+  const filteredMatches = useMemo(() => {
+    if (filterCategory === 'top5') {
+      return top5EvaluatedMatches;
+    }
+
+    if (filterCategory === 'pending') {
+      if (validationSubFilter === 'completed') {
+        const completed = matches.filter(
+          (m) => (matchFeedbacks[m.id] || m.userFeedback) && (matchFeedbacks[m.id] || m.userFeedback) !== 'pending'
+        );
+        return sortMatchesByProbability(completed);
+      }
+      // Strictly the Top 5 best matches evaluated by the app
+      return top5EvaluatedMatches;
+    }
+
+    if (filterCategory === 'live') {
+      const live = allEvaluatedSortedMatches.filter((m) => m.status === 'live');
+      return sortMatchesByProbability(live);
+    }
+
+    // Default 'all' ("Todos"): ALL matches ordered from best to worst!
+    return allEvaluatedSortedMatches;
+  }, [allEvaluatedSortedMatches, top5EvaluatedMatches, filterCategory, validationSubFilter, matches, matchFeedbacks]);
+
+  // Count how many bets qualify as 🟢 APOSTAR under the current active risk profile
+  const qualifyingBetsCount = useMemo(() => {
+    let count = 0;
+    const pool = filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches;
+    pool.forEach((m) => {
+      const odds = oddsMap.get(m.id) || getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds);
+      if (odds.bestOptionP1.status === 'APOSTAR') count++;
+      if (odds.bestOptionP2.status === 'APOSTAR') count++;
+    });
+    return count;
+  }, [filterCategory, filteredMatches, top5EvaluatedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+
+  // Filter matches in the grid when an odds status filter is active (apostar, double_signal, dudoso, no_apostar)
+  const displayedMatches = useMemo(() => {
+    if (oddsStatusFilter === 'all') return filteredMatches;
+
+    return filteredMatches.filter((match) => {
+      const odds = oddsMap.get(match.id) || getOrCreateMatchOdds(match, oddsMap, bankroll, riskSettings, semaphoreThresholds);
+      if (!odds) return false;
+
+      if (oddsStatusFilter === 'double_signal') {
+        return odds.bestOptionP1.isDoubleSignal || odds.bestOptionP2.isDoubleSignal;
+      }
+      if (oddsStatusFilter === 'apostar') {
+        return odds.bestOptionP1.status === 'APOSTAR' || odds.bestOptionP2.status === 'APOSTAR';
+      }
+      if (oddsStatusFilter === 'dudoso') {
+        return odds.bestOptionP1.status === 'DUDOSO' || odds.bestOptionP2.status === 'DUDOSO';
+      }
+      if (oddsStatusFilter === 'no_apostar') {
+        return odds.bestOptionP1.status === 'NO_APOSTAR' && odds.bestOptionP2.status === 'NO_APOSTAR';
+      }
+      return true;
+    });
+  }, [filteredMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors antialiased">
+      {/* Real-time Push Banner on mobile/desktop screen */}
+      {pushBanner && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-900/95 dark:bg-slate-900/95 text-white p-3.5 rounded-2xl shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-in slide-in-from-top duration-300 flex items-start space-x-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-xs font-bold text-base">
+            🎾
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between">
+              <span className="font-extrabold text-xs text-emerald-400 truncate">
+                {pushBanner.title}
+              </span>
+              <span className="text-[10px] text-slate-400">Ahora</span>
+            </div>
+            <p className="text-xs text-slate-200 mt-0.5 line-clamp-2">
+              {pushBanner.body}
+            </p>
+          </div>
+          <button
+            onClick={() => setPushBanner(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-white transition"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-4 right-4 z-50 bg-slate-900 dark:bg-[#111827] text-white px-3.5 py-2.5 rounded-lg shadow-xl border border-slate-700 text-xs font-medium flex items-center space-x-2 animate-fade-in max-w-sm">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Offline Status Warning */}
+      <OfflineIndicator />
+
+      {/* Professional Header */}
+      <Header
+        isDark={isDark}
+        onToggleTheme={() => setIsDark(!isDark)}
+        onOpenNotifications={() => setIsPushOpen(true)}
+        onOpenSimulator={() => setIsSimulatorOpen(true)}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+        onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+        onRefreshData={() => fetchLiveMatches(true)}
+        isRefreshing={isRefreshing}
+        accuracyRate={accuracyRate}
+        totalCalibrations={totalFeedbackCount}
+        activeSyncEmail={activeSyncEmail}
+      />
+
+      {/* Main Container */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4">
+        {/* Model Calibration Strip with direct JSON Export/Import buttons */}
+        <SupervisedCalibrationBanner
+          weights={weights}
+          onResetWeights={handleResetWeights}
+          accuracyRate={accuracyRate}
+          totalHits={totalHits}
+          totalMisses={totalMisses}
+          onUpdateLearningRate={handleUpdateLearningRate}
+          onExportJSON={() => exportCalibrationJSON(weights, feedbackLogs, accuracyRate)}
+          onOpenHistory={() => setIsHistoryOpen(true)}
+          onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+        />
+
+        {/* Live 1-Minute Background Auto-Update Bar (Request 5 & 4) */}
+        <div className="bg-slate-900 text-white rounded-xl p-2.5 mb-3 flex flex-wrap items-center justify-between text-xs border border-emerald-500/30 shadow-xs gap-2">
+          <div className="flex items-center space-x-2">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+            </span>
+            <span className="font-bold text-white">
+              Actualización en Vivo (Cada 1 Min):
+            </span>
+            <span className="text-emerald-400 font-mono text-[11px] bg-slate-800 px-2 py-0.5 rounded border border-emerald-500/30">
+              Próxima en {countdownSeconds}s
+            </span>
+            <span className="hidden sm:inline text-slate-400 text-[11px]">
+              • ESPN Oficial + Monitor Médico y Físico Oficial ATP/WTA
+            </span>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            <span className="hidden sm:inline-flex items-center space-x-1 text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-md font-mono">
+              <Sparkles className="w-2.5 h-2.5 text-emerald-400" />
+              <span>Rastreo Automático del Circuito Activo (Sin IA)</span>
+            </span>
+
+            <button
+              onClick={() => scanInjuryNews(true)}
+              disabled={isScanningInjuries}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 flex items-center space-x-1.5 transition active:scale-95 disabled:opacity-50"
+              title="El sistema rastrea automáticamente los reportes médicos oficiales del circuito. Pulsa aquí si deseas forzar la verificación en este momento."
+            >
+              <Sparkles className={`w-3 h-3 ${isScanningInjuries ? 'animate-spin' : ''}`} />
+              <span>{isScanningInjuries ? 'Verificando circuito...' : 'Verificar Físico Ahora'}</span>
+            </button>
+
+            {lastInjuryScanTime && (
+              <span className="text-[10px] text-slate-400 hidden md:inline font-mono">
+                Auto: {lastInjuryScanTime}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Primary Circuit Filter (ATP Masculino vs WTA Femenino) */}
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 mb-3 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            {/* Circuit Selector */}
+            <div className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mr-1 hidden xs:inline">
+                Circuito:
+              </span>
+              <button
+                onClick={() => setCircuitFilter('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
+                  circuitFilter === 'all'
+                    ? 'bg-slate-900 text-white dark:bg-emerald-600 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>Todos los Partidos</span>
+              </button>
+
+              <button
+                onClick={() => setCircuitFilter('atp')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
+                  circuitFilter === 'atp'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-blue-400" />
+                <span>ATP Masculino ({atpCount})</span>
+              </button>
+
+              <button
+                onClick={() => setCircuitFilter('wta')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
+                  circuitFilter === 'wta'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-purple-400" />
+                <span>WTA Femenino ({wtaCount})</span>
+              </button>
+            </div>
+
+            {/* Sub-status filter pills */}
+            <div className="flex items-center space-x-1 text-[11px] font-semibold overflow-x-auto self-start sm:self-auto">
+              <button
+                onClick={() => {
+                  setFilterCategory('top5');
+                  setOddsStatusFilter('all');
+                }}
+                className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 ${
+                  filterCategory === 'top5'
+                    ? 'bg-indigo-600 text-white shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Los 5 mejores pronósticos con mayor probabilidad y fiabilidad de la jornada"
+              >
+                <span>Top 5 (Mejores)</span>
+              </button>
+              <button
+                onClick={() => {
+                  setFilterCategory('all');
+                  setOddsStatusFilter('all');
+                }}
+                className={`px-2.5 py-1 rounded-md transition shrink-0 ${
+                  filterCategory === 'all'
+                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Todos los partidos que predice el modelo en el circuito (el modelo aprende de cada uno)"
+              >
+                Todos ({circuitFilteredMatches.length})
+              </button>
+              <button
+                onClick={() => {
+                  setFilterCategory('live');
+                  setOddsStatusFilter('all');
+                }}
+                className={`px-2.5 py-1 rounded-md transition shrink-0 ${
+                  filterCategory === 'live'
+                    ? 'bg-rose-500 text-white font-bold'
+                    : 'text-slate-500 hover:text-rose-500'
+                }`}
+                title="Partidos en directo ordenados por mayor probabilidad"
+              >
+                En Directo ({circuitFilteredMatches.filter((m) => m.status === 'live').length})
+              </button>
+              <button
+                onClick={() => {
+                  setFilterCategory('pending');
+                  setOddsStatusFilter('all');
+                }}
+                className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1.5 ${
+                  filterCategory === 'pending'
+                    ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Top 5 mejores partidos evaluados automáticamente para apuestas recomendadas y validación"
+              >
+                <span>Por Validar (Top 5)</span>
+                {top5EvaluatedMatches.filter((m) => !m.userFeedback || m.userFeedback === 'pending').length > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Schedule & sorting clarification banner */}
+        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-3 px-1">
+          <div className="flex items-center space-x-1">
+            <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>
+              {filterCategory === 'pending'
+                ? '⭐ Top 5 Oficial: Los 5 mejores partidos evaluados automáticamente para apuestas y validación'
+                : filterCategory === 'top5'
+                ? '⭐ Top 5: Los 5 pronósticos de mayor probabilidad y confianza analítica'
+                : filterCategory === 'live'
+                ? '🔴 En Directo: Partidos actualmente en juego ordenados de mejor a peor probabilidad'
+                : `📋 Todos los Partidos (${circuitFilteredMatches.length}): Mostrando todos los partidos del circuito ordenados de mejor a peor (mayor a menor probabilidad)`}
+            </span>
+          </div>
+          <span className="hidden sm:inline text-slate-400 font-mono">
+            {circuitFilter === 'all'
+              ? 'Circuito Mixto (ATP + WTA)'
+              : circuitFilter === 'atp'
+              ? 'Circuito ATP Masculino'
+              : 'Circuito WTA Femenino'}
+          </span>
+        </div>
+
+        {/* Banner when viewing 'Por Validar' (Top 5 prioritario e Historial de Validados) */}
+        {filterCategory === 'pending' && (
+          <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-3 sm:p-4 mb-3 text-xs text-emerald-900 dark:text-emerald-200 flex flex-col gap-3 shadow-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center space-x-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>
+                    <strong>{validationSubFilter === 'completed' ? 'Historial Completo de Validados:' : 'Top 5 Evaluado para Validación:'}</strong>{' '}
+                    {validationSubFilter === 'completed'
+                      ? 'Registro permanente de todos los pronósticos concluidos con indicación de acierto o fallo.'
+                      : 'Los 5 mejores partidos del circuito evaluados automáticamente por el algoritmo.'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                  {validationSubFilter === 'completed'
+                    ? 'Cada partido validado actualiza las ponderaciones matemáticas mediante regresión supervisada y se respalda en tu cuenta.'
+                    : 'Al concluir en ESPN, el algoritmo evalúa los resultados y calibra los pesos en tiempo real.'}
+                </p>
+              </div>
+
+              {/* Subfilter navigation tabs */}
+              <div className="flex items-center space-x-1.5 shrink-0 flex-wrap gap-y-1">
+                <button
+                  onClick={() => setValidationSubFilter('pending')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                    validationSubFilter === 'pending'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  Top 5 Evaluados ({top5EvaluatedMatches.length})
+                </button>
+                <button
+                  onClick={() => setValidationSubFilter('completed')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                    validationSubFilter === 'completed'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  Historial Validados ({completedMatchesCount})
+                </button>
+              </div>
+            </div>
+
+            {/* Quick Action Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
+              <div className="flex items-center space-x-2 flex-wrap gap-y-1 text-[11px]">
+                {validationSubFilter === 'completed' ? (
+                  <div className="flex items-center space-x-2 flex-wrap font-mono">
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-bold">
+                      Aciertos: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'hit').length}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 font-bold">
+                      Fallos: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'miss').length}
+                    </span>
+                    {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'void').length > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold">
+                        Retiros: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'void').length}
+                      </span>
+                    )}
+                    <span className="text-slate-600 dark:text-slate-400">
+                      Total histórico: <strong>{completedMatchesCount}</strong> partidos
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                    Mostrando estrictamente los 5 mejores partidos evaluados automáticamente por el modelo
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center space-x-2">
+                {/* Button to sync pending Top 5 with today's live ESPN matches */}
+                {validationSubFilter === 'pending' && (
+                  <button
+                    onClick={handleSyncTop5PendingWithLiveEspn}
+                    className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white shadow-xs transition flex items-center space-x-1"
+                    title="Cargar los 5 partidos reales más importantes de hoy de ESPN"
+                  >
+                    <RefreshCw className="w-3 h-3 text-emerald-400" />
+                    <span>Sincronizar Top 5 de hoy</span>
+                  </button>
+                )}
+
+                {/* Auto-validate from ESPN button */}
+                <button
+                  onClick={handleRunAutoValidationNow}
+                  disabled={isValidatingNow}
+                  className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition flex items-center space-x-1 disabled:opacity-50"
+                  title="Verificar resultados finales en ESPN y auto-validar"
+                >
+                  <Bot className={`w-3.5 h-3.5 ${isValidatingNow ? 'animate-spin' : ''}`} />
+                  <span>{isValidatingNow ? 'Verificando...' : 'Auto-Validar ESPN'}</span>
+                </button>
+
+                {/* Action: Clear completed */}
+                {validationSubFilter === 'completed' && completedMatchesCount > 0 && (
+                  <button
+                    onClick={handleClearCompletedValidation}
+                    className="px-2 py-1 rounded-md text-[11px] font-bold bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-300 hover:text-rose-600 transition flex items-center space-x-1"
+                    title="Reiniciar el historial de partidos validados"
+                  >
+                    <Trash2 className="w-3 h-3 text-rose-500" />
+                    <span className="hidden sm:inline">Reiniciar Historial</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Risk Profiles (Value Puro / Favoritos Seguros) & Semaphore Thresholds Manager */}
+        {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
+          <RiskProfileManager
+            riskSettings={riskSettings}
+            semaphoreThresholds={semaphoreThresholds}
+            onUpdateRiskSettings={handleUpdateRiskSettings}
+            onUpdateSemaphoreThresholds={handleUpdateSemaphoreThresholds}
+            qualifyingBetsCount={qualifyingBetsCount}
+          />
+        )}
+
+        {/* Recommended Bets & Traffic Light Summary Layer */}
+        {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
+          <RecommendedBetsSection
+            oddsMap={oddsMap}
+            bankroll={bankroll}
+            apiKey={oddsApiKey}
+            onUpdateBankroll={(newBank) => setBankroll(newBank)}
+            onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
+            onRefreshOdds={fetchOddsForCurrentMatches}
+            isLoading={isLoadingOdds}
+            topMatches={filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches}
+            statusFilter={oddsStatusFilter}
+            onStatusFilterChange={(f) => setOddsStatusFilter(f)}
+            riskSettings={riskSettings}
+            semaphoreThresholds={semaphoreThresholds}
+            title={
+              filterCategory === 'all'
+                ? `🎯 Cuadro de Semáforo & Cuotas de Mercado (Todos los ${filteredMatches.length} Partidos)`
+                : filterCategory === 'top5'
+                ? '🎯 Cuadro de Semáforo & Cuotas de Mercado (Top 5)'
+                : '🎯 Apuestas Recomendadas (Top 5 Oficial)'
+            }
+          />
+        )}
+
+        {/* Active Odds Status Filter Banner */}
+        {oddsStatusFilter !== 'all' && (
+          <div className="flex items-center justify-between p-2.5 mb-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 shadow-xs">
+            <div className="flex items-center space-x-2">
+              <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+              <span>
+                Filtrando partidos de la lista:{' '}
+                <strong>
+                  {oddsStatusFilter === 'double_signal'
+                    ? '⭐ Doble Señal (Modelo + Pinnacle)'
+                    : oddsStatusFilter === 'apostar'
+                    ? '🟢 Solo APOSTAR (+4.2%)'
+                    : oddsStatusFilter === 'dudoso'
+                    ? '🟡 Solo DUDOSO'
+                    : '🔴 Solo NO APOSTAR'}
+                </strong>{' '}
+                ({displayedMatches.length} partidos encontrados)
+              </span>
+            </div>
+            <button
+              onClick={() => setOddsStatusFilter('all')}
+              className="px-2.5 py-1 rounded bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-900 dark:hover:bg-indigo-800 font-bold transition text-[11px]"
+            >
+              Mostrar todos
+            </button>
+          </div>
+        )}
+
+        {/* Matches Grid - Responsive 1 col on mobile, 2 cols on PC */}
+        {displayedMatches.length === 0 ? (
+          <div className="p-8 text-center bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs">
+            <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 mb-3 opacity-60" />
+            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+              {oddsStatusFilter !== 'all'
+                ? `No hay partidos con el filtro de ${
+                    oddsStatusFilter === 'double_signal'
+                      ? 'Doble Señal'
+                      : oddsStatusFilter === 'apostar'
+                      ? 'APOSTAR'
+                      : oddsStatusFilter === 'dudoso'
+                      ? 'DUDOSO'
+                      : 'NO APOSTAR'
+                  } en este circuito.`
+                : filterCategory === 'pending'
+                ? validationSubFilter === 'pending'
+                  ? '¡No tienes partidos pendientes de validar en este momento!'
+                  : 'No hay partidos en esta lista'
+                : 'No se encontraron partidos'}
+            </h4>
+            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              {oddsStatusFilter !== 'all'
+                ? 'Puedes pulsar el botón a continuación para ver todos los partidos del circuito.'
+                : filterCategory === 'pending'
+                ? 'Los Top 10 recomendados de hoy, de mañana y de cada jornada se conservan aquí para que no pierdas ningún partido y puedas calibrar el modelo al terminar.'
+                : 'Verifica los filtros seleccionados o refresca para sincronizar con ESPN.'}
+            </p>
+            {oddsStatusFilter !== 'all' && (
+              <button
+                onClick={() => setOddsStatusFilter('all')}
+                className="mt-3 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
+              >
+                Ver todos los partidos
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {displayedMatches.map((match, idx) => (
+              <MatchCard
+                key={match.id}
+                match={match}
+                rankIndex={idx + 1}
+                onFeedback={handleFeedback}
+                onResetFeedback={handleResetFeedback}
+                oddsComparison={oddsMap.get(match.id)}
+                riskSettings={riskSettings}
+                semaphoreThresholds={semaphoreThresholds}
+              />
+            ))}
+          </div>
+        )}
+      </main>
+
+      {/* Modals */}
+      <LearningHistoryModal
+        isOpen={isHistoryOpen}
+        onClose={() => setIsHistoryOpen(false)}
+        feedbackLogs={feedbackLogs}
+        weights={weights}
+        onClearHistory={handleClearHistory}
+        onImportCalibration={handleImportCalibration}
+        onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+      />
+
+      <PushNotificationModal
+        isOpen={isPushOpen}
+        onClose={() => setIsPushOpen(false)}
+        settings={pushSettings}
+        onUpdateSettings={handleUpdatePushSettings}
+      />
+
+      <H2HSimulatorModal
+        isOpen={isSimulatorOpen}
+        onClose={() => setIsSimulatorOpen(false)}
+        weights={weights}
+      />
+
+      <CloudSyncModal
+        isOpen={isCloudSyncOpen}
+        onClose={() => {
+          setIsCloudSyncOpen(false);
+          setActiveSyncEmail(getSavedSyncKey());
+        }}
+        weights={weights}
+        feedbackLogs={feedbackLogs}
+        matchFeedbacks={matchFeedbacks}
+        pushSettings={pushSettings}
+        onRestoreFromCloud={(w, logs, feedbacks, push) => {
+          handleRestoreFromCloud(w, logs, feedbacks, push);
+          setActiveSyncEmail(getSavedSyncKey());
+        }}
+        showToast={showToast}
+      />
+    </div>
+  );
+}

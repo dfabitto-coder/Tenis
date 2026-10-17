@@ -1,0 +1,9197 @@
+{
+  "timestamp": "2026-10-14T16:53:07.030Z",
+  "parameters": {
+    "startYear": 2023,
+    "endYear": 2023,
+    "circuit": "ATP",
+    "oddsSource": "pinnacle",
+    "kellyFraction": 0.25,
+    "initialBankroll": 1000,
+    "minExpectedValue": 0.03,
+    "maxStakePercent": 0.03
+  },
+  "overall": {
+    "totalEvaluatedMatches": 2703,
+    "totalBetsPlaced": 1802,
+    "bettingFrequencyPercent": 66.7,
+    "accuracyOnBets": 39.5,
+    "accuracyOverallFavorites": 64.7,
+    "brierScoreModel": 0.2174,
+    "brierScoreBenchmarkOdds": 0.2038,
+    "initialBankroll": 1000,
+    "finalBankroll": 21.65,
+    "totalStaked": 7031.79,
+    "netProfit": -978.35,
+    "overallRoi": -13.9,
+    "maxDrawdownPercent": 98.3,
+    "sharpeRatioEstimate": -0.14
+  },
+  "yearlyBreakdown": [
+    {
+      "year": 2023,
+      "totalMatches": 2703,
+      "totalBets": 1802,
+      "winningBets": 711,
+      "betWinRate": 39.5,
+      "totalStaked": 7031.79,
+      "totalProfit": -978.35,
+      "roi": -13.9,
+      "brierScore": 0.2174,
+      "maxDrawdown": 98.3
+    }
+  ],
+  "calibrationCurve": [
+    {
+      "binRange": "50% - 60%",
+      "minProb": 0.5,
+      "maxProb": 0.6,
+      "predictedAvg": 54.9,
+      "empiricalWinRate": 54.5,
+      "count": 981,
+      "wins": 535
+    },
+    {
+      "binRange": "60% - 70%",
+      "minProb": 0.6,
+      "maxProb": 0.7,
+      "predictedAvg": 64.8,
+      "empiricalWinRate": 64.1,
+      "count": 867,
+      "wins": 556
+    },
+    {
+      "binRange": "70% - 80%",
+      "minProb": 0.7,
+      "maxProb": 0.8,
+      "predictedAvg": 74.8,
+      "empiricalWinRate": 73.5,
+      "count": 577,
+      "wins": 424
+    },
+    {
+      "binRange": "80% - 90%",
+      "minProb": 0.8,
+      "maxProb": 0.9,
+      "predictedAvg": 83.4,
+      "empiricalWinRate": 84.5,
+      "count": 278,
+      "wins": 235
+    },
+    {
+      "binRange": "90% - 100%",
+      "minProb": 0.9,
+      "maxProb": 1.01,
+      "predictedAvg": 0,
+      "empiricalWinRate": 0,
+      "count": 0,
+      "wins": 0
+    }
+  ],
+  "bankrollCurveSample": [
+    {
+      "matchIndex": 2,
+      "date": "2023-01-01",
+      "bankroll": 1000
+    },
+    {
+      "matchIndex": 3,
+      "date": "2023-01-02",
+      "bankroll": 1017.4
+    },
+    {
+      "matchIndex": 4,
+      "date": "2023-01-02",
+      "bankroll": 1056.31
+    },
+    {
+      "matchIndex": 6,
+      "date": "2023-01-02",
+      "bankroll": 1040.52
+    },
+    {
+      "matchIndex": 7,
+      "date": "2023-01-02",
+      "bankroll": 1080.17
+    },
+    {
+      "matchIndex": 9,
+      "date": "2023-01-02",
+      "bankroll": 1047.76
+    },
+    {
+      "matchIndex": 10,
+      "date": "2023-01-02",
+      "bankroll": 1026.66
+    },
+    {
+      "matchIndex": 11,
+      "date": "2023-01-02",
+      "bankroll": 1059.92
+    },
+    {
+      "matchIndex": 13,
+      "date": "2023-01-02",
+      "bankroll": 1028.12
+    },
+    {
+      "matchIndex": 14,
+      "date": "2023-01-02",
+      "bankroll": 997.28
+    },
+    {
+      "matchIndex": 15,
+      "date": "2023-01-02",
+      "bankroll": 1053.23
+    },
+    {
+      "matchIndex": 22,
+      "date": "2023-01-03",
+      "bankroll": 1075.18
+    },
+    {
+      "matchIndex": 23,
+      "date": "2023-01-03",
+      "bankroll": 1095.18
+    },
+    {
+      "matchIndex": 24,
+      "date": "2023-01-03",
+      "bankroll": 1079.36
+    },
+    {
+      "matchIndex": 26,
+      "date": "2023-01-03",
+      "bankroll": 1100.73
+    },
+    {
+      "matchIndex": 27,
+      "date": "2023-01-03",
+      "bankroll": 1067.71
+    },
+    {
+      "matchIndex": 28,
+      "date": "2023-01-03",
+      "bankroll": 1035.68
+    },
+    {
+      "matchIndex": 29,
+      "date": "2023-01-04",
+      "bankroll": 1080.11
+    },
+    {
+      "matchIndex": 30,
+      "date": "2023-01-04",
+      "bankroll": 1047.71
+    },
+    {
+      "matchIndex": 32,
+      "date": "2023-01-04",
+      "bankroll": 1016.28
+    },
+    {
+      "matchIndex": 33,
+      "date": "2023-01-04",
+      "bankroll": 997.14
+    },
+    {
+      "matchIndex": 34,
+      "date": "2023-01-04",
+      "bankroll": 975.64
+    },
+    {
+      "matchIndex": 35,
+      "date": "2023-01-04",
+      "bankroll": 993.6
+    },
+    {
+      "matchIndex": 36,
+      "date": "2023-01-04",
+      "bankroll": 963.79
+    },
+    {
+      "matchIndex": 37,
+      "date": "2023-01-04",
+      "bankroll": 941.33
+    },
+    {
+      "matchIndex": 38,
+      "date": "2023-01-04",
+      "bankroll": 913.09
+    },
+    {
+      "matchIndex": 39,
+      "date": "2023-01-04",
+      "bankroll": 936.65
+    },
+    {
+      "matchIndex": 40,
+      "date": "2023-01-04",
+      "bankroll": 910.16
+    },
+    {
+      "matchIndex": 41,
+      "date": "2023-01-05",
+      "bankroll": 920.73
+    },
+    {
+      "matchIndex": 43,
+      "date": "2023-01-05",
+      "bankroll": 940.08
+    },
+    {
+      "matchIndex": 44,
+      "date": "2023-01-05",
+      "bankroll": 947.69
+    },
+    {
+      "matchIndex": 45,
+      "date": "2023-01-05",
+      "bankroll": 919.26
+    },
+    {
+      "matchIndex": 46,
+      "date": "2023-01-05",
+      "bankroll": 919.26
+    },
+    {
+      "matchIndex": 48,
+      "date": "2023-01-05",
+      "bankroll": 891.68
+    },
+    {
+      "matchIndex": 49,
+      "date": "2023-01-06",
+      "bankroll": 912.01
+    },
+    {
+      "matchIndex": 50,
+      "date": "2023-01-06",
+      "bankroll": 885.87
+    },
+    {
+      "matchIndex": 51,
+      "date": "2023-01-06",
+      "bankroll": 859.29
+    },
+    {
+      "matchIndex": 53,
+      "date": "2023-01-06",
+      "bankroll": 875.13
+    },
+    {
+      "matchIndex": 54,
+      "date": "2023-01-06",
+      "bankroll": 848.88
+    },
+    {
+      "matchIndex": 55,
+      "date": "2023-01-07",
+      "bankroll": 848.88
+    },
+    {
+      "matchIndex": 56,
+      "date": "2023-01-07",
+      "bankroll": 864.67
+    },
+    {
+      "matchIndex": 57,
+      "date": "2023-01-07",
+      "bankroll": 848.7
+    },
+    {
+      "matchIndex": 59,
+      "date": "2023-01-08",
+      "bankroll": 828.1
+    },
+    {
+      "matchIndex": 60,
+      "date": "2023-01-09",
+      "bankroll": 813.11
+    },
+    {
+      "matchIndex": 62,
+      "date": "2023-01-09",
+      "bankroll": 788.72
+    },
+    {
+      "matchIndex": 63,
+      "date": "2023-01-09",
+      "bankroll": 833.2
+    },
+    {
+      "matchIndex": 66,
+      "date": "2023-01-09",
+      "bankroll": 808.2
+    },
+    {
+      "matchIndex": 68,
+      "date": "2023-01-09",
+      "bankroll": 824.61
+    },
+    {
+      "matchIndex": 69,
+      "date": "2023-01-09",
+      "bankroll": 799.87
+    },
+    {
+      "matchIndex": 70,
+      "date": "2023-01-09",
+      "bankroll": 775.87
+    },
+    {
+      "matchIndex": 71,
+      "date": "2023-01-10",
+      "bankroll": 787.74
+    },
+    {
+      "matchIndex": 72,
+      "date": "2023-01-10",
+      "bankroll": 764.11
+    },
+    {
+      "matchIndex": 75,
+      "date": "2023-01-10",
+      "bankroll": 785.43
+    },
+    {
+      "matchIndex": 76,
+      "date": "2023-01-10",
+      "bankroll": 761.87
+    },
+    {
+      "matchIndex": 78,
+      "date": "2023-01-10",
+      "bankroll": 770.73
+    },
+    {
+      "matchIndex": 79,
+      "date": "2023-01-10",
+      "bankroll": 747.61
+    },
+    {
+      "matchIndex": 80,
+      "date": "2023-01-10",
+      "bankroll": 725.18
+    },
+    {
+      "matchIndex": 81,
+      "date": "2023-01-10",
+      "bankroll": 703.42
+    },
+    {
+      "matchIndex": 83,
+      "date": "2023-01-10",
+      "bankroll": 726.45
+    },
+    {
+      "matchIndex": 84,
+      "date": "2023-01-10",
+      "bankroll": 726.45
+    },
+    {
+      "matchIndex": 86,
+      "date": "2023-01-11",
+      "bankroll": 709.06
+    },
+    {
+      "matchIndex": 88,
+      "date": "2023-01-11",
+      "bankroll": 687.79
+    },
+    {
+      "matchIndex": 89,
+      "date": "2023-01-11",
+      "bankroll": 667.16
+    },
+    {
+      "matchIndex": 91,
+      "date": "2023-01-11",
+      "bankroll": 675.99
+    },
+    {
+      "matchIndex": 92,
+      "date": "2023-01-11",
+      "bankroll": 655.71
+    },
+    {
+      "matchIndex": 95,
+      "date": "2023-01-11",
+      "bankroll": 636.04
+    },
+    {
+      "matchIndex": 96,
+      "date": "2023-01-11",
+      "bankroll": 629.97
+    },
+    {
+      "matchIndex": 97,
+      "date": "2023-01-11",
+      "bankroll": 647.17
+    },
+    {
+      "matchIndex": 98,
+      "date": "2023-01-11",
+      "bankroll": 653.5
+    },
+    {
+      "matchIndex": 99,
+      "date": "2023-01-12",
+      "bankroll": 633.89
+    },
+    {
+      "matchIndex": 100,
+      "date": "2023-01-12",
+      "bankroll": 633.89
+    },
+    {
+      "matchIndex": 102,
+      "date": "2023-01-12",
+      "bankroll": 614.87
+    },
+    {
+      "matchIndex": 103,
+      "date": "2023-01-12",
+      "bankroll": 607.21
+    },
+    {
+      "matchIndex": 104,
+      "date": "2023-01-12",
+      "bankroll": 624.15
+    },
+    {
+      "matchIndex": 105,
+      "date": "2023-01-12",
+      "bankroll": 650.17
+    },
+    {
+      "matchIndex": 106,
+      "date": "2023-01-12",
+      "bankroll": 674.95
+    },
+    {
+      "matchIndex": 107,
+      "date": "2023-01-13",
+      "bankroll": 685.53
+    },
+    {
+      "matchIndex": 108,
+      "date": "2023-01-13",
+      "bankroll": 704.04
+    },
+    {
+      "matchIndex": 109,
+      "date": "2023-01-13",
+      "bankroll": 693.8
+    },
+    {
+      "matchIndex": 110,
+      "date": "2023-01-13",
+      "bankroll": 693.8
+    },
+    {
+      "matchIndex": 112,
+      "date": "2023-01-14",
+      "bankroll": 745.32
+    },
+    {
+      "matchIndex": 113,
+      "date": "2023-01-16",
+      "bankroll": 776.62
+    },
+    {
+      "matchIndex": 114,
+      "date": "2023-01-16",
+      "bankroll": 753.32
+    },
+    {
+      "matchIndex": 115,
+      "date": "2023-01-16",
+      "bankroll": 730.72
+    },
+    {
+      "matchIndex": 116,
+      "date": "2023-01-16",
+      "bankroll": 743.8
+    },
+    {
+      "matchIndex": 119,
+      "date": "2023-01-16",
+      "bankroll": 760.47
+    },
+    {
+      "matchIndex": 122,
+      "date": "2023-01-16",
+      "bankroll": 783.74
+    },
+    {
+      "matchIndex": 124,
+      "date": "2023-01-16",
+      "bankroll": 760.23
+    },
+    {
+      "matchIndex": 125,
+      "date": "2023-01-16",
+      "bankroll": 796.5
+    },
+    {
+      "matchIndex": 128,
+      "date": "2023-01-16",
+      "bankroll": 807.02
+    },
+    {
+      "matchIndex": 129,
+      "date": "2023-01-16",
+      "bankroll": 796.16
+    },
+    {
+      "matchIndex": 130,
+      "date": "2023-01-16",
+      "bankroll": 772.28
+    },
+    {
+      "matchIndex": 132,
+      "date": "2023-01-16",
+      "bankroll": 749.11
+    },
+    {
+      "matchIndex": 133,
+      "date": "2023-01-16",
+      "bankroll": 788.21
+    },
+    {
+      "matchIndex": 134,
+      "date": "2023-01-16",
+      "bankroll": 764.56
+    },
+    {
+      "matchIndex": 135,
+      "date": "2023-01-16",
+      "bankroll": 741.62
+    },
+    {
+      "matchIndex": 137,
+      "date": "2023-01-16",
+      "bankroll": 805.92
+    },
+    {
+      "matchIndex": 138,
+      "date": "2023-01-16",
+      "bankroll": 782.15
+    },
+    {
+      "matchIndex": 142,
+      "date": "2023-01-16",
+      "bankroll": 810.07
+    },
+    {
+      "matchIndex": 145,
+      "date": "2023-01-17",
+      "bankroll": 805.83
+    },
+    {
+      "matchIndex": 146,
+      "date": "2023-01-17",
+      "bankroll": 861.9
+    },
+    {
+      "matchIndex": 148,
+      "date": "2023-01-17",
+      "bankroll": 836.04
+    },
+    {
+      "matchIndex": 149,
+      "date": "2023-01-17",
+      "bankroll": 832.52
+    },
+    {
+      "matchIndex": 150,
+      "date": "2023-01-17",
+      "bankroll": 832.52
+    },
+    {
+      "matchIndex": 153,
+      "date": "2023-01-17",
+      "bankroll": 807.54
+    },
+    {
+      "matchIndex": 158,
+      "date": "2023-01-17",
+      "bankroll": 783.31
+    },
+    {
+      "matchIndex": 161,
+      "date": "2023-01-17",
+      "bankroll": 792.71
+    },
+    {
+      "matchIndex": 162,
+      "date": "2023-01-17",
+      "bankroll": 785.71
+    },
+    {
+      "matchIndex": 168,
+      "date": "2023-01-18",
+      "bankroll": 762.14
+    },
+    {
+      "matchIndex": 169,
+      "date": "2023-01-18",
+      "bankroll": 818.6
+    },
+    {
+      "matchIndex": 170,
+      "date": "2023-01-18",
+      "bankroll": 794.04
+    },
+    {
+      "matchIndex": 171,
+      "date": "2023-01-18",
+      "bankroll": 770.22
+    },
+    {
+      "matchIndex": 172,
+      "date": "2023-01-18",
+      "bankroll": 781.25
+    },
+    {
+      "matchIndex": 175,
+      "date": "2023-01-18",
+      "bankroll": 757.81
+    },
+    {
+      "matchIndex": 181,
+      "date": "2023-01-18",
+      "bankroll": 768.52
+    },
+    {
+      "matchIndex": 182,
+      "date": "2023-01-18",
+      "bankroll": 762.71
+    },
+    {
+      "matchIndex": 184,
+      "date": "2023-01-18",
+      "bankroll": 739.83
+    },
+    {
+      "matchIndex": 186,
+      "date": "2023-01-18",
+      "bankroll": 735.86
+    },
+    {
+      "matchIndex": 187,
+      "date": "2023-01-18",
+      "bankroll": 728.75
+    },
+    {
+      "matchIndex": 189,
+      "date": "2023-01-18",
+      "bankroll": 715.23
+    },
+    {
+      "matchIndex": 190,
+      "date": "2023-01-18",
+      "bankroll": 693.77
+    },
+    {
+      "matchIndex": 191,
+      "date": "2023-01-18",
+      "bankroll": 672.96
+    },
+    {
+      "matchIndex": 194,
+      "date": "2023-01-19",
+      "bankroll": 656.77
+    },
+    {
+      "matchIndex": 197,
+      "date": "2023-01-19",
+      "bankroll": 667.23
+    },
+    {
+      "matchIndex": 198,
+      "date": "2023-01-19",
+      "bankroll": 647.21
+    },
+    {
+      "matchIndex": 200,
+      "date": "2023-01-19",
+      "bankroll": 627.79
+    },
+    {
+      "matchIndex": 202,
+      "date": "2023-01-19",
+      "bankroll": 608.96
+    },
+    {
+      "matchIndex": 203,
+      "date": "2023-01-19",
+      "bankroll": 598.9
+    },
+    {
+      "matchIndex": 205,
+      "date": "2023-01-19",
+      "bankroll": 619.55
+    },
+    {
+      "matchIndex": 208,
+      "date": "2023-01-19",
+      "bankroll": 648.55
+    },
+    {
+      "matchIndex": 211,
+      "date": "2023-01-20",
+      "bankroll": 637.57
+    },
+    {
+      "matchIndex": 213,
+      "date": "2023-01-20",
+      "bankroll": 618.44
+    },
+    {
+      "matchIndex": 214,
+      "date": "2023-01-20",
+      "bankroll": 624.86
+    },
+    {
+      "matchIndex": 215,
+      "date": "2023-01-20",
+      "bankroll": 643.04
+    },
+    {
+      "matchIndex": 216,
+      "date": "2023-01-20",
+      "bankroll": 708.49
+    },
+    {
+      "matchIndex": 217,
+      "date": "2023-01-21",
+      "bankroll": 698.99
+    },
+    {
+      "matchIndex": 219,
+      "date": "2023-01-21",
+      "bankroll": 678.47
+    },
+    {
+      "matchIndex": 220,
+      "date": "2023-01-21",
+      "bankroll": 686.07
+    },
+    {
+      "matchIndex": 221,
+      "date": "2023-01-21",
+      "bankroll": 665.49
+    },
+    {
+      "matchIndex": 222,
+      "date": "2023-01-21",
+      "bankroll": 693.43
+    },
+    {
+      "matchIndex": 223,
+      "date": "2023-01-21",
+      "bankroll": 686.38
+    },
+    {
+      "matchIndex": 225,
+      "date": "2023-01-22",
+      "bankroll": 665.79
+    },
+    {
+      "matchIndex": 226,
+      "date": "2023-01-22",
+      "bankroll": 645.82
+    },
+    {
+      "matchIndex": 231,
+      "date": "2023-01-23",
+      "bankroll": 631
+    },
+    {
+      "matchIndex": 235,
+      "date": "2023-01-25",
+      "bankroll": 615.71
+    },
+    {
+      "matchIndex": 237,
+      "date": "2023-01-27",
+      "bankroll": 607.28
+    },
+    {
+      "matchIndex": 239,
+      "date": "2023-01-29",
+      "bankroll": 594.5
+    },
+    {
+      "matchIndex": 241,
+      "date": "2023-02-06",
+      "bankroll": 601.16
+    },
+    {
+      "matchIndex": 242,
+      "date": "2023-02-06",
+      "bankroll": 583.13
+    },
+    {
+      "matchIndex": 243,
+      "date": "2023-02-06",
+      "bankroll": 589.8
+    },
+    {
+      "matchIndex": 244,
+      "date": "2023-02-07",
+      "bankroll": 589.8
+    },
+    {
+      "matchIndex": 245,
+      "date": "2023-02-07",
+      "bankroll": 576.08
+    },
+    {
+      "matchIndex": 246,
+      "date": "2023-02-07",
+      "bankroll": 571.06
+    },
+    {
+      "matchIndex": 247,
+      "date": "2023-02-07",
+      "bankroll": 553.93
+    },
+    {
+      "matchIndex": 249,
+      "date": "2023-02-07",
+      "bankroll": 543.37
+    },
+    {
+      "matchIndex": 250,
+      "date": "2023-02-07",
+      "bankroll": 555.8
+    },
+    {
+      "matchIndex": 252,
+      "date": "2023-02-07",
+      "bankroll": 541.72
+    },
+    {
+      "matchIndex": 253,
+      "date": "2023-02-07",
+      "bankroll": 532.12
+    },
+    {
+      "matchIndex": 255,
+      "date": "2023-02-07",
+      "bankroll": 521.55
+    },
+    {
+      "matchIndex": 256,
+      "date": "2023-02-07",
+      "bankroll": 525.74
+    },
+    {
+      "matchIndex": 257,
+      "date": "2023-02-07",
+      "bankroll": 509.97
+    },
+    {
+      "matchIndex": 258,
+      "date": "2023-02-07",
+      "bankroll": 494.67
+    },
+    {
+      "matchIndex": 259,
+      "date": "2023-02-07",
+      "bankroll": 486.5
+    },
+    {
+      "matchIndex": 261,
+      "date": "2023-02-07",
+      "bankroll": 471.9
+    },
+    {
+      "matchIndex": 262,
+      "date": "2023-02-07",
+      "bankroll": 476.32
+    },
+    {
+      "matchIndex": 264,
+      "date": "2023-02-08",
+      "bankroll": 517.76
+    },
+    {
+      "matchIndex": 266,
+      "date": "2023-02-08",
+      "bankroll": 502.23
+    },
+    {
+      "matchIndex": 269,
+      "date": "2023-02-08",
+      "bankroll": 493.9
+    },
+    {
+      "matchIndex": 270,
+      "date": "2023-02-08",
+      "bankroll": 487.52
+    },
+    {
+      "matchIndex": 271,
+      "date": "2023-02-08",
+      "bankroll": 472.89
+    },
+    {
+      "matchIndex": 273,
+      "date": "2023-02-08",
+      "bankroll": 495.74
+    },
+    {
+      "matchIndex": 276,
+      "date": "2023-02-08",
+      "bankroll": 495.74
+    },
+    {
+      "matchIndex": 277,
+      "date": "2023-02-08",
+      "bankroll": 480.87
+    },
+    {
+      "matchIndex": 280,
+      "date": "2023-02-09",
+      "bankroll": 466.44
+    },
+    {
+      "matchIndex": 281,
+      "date": "2023-02-09",
+      "bankroll": 511.51
+    },
+    {
+      "matchIndex": 282,
+      "date": "2023-02-09",
+      "bankroll": 511.51
+    },
+    {
+      "matchIndex": 283,
+      "date": "2023-02-09",
+      "bankroll": 505.79
+    },
+    {
+      "matchIndex": 284,
+      "date": "2023-02-09",
+      "bankroll": 510.11
+    },
+    {
+      "matchIndex": 285,
+      "date": "2023-02-09",
+      "bankroll": 519.29
+    },
+    {
+      "matchIndex": 286,
+      "date": "2023-02-09",
+      "bankroll": 525.97
+    },
+    {
+      "matchIndex": 288,
+      "date": "2023-02-09",
+      "bankroll": 548.11
+    },
+    {
+      "matchIndex": 290,
+      "date": "2023-02-09",
+      "bankroll": 555.67
+    },
+    {
+      "matchIndex": 291,
+      "date": "2023-02-09",
+      "bankroll": 579.33
+    },
+    {
+      "matchIndex": 292,
+      "date": "2023-02-09",
+      "bankroll": 561.95
+    },
+    {
+      "matchIndex": 293,
+      "date": "2023-02-09",
+      "bankroll": 545.09
+    },
+    {
+      "matchIndex": 294,
+      "date": "2023-02-09",
+      "bankroll": 542.41
+    },
+    {
+      "matchIndex": 295,
+      "date": "2023-02-09",
+      "bankroll": 535.95
+    },
+    {
+      "matchIndex": 296,
+      "date": "2023-02-09",
+      "bankroll": 531.23
+    },
+    {
+      "matchIndex": 297,
+      "date": "2023-02-10",
+      "bankroll": 515.29
+    },
+    {
+      "matchIndex": 298,
+      "date": "2023-02-10",
+      "bankroll": 508.26
+    },
+    {
+      "matchIndex": 299,
+      "date": "2023-02-10",
+      "bankroll": 508.26
+    },
+    {
+      "matchIndex": 300,
+      "date": "2023-02-10",
+      "bankroll": 494.36
+    },
+    {
+      "matchIndex": 301,
+      "date": "2023-02-10",
+      "bankroll": 487.16
+    },
+    {
+      "matchIndex": 305,
+      "date": "2023-02-10",
+      "bankroll": 476.1
+    },
+    {
+      "matchIndex": 306,
+      "date": "2023-02-10",
+      "bankroll": 491.52
+    },
+    {
+      "matchIndex": 309,
+      "date": "2023-02-10",
+      "bankroll": 515.66
+    },
+    {
+      "matchIndex": 310,
+      "date": "2023-02-11",
+      "bankroll": 508.82
+    },
+    {
+      "matchIndex": 312,
+      "date": "2023-02-11",
+      "bankroll": 500.54
+    },
+    {
+      "matchIndex": 313,
+      "date": "2023-02-11",
+      "bankroll": 505.91
+    },
+    {
+      "matchIndex": 314,
+      "date": "2023-02-11",
+      "bankroll": 524.43
+    },
+    {
+      "matchIndex": 318,
+      "date": "2023-02-12",
+      "bankroll": 516.34
+    },
+    {
+      "matchIndex": 319,
+      "date": "2023-02-12",
+      "bankroll": 500.85
+    },
+    {
+      "matchIndex": 320,
+      "date": "2023-02-12",
+      "bankroll": 495.2
+    },
+    {
+      "matchIndex": 321,
+      "date": "2023-02-13",
+      "bankroll": 480.34
+    },
+    {
+      "matchIndex": 322,
+      "date": "2023-02-13",
+      "bankroll": 496.99
+    },
+    {
+      "matchIndex": 323,
+      "date": "2023-02-13",
+      "bankroll": 483.36
+    },
+    {
+      "matchIndex": 324,
+      "date": "2023-02-13",
+      "bankroll": 468.86
+    },
+    {
+      "matchIndex": 325,
+      "date": "2023-02-13",
+      "bankroll": 480.85
+    },
+    {
+      "matchIndex": 326,
+      "date": "2023-02-13",
+      "bankroll": 466.42
+    },
+    {
+      "matchIndex": 327,
+      "date": "2023-02-13",
+      "bankroll": 455.27
+    },
+    {
+      "matchIndex": 328,
+      "date": "2023-02-13",
+      "bankroll": 461.91
+    },
+    {
+      "matchIndex": 329,
+      "date": "2023-02-13",
+      "bankroll": 467.59
+    },
+    {
+      "matchIndex": 330,
+      "date": "2023-02-13",
+      "bankroll": 453.56
+    },
+    {
+      "matchIndex": 332,
+      "date": "2023-02-14",
+      "bankroll": 461.59
+    },
+    {
+      "matchIndex": 335,
+      "date": "2023-02-14",
+      "bankroll": 449.81
+    },
+    {
+      "matchIndex": 336,
+      "date": "2023-02-14",
+      "bankroll": 458.31
+    },
+    {
+      "matchIndex": 337,
+      "date": "2023-02-14",
+      "bankroll": 444.56
+    },
+    {
+      "matchIndex": 338,
+      "date": "2023-02-14",
+      "bankroll": 435.26
+    },
+    {
+      "matchIndex": 339,
+      "date": "2023-02-14",
+      "bankroll": 432.8
+    },
+    {
+      "matchIndex": 340,
+      "date": "2023-02-14",
+      "bankroll": 419.82
+    },
+    {
+      "matchIndex": 341,
+      "date": "2023-02-14",
+      "bankroll": 416.15
+    },
+    {
+      "matchIndex": 342,
+      "date": "2023-02-14",
+      "bankroll": 404.75
+    },
+    {
+      "matchIndex": 343,
+      "date": "2023-02-14",
+      "bankroll": 395.27
+    },
+    {
+      "matchIndex": 344,
+      "date": "2023-02-14",
+      "bankroll": 405.77
+    },
+    {
+      "matchIndex": 346,
+      "date": "2023-02-14",
+      "bankroll": 445.32
+    },
+    {
+      "matchIndex": 347,
+      "date": "2023-02-14",
+      "bankroll": 481.53
+    },
+    {
+      "matchIndex": 348,
+      "date": "2023-02-14",
+      "bankroll": 471.18
+    },
+    {
+      "matchIndex": 350,
+      "date": "2023-02-14",
+      "bankroll": 479.24
+    },
+    {
+      "matchIndex": 351,
+      "date": "2023-02-14",
+      "bankroll": 484.13
+    },
+    {
+      "matchIndex": 354,
+      "date": "2023-02-15",
+      "bankroll": 469.61
+    },
+    {
+      "matchIndex": 355,
+      "date": "2023-02-15",
+      "bankroll": 455.52
+    },
+    {
+      "matchIndex": 357,
+      "date": "2023-02-15",
+      "bankroll": 441.85
+    },
+    {
+      "matchIndex": 360,
+      "date": "2023-02-15",
+      "bankroll": 428.59
+    },
+    {
+      "matchIndex": 361,
+      "date": "2023-02-15",
+      "bankroll": 415.73
+    },
+    {
+      "matchIndex": 365,
+      "date": "2023-02-15",
+      "bankroll": 425.46
+    },
+    {
+      "matchIndex": 366,
+      "date": "2023-02-15",
+      "bankroll": 415.16
+    },
+    {
+      "matchIndex": 367,
+      "date": "2023-02-15",
+      "bankroll": 402.71
+    },
+    {
+      "matchIndex": 369,
+      "date": "2023-02-15",
+      "bankroll": 390.63
+    },
+    {
+      "matchIndex": 371,
+      "date": "2023-02-16",
+      "bankroll": 412.1
+    },
+    {
+      "matchIndex": 372,
+      "date": "2023-02-16",
+      "bankroll": 416.04
+    },
+    {
+      "matchIndex": 373,
+      "date": "2023-02-16",
+      "bankroll": 414.61
+    },
+    {
+      "matchIndex": 374,
+      "date": "2023-02-16",
+      "bankroll": 407.13
+    },
+    {
+      "matchIndex": 375,
+      "date": "2023-02-16",
+      "bankroll": 432.02
+    },
+    {
+      "matchIndex": 376,
+      "date": "2023-02-16",
+      "bankroll": 447.7
+    },
+    {
+      "matchIndex": 378,
+      "date": "2023-02-16",
+      "bankroll": 434.27
+    },
+    {
+      "matchIndex": 381,
+      "date": "2023-02-16",
+      "bankroll": 421.24
+    },
+    {
+      "matchIndex": 382,
+      "date": "2023-02-16",
+      "bankroll": 408.6
+    },
+    {
+      "matchIndex": 384,
+      "date": "2023-02-17",
+      "bankroll": 416.69
+    },
+    {
+      "matchIndex": 388,
+      "date": "2023-02-17",
+      "bankroll": 422.2
+    },
+    {
+      "matchIndex": 390,
+      "date": "2023-02-17",
+      "bankroll": 409.53
+    },
+    {
+      "matchIndex": 393,
+      "date": "2023-02-17",
+      "bankroll": 397.24
+    },
+    {
+      "matchIndex": 395,
+      "date": "2023-02-18",
+      "bankroll": 404.03
+    },
+    {
+      "matchIndex": 399,
+      "date": "2023-02-18",
+      "bankroll": 391.91
+    },
+    {
+      "matchIndex": 400,
+      "date": "2023-02-18",
+      "bankroll": 383.14
+    },
+    {
+      "matchIndex": 402,
+      "date": "2023-02-19",
+      "bankroll": 377.78
+    },
+    {
+      "matchIndex": 403,
+      "date": "2023-02-19",
+      "bankroll": 373.54
+    },
+    {
+      "matchIndex": 404,
+      "date": "2023-02-19",
+      "bankroll": 368.34
+    },
+    {
+      "matchIndex": 406,
+      "date": "2023-02-20",
+      "bankroll": 368.34
+    },
+    {
+      "matchIndex": 407,
+      "date": "2023-02-20",
+      "bankroll": 357.29
+    },
+    {
+      "matchIndex": 408,
+      "date": "2023-02-20",
+      "bankroll": 346.57
+    },
+    {
+      "matchIndex": 410,
+      "date": "2023-02-20",
+      "bankroll": 336.17
+    },
+    {
+      "matchIndex": 411,
+      "date": "2023-02-20",
+      "bankroll": 334.21
+    },
+    {
+      "matchIndex": 413,
+      "date": "2023-02-20",
+      "bankroll": 324.18
+    },
+    {
+      "matchIndex": 414,
+      "date": "2023-02-20",
+      "bankroll": 314.45
+    },
+    {
+      "matchIndex": 418,
+      "date": "2023-02-20",
+      "bankroll": 314.45
+    },
+    {
+      "matchIndex": 419,
+      "date": "2023-02-21",
+      "bankroll": 321.15
+    },
+    {
+      "matchIndex": 420,
+      "date": "2023-02-21",
+      "bankroll": 327.6
+    },
+    {
+      "matchIndex": 421,
+      "date": "2023-02-21",
+      "bankroll": 317.77
+    },
+    {
+      "matchIndex": 422,
+      "date": "2023-02-21",
+      "bankroll": 323.54
+    },
+    {
+      "matchIndex": 423,
+      "date": "2023-02-21",
+      "bankroll": 313.83
+    },
+    {
+      "matchIndex": 424,
+      "date": "2023-02-21",
+      "bankroll": 305.69
+    },
+    {
+      "matchIndex": 425,
+      "date": "2023-02-21",
+      "bankroll": 299
+    },
+    {
+      "matchIndex": 427,
+      "date": "2023-02-21",
+      "bankroll": 290.03
+    },
+    {
+      "matchIndex": 428,
+      "date": "2023-02-21",
+      "bankroll": 285.39
+    },
+    {
+      "matchIndex": 430,
+      "date": "2023-02-21",
+      "bankroll": 280.85
+    },
+    {
+      "matchIndex": 431,
+      "date": "2023-02-21",
+      "bankroll": 272.42
+    },
+    {
+      "matchIndex": 432,
+      "date": "2023-02-21",
+      "bankroll": 267.77
+    },
+    {
+      "matchIndex": 433,
+      "date": "2023-02-21",
+      "bankroll": 259.74
+    },
+    {
+      "matchIndex": 434,
+      "date": "2023-02-21",
+      "bankroll": 261.98
+    },
+    {
+      "matchIndex": 435,
+      "date": "2023-02-21",
+      "bankroll": 268.96
+    },
+    {
+      "matchIndex": 436,
+      "date": "2023-02-21",
+      "bankroll": 261.95
+    },
+    {
+      "matchIndex": 437,
+      "date": "2023-02-21",
+      "bankroll": 264.78
+    },
+    {
+      "matchIndex": 438,
+      "date": "2023-02-22",
+      "bankroll": 260.2
+    },
+    {
+      "matchIndex": 439,
+      "date": "2023-02-22",
+      "bankroll": 253.92
+    },
+    {
+      "matchIndex": 440,
+      "date": "2023-02-22",
+      "bankroll": 258.19
+    },
+    {
+      "matchIndex": 441,
+      "date": "2023-02-22",
+      "bankroll": 256.33
+    },
+    {
+      "matchIndex": 443,
+      "date": "2023-02-22",
+      "bankroll": 248.64
+    },
+    {
+      "matchIndex": 444,
+      "date": "2023-02-22",
+      "bankroll": 263.55
+    },
+    {
+      "matchIndex": 446,
+      "date": "2023-02-22",
+      "bankroll": 255.64
+    },
+    {
+      "matchIndex": 447,
+      "date": "2023-02-22",
+      "bankroll": 252.2
+    },
+    {
+      "matchIndex": 449,
+      "date": "2023-02-22",
+      "bankroll": 260.6
+    },
+    {
+      "matchIndex": 450,
+      "date": "2023-02-22",
+      "bankroll": 252.78
+    },
+    {
+      "matchIndex": 451,
+      "date": "2023-02-22",
+      "bankroll": 245.2
+    },
+    {
+      "matchIndex": 452,
+      "date": "2023-02-22",
+      "bankroll": 237.84
+    },
+    {
+      "matchIndex": 453,
+      "date": "2023-02-22",
+      "bankroll": 244.48
+    },
+    {
+      "matchIndex": 454,
+      "date": "2023-02-22",
+      "bankroll": 253.64
+    },
+    {
+      "matchIndex": 457,
+      "date": "2023-02-22",
+      "bankroll": 246.03
+    },
+    {
+      "matchIndex": 458,
+      "date": "2023-02-23",
+      "bankroll": 238.65
+    },
+    {
+      "matchIndex": 459,
+      "date": "2023-02-23",
+      "bankroll": 233.25
+    },
+    {
+      "matchIndex": 461,
+      "date": "2023-02-23",
+      "bankroll": 235.2
+    },
+    {
+      "matchIndex": 462,
+      "date": "2023-02-23",
+      "bankroll": 235.2
+    },
+    {
+      "matchIndex": 464,
+      "date": "2023-02-23",
+      "bankroll": 228.14
+    },
+    {
+      "matchIndex": 467,
+      "date": "2023-02-23",
+      "bankroll": 230.6
+    },
+    {
+      "matchIndex": 468,
+      "date": "2023-02-23",
+      "bankroll": 234.48
+    },
+    {
+      "matchIndex": 469,
+      "date": "2023-02-23",
+      "bankroll": 232.13
+    },
+    {
+      "matchIndex": 470,
+      "date": "2023-02-23",
+      "bankroll": 225.17
+    },
+    {
+      "matchIndex": 473,
+      "date": "2023-02-24",
+      "bankroll": 236.32
+    },
+    {
+      "matchIndex": 474,
+      "date": "2023-02-24",
+      "bankroll": 232.08
+    },
+    {
+      "matchIndex": 475,
+      "date": "2023-02-24",
+      "bankroll": 233.87
+    },
+    {
+      "matchIndex": 476,
+      "date": "2023-02-24",
+      "bankroll": 227.5
+    },
+    {
+      "matchIndex": 477,
+      "date": "2023-02-24",
+      "bankroll": 222.94
+    },
+    {
+      "matchIndex": 479,
+      "date": "2023-02-24",
+      "bankroll": 216.25
+    },
+    {
+      "matchIndex": 480,
+      "date": "2023-02-24",
+      "bankroll": 211.03
+    },
+    {
+      "matchIndex": 481,
+      "date": "2023-02-24",
+      "bankroll": 213.69
+    },
+    {
+      "matchIndex": 484,
+      "date": "2023-02-25",
+      "bankroll": 217.28
+    },
+    {
+      "matchIndex": 485,
+      "date": "2023-02-25",
+      "bankroll": 224.78
+    },
+    {
+      "matchIndex": 486,
+      "date": "2023-02-25",
+      "bankroll": 218.04
+    },
+    {
+      "matchIndex": 487,
+      "date": "2023-02-25",
+      "bankroll": 220.98
+    },
+    {
+      "matchIndex": 488,
+      "date": "2023-02-25",
+      "bankroll": 222.7
+    },
+    {
+      "matchIndex": 489,
+      "date": "2023-02-26",
+      "bankroll": 225.15
+    },
+    {
+      "matchIndex": 490,
+      "date": "2023-02-26",
+      "bankroll": 229.8
+    },
+    {
+      "matchIndex": 492,
+      "date": "2023-02-27",
+      "bankroll": 222.91
+    },
+    {
+      "matchIndex": 493,
+      "date": "2023-02-27",
+      "bankroll": 216.22
+    },
+    {
+      "matchIndex": 495,
+      "date": "2023-02-27",
+      "bankroll": 219.78
+    },
+    {
+      "matchIndex": 496,
+      "date": "2023-02-27",
+      "bankroll": 218.86
+    },
+    {
+      "matchIndex": 497,
+      "date": "2023-02-27",
+      "bankroll": 224.18
+    },
+    {
+      "matchIndex": 498,
+      "date": "2023-02-27",
+      "bankroll": 217.45
+    },
+    {
+      "matchIndex": 499,
+      "date": "2023-02-27",
+      "bankroll": 211.51
+    },
+    {
+      "matchIndex": 500,
+      "date": "2023-02-27",
+      "bankroll": 221.03
+    },
+    {
+      "matchIndex": 501,
+      "date": "2023-02-27",
+      "bankroll": 229.38
+    },
+    {
+      "matchIndex": 502,
+      "date": "2023-02-28",
+      "bankroll": 222.58
+    },
+    {
+      "matchIndex": 503,
+      "date": "2023-02-28",
+      "bankroll": 221.31
+    },
+    {
+      "matchIndex": 504,
+      "date": "2023-02-28",
+      "bankroll": 218.37
+    },
+    {
+      "matchIndex": 511,
+      "date": "2023-02-28",
+      "bankroll": 221.76
+    },
+    {
+      "matchIndex": 512,
+      "date": "2023-02-28",
+      "bankroll": 217.43
+    },
+    {
+      "matchIndex": 513,
+      "date": "2023-02-28",
+      "bankroll": 211.56
+    },
+    {
+      "matchIndex": 514,
+      "date": "2023-02-28",
+      "bankroll": 211.56
+    },
+    {
+      "matchIndex": 515,
+      "date": "2023-02-28",
+      "bankroll": 205.21
+    },
+    {
+      "matchIndex": 516,
+      "date": "2023-02-28",
+      "bankroll": 205.21
+    },
+    {
+      "matchIndex": 520,
+      "date": "2023-02-28",
+      "bankroll": 199.05
+    },
+    {
+      "matchIndex": 521,
+      "date": "2023-02-28",
+      "bankroll": 196.15
+    },
+    {
+      "matchIndex": 522,
+      "date": "2023-02-28",
+      "bankroll": 190.62
+    },
+    {
+      "matchIndex": 523,
+      "date": "2023-02-28",
+      "bankroll": 190.62
+    },
+    {
+      "matchIndex": 524,
+      "date": "2023-02-28",
+      "bankroll": 189.14
+    },
+    {
+      "matchIndex": 525,
+      "date": "2023-02-28",
+      "bankroll": 196.17
+    },
+    {
+      "matchIndex": 526,
+      "date": "2023-02-28",
+      "bankroll": 190.28
+    },
+    {
+      "matchIndex": 528,
+      "date": "2023-03-01",
+      "bankroll": 190.28
+    },
+    {
+      "matchIndex": 531,
+      "date": "2023-03-01",
+      "bankroll": 193.19
+    },
+    {
+      "matchIndex": 535,
+      "date": "2023-03-01",
+      "bankroll": 195.22
+    },
+    {
+      "matchIndex": 536,
+      "date": "2023-03-01",
+      "bankroll": 200.44
+    },
+    {
+      "matchIndex": 537,
+      "date": "2023-03-01",
+      "bankroll": 194.43
+    },
+    {
+      "matchIndex": 538,
+      "date": "2023-03-01",
+      "bankroll": 196.12
+    },
+    {
+      "matchIndex": 539,
+      "date": "2023-03-01",
+      "bankroll": 200.77
+    },
+    {
+      "matchIndex": 542,
+      "date": "2023-03-01",
+      "bankroll": 202.28
+    },
+    {
+      "matchIndex": 543,
+      "date": "2023-03-01",
+      "bankroll": 196.21
+    },
+    {
+      "matchIndex": 545,
+      "date": "2023-03-01",
+      "bankroll": 190.32
+    },
+    {
+      "matchIndex": 546,
+      "date": "2023-03-01",
+      "bankroll": 184.61
+    },
+    {
+      "matchIndex": 547,
+      "date": "2023-03-02",
+      "bankroll": 189.6
+    },
+    {
+      "matchIndex": 549,
+      "date": "2023-03-02",
+      "bankroll": 183.91
+    },
+    {
+      "matchIndex": 550,
+      "date": "2023-03-02",
+      "bankroll": 183.91
+    },
+    {
+      "matchIndex": 553,
+      "date": "2023-03-02",
+      "bankroll": 187.33
+    },
+    {
+      "matchIndex": 555,
+      "date": "2023-03-02",
+      "bankroll": 190.81
+    },
+    {
+      "matchIndex": 556,
+      "date": "2023-03-02",
+      "bankroll": 193.73
+    },
+    {
+      "matchIndex": 557,
+      "date": "2023-03-02",
+      "bankroll": 191.52
+    },
+    {
+      "matchIndex": 559,
+      "date": "2023-03-02",
+      "bankroll": 186.62
+    },
+    {
+      "matchIndex": 560,
+      "date": "2023-03-02",
+      "bankroll": 181.02
+    },
+    {
+      "matchIndex": 562,
+      "date": "2023-03-02",
+      "bankroll": 175.59
+    },
+    {
+      "matchIndex": 563,
+      "date": "2023-03-02",
+      "bankroll": 179.02
+    },
+    {
+      "matchIndex": 565,
+      "date": "2023-03-03",
+      "bankroll": 181.69
+    },
+    {
+      "matchIndex": 567,
+      "date": "2023-03-03",
+      "bankroll": 187.32
+    },
+    {
+      "matchIndex": 568,
+      "date": "2023-03-03",
+      "bankroll": 181.7
+    },
+    {
+      "matchIndex": 569,
+      "date": "2023-03-03",
+      "bankroll": 176.25
+    },
+    {
+      "matchIndex": 570,
+      "date": "2023-03-03",
+      "bankroll": 173.18
+    },
+    {
+      "matchIndex": 571,
+      "date": "2023-03-03",
+      "bankroll": 170.53
+    },
+    {
+      "matchIndex": 574,
+      "date": "2023-03-04",
+      "bankroll": 165.41
+    },
+    {
+      "matchIndex": 576,
+      "date": "2023-03-04",
+      "bankroll": 160.45
+    },
+    {
+      "matchIndex": 577,
+      "date": "2023-03-04",
+      "bankroll": 159.21
+    },
+    {
+      "matchIndex": 580,
+      "date": "2023-03-08",
+      "bankroll": 154.43
+    },
+    {
+      "matchIndex": 584,
+      "date": "2023-03-08",
+      "bankroll": 162.49
+    },
+    {
+      "matchIndex": 586,
+      "date": "2023-03-08",
+      "bankroll": 168.29
+    },
+    {
+      "matchIndex": 587,
+      "date": "2023-03-08",
+      "bankroll": 168.29
+    },
+    {
+      "matchIndex": 588,
+      "date": "2023-03-08",
+      "bankroll": 163.24
+    },
+    {
+      "matchIndex": 589,
+      "date": "2023-03-08",
+      "bankroll": 158.34
+    },
+    {
+      "matchIndex": 590,
+      "date": "2023-03-08",
+      "bankroll": 155.94
+    },
+    {
+      "matchIndex": 591,
+      "date": "2023-03-08",
+      "bankroll": 151.26
+    },
+    {
+      "matchIndex": 592,
+      "date": "2023-03-09",
+      "bankroll": 149.39
+    },
+    {
+      "matchIndex": 593,
+      "date": "2023-03-09",
+      "bankroll": 144.91
+    },
+    {
+      "matchIndex": 595,
+      "date": "2023-03-09",
+      "bankroll": 151.57
+    },
+    {
+      "matchIndex": 597,
+      "date": "2023-03-09",
+      "bankroll": 148.36
+    },
+    {
+      "matchIndex": 598,
+      "date": "2023-03-09",
+      "bankroll": 151.03
+    },
+    {
+      "matchIndex": 599,
+      "date": "2023-03-09",
+      "bankroll": 147.32
+    },
+    {
+      "matchIndex": 600,
+      "date": "2023-03-09",
+      "bankroll": 142.9
+    },
+    {
+      "matchIndex": 601,
+      "date": "2023-03-09",
+      "bankroll": 138.61
+    },
+    {
+      "matchIndex": 602,
+      "date": "2023-03-09",
+      "bankroll": 134.45
+    },
+    {
+      "matchIndex": 604,
+      "date": "2023-03-09",
+      "bankroll": 139.23
+    },
+    {
+      "matchIndex": 605,
+      "date": "2023-03-09",
+      "bankroll": 135.05
+    },
+    {
+      "matchIndex": 606,
+      "date": "2023-03-09",
+      "bankroll": 136.27
+    },
+    {
+      "matchIndex": 607,
+      "date": "2023-03-10",
+      "bankroll": 147.8
+    },
+    {
+      "matchIndex": 608,
+      "date": "2023-03-10",
+      "bankroll": 154.09
+    },
+    {
+      "matchIndex": 609,
+      "date": "2023-03-10",
+      "bankroll": 149.47
+    },
+    {
+      "matchIndex": 610,
+      "date": "2023-03-10",
+      "bankroll": 152.68
+    },
+    {
+      "matchIndex": 611,
+      "date": "2023-03-10",
+      "bankroll": 148.1
+    },
+    {
+      "matchIndex": 615,
+      "date": "2023-03-10",
+      "bankroll": 148.1
+    },
+    {
+      "matchIndex": 616,
+      "date": "2023-03-10",
+      "bankroll": 143.66
+    },
+    {
+      "matchIndex": 618,
+      "date": "2023-03-10",
+      "bankroll": 143.66
+    },
+    {
+      "matchIndex": 619,
+      "date": "2023-03-10",
+      "bankroll": 139.35
+    },
+    {
+      "matchIndex": 620,
+      "date": "2023-03-10",
+      "bankroll": 136.78
+    },
+    {
+      "matchIndex": 622,
+      "date": "2023-03-10",
+      "bankroll": 138.54
+    },
+    {
+      "matchIndex": 623,
+      "date": "2023-03-11",
+      "bankroll": 134.38
+    },
+    {
+      "matchIndex": 628,
+      "date": "2023-03-11",
+      "bankroll": 130.35
+    },
+    {
+      "matchIndex": 631,
+      "date": "2023-03-11",
+      "bankroll": 128
+    },
+    {
+      "matchIndex": 632,
+      "date": "2023-03-11",
+      "bankroll": 136.54
+    },
+    {
+      "matchIndex": 633,
+      "date": "2023-03-11",
+      "bankroll": 137.73
+    },
+    {
+      "matchIndex": 635,
+      "date": "2023-03-11",
+      "bankroll": 133.6
+    },
+    {
+      "matchIndex": 636,
+      "date": "2023-03-11",
+      "bankroll": 137.77
+    },
+    {
+      "matchIndex": 637,
+      "date": "2023-03-11",
+      "bankroll": 136.13
+    },
+    {
+      "matchIndex": 638,
+      "date": "2023-03-11",
+      "bankroll": 135.55
+    },
+    {
+      "matchIndex": 639,
+      "date": "2023-03-11",
+      "bankroll": 131.48
+    },
+    {
+      "matchIndex": 641,
+      "date": "2023-03-12",
+      "bankroll": 135.22
+    },
+    {
+      "matchIndex": 642,
+      "date": "2023-03-12",
+      "bankroll": 133.63
+    },
+    {
+      "matchIndex": 643,
+      "date": "2023-03-12",
+      "bankroll": 135.19
+    },
+    {
+      "matchIndex": 645,
+      "date": "2023-03-12",
+      "bankroll": 134.75
+    },
+    {
+      "matchIndex": 646,
+      "date": "2023-03-12",
+      "bankroll": 132.83
+    },
+    {
+      "matchIndex": 649,
+      "date": "2023-03-12",
+      "bankroll": 133.83
+    },
+    {
+      "matchIndex": 650,
+      "date": "2023-03-13",
+      "bankroll": 133.83
+    },
+    {
+      "matchIndex": 651,
+      "date": "2023-03-13",
+      "bankroll": 134.97
+    },
+    {
+      "matchIndex": 652,
+      "date": "2023-03-13",
+      "bankroll": 130.92
+    },
+    {
+      "matchIndex": 653,
+      "date": "2023-03-13",
+      "bankroll": 129.67
+    },
+    {
+      "matchIndex": 655,
+      "date": "2023-03-13",
+      "bankroll": 126.34
+    },
+    {
+      "matchIndex": 658,
+      "date": "2023-03-14",
+      "bankroll": 122.55
+    },
+    {
+      "matchIndex": 660,
+      "date": "2023-03-14",
+      "bankroll": 124.43
+    },
+    {
+      "matchIndex": 661,
+      "date": "2023-03-14",
+      "bankroll": 121.87
+    },
+    {
+      "matchIndex": 664,
+      "date": "2023-03-14",
+      "bankroll": 121.05
+    },
+    {
+      "matchIndex": 665,
+      "date": "2023-03-15",
+      "bankroll": 121.05
+    },
+    {
+      "matchIndex": 667,
+      "date": "2023-03-15",
+      "bankroll": 122.19
+    },
+    {
+      "matchIndex": 669,
+      "date": "2023-03-15",
+      "bankroll": 123.14
+    },
+    {
+      "matchIndex": 670,
+      "date": "2023-03-16",
+      "bankroll": 119.45
+    },
+    {
+      "matchIndex": 671,
+      "date": "2023-03-17",
+      "bankroll": 117.45
+    },
+    {
+      "matchIndex": 673,
+      "date": "2023-03-18",
+      "bankroll": 119.67
+    },
+    {
+      "matchIndex": 674,
+      "date": "2023-03-19",
+      "bankroll": 117.22
+    },
+    {
+      "matchIndex": 675,
+      "date": "2023-03-22",
+      "bankroll": 117.22
+    },
+    {
+      "matchIndex": 676,
+      "date": "2023-03-22",
+      "bankroll": 114.19
+    },
+    {
+      "matchIndex": 678,
+      "date": "2023-03-22",
+      "bankroll": 110.76
+    },
+    {
+      "matchIndex": 679,
+      "date": "2023-03-22",
+      "bankroll": 107.44
+    },
+    {
+      "matchIndex": 680,
+      "date": "2023-03-22",
+      "bankroll": 104.22
+    },
+    {
+      "matchIndex": 681,
+      "date": "2023-03-22",
+      "bankroll": 108.01
+    },
+    {
+      "matchIndex": 682,
+      "date": "2023-03-22",
+      "bankroll": 108.01
+    },
+    {
+      "matchIndex": 683,
+      "date": "2023-03-22",
+      "bankroll": 109.94
+    },
+    {
+      "matchIndex": 684,
+      "date": "2023-03-22",
+      "bankroll": 111.35
+    },
+    {
+      "matchIndex": 685,
+      "date": "2023-03-22",
+      "bankroll": 122.74
+    },
+    {
+      "matchIndex": 686,
+      "date": "2023-03-22",
+      "bankroll": 119.06
+    },
+    {
+      "matchIndex": 688,
+      "date": "2023-03-22",
+      "bankroll": 115.49
+    },
+    {
+      "matchIndex": 689,
+      "date": "2023-03-22",
+      "bankroll": 115.49
+    },
+    {
+      "matchIndex": 690,
+      "date": "2023-03-23",
+      "bankroll": 119.53
+    },
+    {
+      "matchIndex": 691,
+      "date": "2023-03-23",
+      "bankroll": 116.76
+    },
+    {
+      "matchIndex": 693,
+      "date": "2023-03-23",
+      "bankroll": 113.26
+    },
+    {
+      "matchIndex": 695,
+      "date": "2023-03-23",
+      "bankroll": 111.73
+    },
+    {
+      "matchIndex": 696,
+      "date": "2023-03-23",
+      "bankroll": 116.02
+    },
+    {
+      "matchIndex": 697,
+      "date": "2023-03-23",
+      "bankroll": 116.02
+    },
+    {
+      "matchIndex": 698,
+      "date": "2023-03-23",
+      "bankroll": 113.6
+    },
+    {
+      "matchIndex": 700,
+      "date": "2023-03-23",
+      "bankroll": 113.6
+    },
+    {
+      "matchIndex": 701,
+      "date": "2023-03-23",
+      "bankroll": 116.33
+    },
+    {
+      "matchIndex": 702,
+      "date": "2023-03-23",
+      "bankroll": 123.34
+    },
+    {
+      "matchIndex": 703,
+      "date": "2023-03-23",
+      "bankroll": 128.26
+    },
+    {
+      "matchIndex": 704,
+      "date": "2023-03-23",
+      "bankroll": 129.6
+    },
+    {
+      "matchIndex": 705,
+      "date": "2023-03-23",
+      "bankroll": 126.93
+    },
+    {
+      "matchIndex": 707,
+      "date": "2023-03-24",
+      "bankroll": 123.17
+    },
+    {
+      "matchIndex": 711,
+      "date": "2023-03-24",
+      "bankroll": 128.19
+    },
+    {
+      "matchIndex": 712,
+      "date": "2023-03-24",
+      "bankroll": 131.66
+    },
+    {
+      "matchIndex": 715,
+      "date": "2023-03-24",
+      "bankroll": 135.89
+    },
+    {
+      "matchIndex": 716,
+      "date": "2023-03-24",
+      "bankroll": 138.09
+    },
+    {
+      "matchIndex": 719,
+      "date": "2023-03-24",
+      "bankroll": 133.95
+    },
+    {
+      "matchIndex": 720,
+      "date": "2023-03-24",
+      "bankroll": 135.33
+    },
+    {
+      "matchIndex": 722,
+      "date": "2023-03-25",
+      "bankroll": 141.77
+    },
+    {
+      "matchIndex": 723,
+      "date": "2023-03-25",
+      "bankroll": 144.31
+    },
+    {
+      "matchIndex": 724,
+      "date": "2023-03-25",
+      "bankroll": 140.48
+    },
+    {
+      "matchIndex": 725,
+      "date": "2023-03-25",
+      "bankroll": 140.48
+    },
+    {
+      "matchIndex": 726,
+      "date": "2023-03-25",
+      "bankroll": 136.61
+    },
+    {
+      "matchIndex": 727,
+      "date": "2023-03-25",
+      "bankroll": 132.51
+    },
+    {
+      "matchIndex": 729,
+      "date": "2023-03-25",
+      "bankroll": 130.83
+    },
+    {
+      "matchIndex": 730,
+      "date": "2023-03-25",
+      "bankroll": 126.91
+    },
+    {
+      "matchIndex": 732,
+      "date": "2023-03-25",
+      "bankroll": 123.1
+    },
+    {
+      "matchIndex": 738,
+      "date": "2023-03-26",
+      "bankroll": 127.48
+    },
+    {
+      "matchIndex": 739,
+      "date": "2023-03-26",
+      "bankroll": 129.5
+    },
+    {
+      "matchIndex": 740,
+      "date": "2023-03-26",
+      "bankroll": 126.86
+    },
+    {
+      "matchIndex": 743,
+      "date": "2023-03-26",
+      "bankroll": 125.97
+    },
+    {
+      "matchIndex": 745,
+      "date": "2023-03-27",
+      "bankroll": 122.19
+    },
+    {
+      "matchIndex": 746,
+      "date": "2023-03-27",
+      "bankroll": 130.8
+    },
+    {
+      "matchIndex": 748,
+      "date": "2023-03-27",
+      "bankroll": 134.05
+    },
+    {
+      "matchIndex": 749,
+      "date": "2023-03-27",
+      "bankroll": 135.26
+    },
+    {
+      "matchIndex": 750,
+      "date": "2023-03-27",
+      "bankroll": 131.2
+    },
+    {
+      "matchIndex": 754,
+      "date": "2023-03-28",
+      "bankroll": 127.26
+    },
+    {
+      "matchIndex": 755,
+      "date": "2023-03-28",
+      "bankroll": 123.44
+    },
+    {
+      "matchIndex": 756,
+      "date": "2023-03-28",
+      "bankroll": 121.46
+    },
+    {
+      "matchIndex": 757,
+      "date": "2023-03-28",
+      "bankroll": 117.82
+    },
+    {
+      "matchIndex": 759,
+      "date": "2023-03-28",
+      "bankroll": 114.29
+    },
+    {
+      "matchIndex": 761,
+      "date": "2023-03-29",
+      "bankroll": 118.99
+    },
+    {
+      "matchIndex": 766,
+      "date": "2023-03-31",
+      "bankroll": 118.01
+    },
+    {
+      "matchIndex": 767,
+      "date": "2023-03-31",
+      "bankroll": 116.93
+    },
+    {
+      "matchIndex": 768,
+      "date": "2023-04-01",
+      "bankroll": 113.42
+    },
+    {
+      "matchIndex": 769,
+      "date": "2023-04-02",
+      "bankroll": 116.58
+    },
+    {
+      "matchIndex": 773,
+      "date": "2023-04-03",
+      "bankroll": 113.45
+    },
+    {
+      "matchIndex": 774,
+      "date": "2023-04-03",
+      "bankroll": 114.55
+    },
+    {
+      "matchIndex": 775,
+      "date": "2023-04-03",
+      "bankroll": 122.15
+    },
+    {
+      "matchIndex": 777,
+      "date": "2023-04-03",
+      "bankroll": 128.7
+    },
+    {
+      "matchIndex": 778,
+      "date": "2023-04-03",
+      "bankroll": 131.73
+    },
+    {
+      "matchIndex": 781,
+      "date": "2023-04-04",
+      "bankroll": 130.31
+    },
+    {
+      "matchIndex": 782,
+      "date": "2023-04-04",
+      "bankroll": 126.4
+    },
+    {
+      "matchIndex": 783,
+      "date": "2023-04-04",
+      "bankroll": 124.81
+    },
+    {
+      "matchIndex": 784,
+      "date": "2023-04-04",
+      "bankroll": 121.69
+    },
+    {
+      "matchIndex": 785,
+      "date": "2023-04-04",
+      "bankroll": 120.81
+    },
+    {
+      "matchIndex": 786,
+      "date": "2023-04-04",
+      "bankroll": 128.85
+    },
+    {
+      "matchIndex": 788,
+      "date": "2023-04-04",
+      "bankroll": 134.5
+    },
+    {
+      "matchIndex": 789,
+      "date": "2023-04-04",
+      "bankroll": 131.43
+    },
+    {
+      "matchIndex": 790,
+      "date": "2023-04-04",
+      "bankroll": 138.21
+    },
+    {
+      "matchIndex": 791,
+      "date": "2023-04-04",
+      "bankroll": 134.06
+    },
+    {
+      "matchIndex": 792,
+      "date": "2023-04-04",
+      "bankroll": 137.2
+    },
+    {
+      "matchIndex": 794,
+      "date": "2023-04-04",
+      "bankroll": 133.08
+    },
+    {
+      "matchIndex": 795,
+      "date": "2023-04-04",
+      "bankroll": 129.09
+    },
+    {
+      "matchIndex": 797,
+      "date": "2023-04-04",
+      "bankroll": 125.22
+    },
+    {
+      "matchIndex": 798,
+      "date": "2023-04-04",
+      "bankroll": 126.16
+    },
+    {
+      "matchIndex": 799,
+      "date": "2023-04-04",
+      "bankroll": 122.38
+    },
+    {
+      "matchIndex": 800,
+      "date": "2023-04-04",
+      "bankroll": 122.38
+    },
+    {
+      "matchIndex": 801,
+      "date": "2023-04-04",
+      "bankroll": 119.65
+    },
+    {
+      "matchIndex": 802,
+      "date": "2023-04-04",
+      "bankroll": 116.06
+    },
+    {
+      "matchIndex": 803,
+      "date": "2023-04-05",
+      "bankroll": 121.87
+    },
+    {
+      "matchIndex": 804,
+      "date": "2023-04-05",
+      "bankroll": 121.4
+    },
+    {
+      "matchIndex": 807,
+      "date": "2023-04-05",
+      "bankroll": 117.76
+    },
+    {
+      "matchIndex": 809,
+      "date": "2023-04-06",
+      "bankroll": 115.28
+    },
+    {
+      "matchIndex": 810,
+      "date": "2023-04-06",
+      "bankroll": 111.82
+    },
+    {
+      "matchIndex": 812,
+      "date": "2023-04-06",
+      "bankroll": 108.58
+    },
+    {
+      "matchIndex": 813,
+      "date": "2023-04-06",
+      "bankroll": 105.32
+    },
+    {
+      "matchIndex": 815,
+      "date": "2023-04-06",
+      "bankroll": 105.32
+    },
+    {
+      "matchIndex": 816,
+      "date": "2023-04-06",
+      "bankroll": 108.1
+    },
+    {
+      "matchIndex": 817,
+      "date": "2023-04-06",
+      "bankroll": 112.28
+    },
+    {
+      "matchIndex": 820,
+      "date": "2023-04-06",
+      "bankroll": 108.91
+    },
+    {
+      "matchIndex": 821,
+      "date": "2023-04-07",
+      "bankroll": 120.91
+    },
+    {
+      "matchIndex": 822,
+      "date": "2023-04-07",
+      "bankroll": 120.03
+    },
+    {
+      "matchIndex": 823,
+      "date": "2023-04-07",
+      "bankroll": 121.8
+    },
+    {
+      "matchIndex": 825,
+      "date": "2023-04-07",
+      "bankroll": 131.14
+    },
+    {
+      "matchIndex": 826,
+      "date": "2023-04-07",
+      "bankroll": 134.05
+    },
+    {
+      "matchIndex": 828,
+      "date": "2023-04-07",
+      "bankroll": 140.23
+    },
+    {
+      "matchIndex": 830,
+      "date": "2023-04-08",
+      "bankroll": 139.38
+    },
+    {
+      "matchIndex": 832,
+      "date": "2023-04-08",
+      "bankroll": 144.61
+    },
+    {
+      "matchIndex": 833,
+      "date": "2023-04-08",
+      "bankroll": 141.9
+    },
+    {
+      "matchIndex": 834,
+      "date": "2023-04-08",
+      "bankroll": 144.99
+    },
+    {
+      "matchIndex": 835,
+      "date": "2023-04-08",
+      "bankroll": 140.64
+    },
+    {
+      "matchIndex": 836,
+      "date": "2023-04-08",
+      "bankroll": 136.42
+    },
+    {
+      "matchIndex": 837,
+      "date": "2023-04-08",
+      "bankroll": 132.33
+    },
+    {
+      "matchIndex": 839,
+      "date": "2023-04-08",
+      "bankroll": 128.36
+    },
+    {
+      "matchIndex": 841,
+      "date": "2023-04-08",
+      "bankroll": 134.79
+    },
+    {
+      "matchIndex": 843,
+      "date": "2023-04-08",
+      "bankroll": 130.75
+    },
+    {
+      "matchIndex": 844,
+      "date": "2023-04-08",
+      "bankroll": 126.83
+    },
+    {
+      "matchIndex": 845,
+      "date": "2023-04-09",
+      "bankroll": 127.81
+    },
+    {
+      "matchIndex": 846,
+      "date": "2023-04-09",
+      "bankroll": 129.58
+    },
+    {
+      "matchIndex": 847,
+      "date": "2023-04-09",
+      "bankroll": 126
+    },
+    {
+      "matchIndex": 850,
+      "date": "2023-04-09",
+      "bankroll": 122.22
+    },
+    {
+      "matchIndex": 852,
+      "date": "2023-04-09",
+      "bankroll": 118.55
+    },
+    {
+      "matchIndex": 853,
+      "date": "2023-04-09",
+      "bankroll": 119.52
+    },
+    {
+      "matchIndex": 854,
+      "date": "2023-04-10",
+      "bankroll": 123.76
+    },
+    {
+      "matchIndex": 855,
+      "date": "2023-04-10",
+      "bankroll": 120.25
+    },
+    {
+      "matchIndex": 856,
+      "date": "2023-04-10",
+      "bankroll": 126.64
+    },
+    {
+      "matchIndex": 857,
+      "date": "2023-04-10",
+      "bankroll": 122.84
+    },
+    {
+      "matchIndex": 858,
+      "date": "2023-04-10",
+      "bankroll": 129.41
+    },
+    {
+      "matchIndex": 859,
+      "date": "2023-04-10",
+      "bankroll": 137.29
+    },
+    {
+      "matchIndex": 860,
+      "date": "2023-04-10",
+      "bankroll": 133.17
+    },
+    {
+      "matchIndex": 861,
+      "date": "2023-04-10",
+      "bankroll": 129.17
+    },
+    {
+      "matchIndex": 862,
+      "date": "2023-04-10",
+      "bankroll": 126.83
+    },
+    {
+      "matchIndex": 863,
+      "date": "2023-04-10",
+      "bankroll": 123.03
+    },
+    {
+      "matchIndex": 864,
+      "date": "2023-04-10",
+      "bankroll": 122.12
+    },
+    {
+      "matchIndex": 865,
+      "date": "2023-04-10",
+      "bankroll": 120.02
+    },
+    {
+      "matchIndex": 866,
+      "date": "2023-04-10",
+      "bankroll": 116.42
+    },
+    {
+      "matchIndex": 867,
+      "date": "2023-04-11",
+      "bankroll": 112.93
+    },
+    {
+      "matchIndex": 868,
+      "date": "2023-04-11",
+      "bankroll": 109.54
+    },
+    {
+      "matchIndex": 869,
+      "date": "2023-04-11",
+      "bankroll": 106.25
+    },
+    {
+      "matchIndex": 872,
+      "date": "2023-04-11",
+      "bankroll": 103.06
+    },
+    {
+      "matchIndex": 874,
+      "date": "2023-04-11",
+      "bankroll": 99.97
+    },
+    {
+      "matchIndex": 875,
+      "date": "2023-04-11",
+      "bankroll": 99.39
+    },
+    {
+      "matchIndex": 877,
+      "date": "2023-04-11",
+      "bankroll": 101.21
+    },
+    {
+      "matchIndex": 879,
+      "date": "2023-04-12",
+      "bankroll": 100.72
+    },
+    {
+      "matchIndex": 880,
+      "date": "2023-04-12",
+      "bankroll": 98.57
+    },
+    {
+      "matchIndex": 881,
+      "date": "2023-04-12",
+      "bankroll": 98.03
+    },
+    {
+      "matchIndex": 882,
+      "date": "2023-04-12",
+      "bankroll": 95.16
+    },
+    {
+      "matchIndex": 883,
+      "date": "2023-04-12",
+      "bankroll": 92.66
+    },
+    {
+      "matchIndex": 884,
+      "date": "2023-04-12",
+      "bankroll": 90.19
+    },
+    {
+      "matchIndex": 886,
+      "date": "2023-04-12",
+      "bankroll": 88.08
+    },
+    {
+      "matchIndex": 887,
+      "date": "2023-04-12",
+      "bankroll": 88.98
+    },
+    {
+      "matchIndex": 888,
+      "date": "2023-04-12",
+      "bankroll": 90.4
+    },
+    {
+      "matchIndex": 889,
+      "date": "2023-04-12",
+      "bankroll": 91.78
+    },
+    {
+      "matchIndex": 890,
+      "date": "2023-04-12",
+      "bankroll": 94.02
+    },
+    {
+      "matchIndex": 891,
+      "date": "2023-04-13",
+      "bankroll": 91.2
+    },
+    {
+      "matchIndex": 892,
+      "date": "2023-04-13",
+      "bankroll": 88.46
+    },
+    {
+      "matchIndex": 893,
+      "date": "2023-04-13",
+      "bankroll": 90.74
+    },
+    {
+      "matchIndex": 895,
+      "date": "2023-04-13",
+      "bankroll": 92.59
+    },
+    {
+      "matchIndex": 897,
+      "date": "2023-04-13",
+      "bankroll": 92.59
+    },
+    {
+      "matchIndex": 899,
+      "date": "2023-04-14",
+      "bankroll": 93.87
+    },
+    {
+      "matchIndex": 900,
+      "date": "2023-04-14",
+      "bankroll": 95.34
+    },
+    {
+      "matchIndex": 901,
+      "date": "2023-04-14",
+      "bankroll": 92.48
+    },
+    {
+      "matchIndex": 904,
+      "date": "2023-04-15",
+      "bankroll": 96.45
+    },
+    {
+      "matchIndex": 905,
+      "date": "2023-04-16",
+      "bankroll": 100.93
+    },
+    {
+      "matchIndex": 906,
+      "date": "2023-04-17",
+      "bankroll": 103.54
+    },
+    {
+      "matchIndex": 908,
+      "date": "2023-04-17",
+      "bankroll": 102.67
+    },
+    {
+      "matchIndex": 911,
+      "date": "2023-04-17",
+      "bankroll": 100.92
+    },
+    {
+      "matchIndex": 912,
+      "date": "2023-04-17",
+      "bankroll": 100.29
+    },
+    {
+      "matchIndex": 913,
+      "date": "2023-04-17",
+      "bankroll": 101.88
+    },
+    {
+      "matchIndex": 916,
+      "date": "2023-04-17",
+      "bankroll": 105.28
+    },
+    {
+      "matchIndex": 917,
+      "date": "2023-04-17",
+      "bankroll": 110.94
+    },
+    {
+      "matchIndex": 918,
+      "date": "2023-04-17",
+      "bankroll": 107.73
+    },
+    {
+      "matchIndex": 920,
+      "date": "2023-04-18",
+      "bankroll": 104.5
+    },
+    {
+      "matchIndex": 921,
+      "date": "2023-04-18",
+      "bankroll": 101.44
+    },
+    {
+      "matchIndex": 922,
+      "date": "2023-04-18",
+      "bankroll": 98.59
+    },
+    {
+      "matchIndex": 923,
+      "date": "2023-04-18",
+      "bankroll": 102.79
+    },
+    {
+      "matchIndex": 925,
+      "date": "2023-04-18",
+      "bankroll": 101.03
+    },
+    {
+      "matchIndex": 926,
+      "date": "2023-04-18",
+      "bankroll": 98
+    },
+    {
+      "matchIndex": 927,
+      "date": "2023-04-18",
+      "bankroll": 95.06
+    },
+    {
+      "matchIndex": 932,
+      "date": "2023-04-18",
+      "bankroll": 94.1
+    },
+    {
+      "matchIndex": 933,
+      "date": "2023-04-18",
+      "bankroll": 95.92
+    },
+    {
+      "matchIndex": 934,
+      "date": "2023-04-18",
+      "bankroll": 93.04
+    },
+    {
+      "matchIndex": 935,
+      "date": "2023-04-18",
+      "bankroll": 93.04
+    },
+    {
+      "matchIndex": 936,
+      "date": "2023-04-18",
+      "bankroll": 95.24
+    },
+    {
+      "matchIndex": 937,
+      "date": "2023-04-18",
+      "bankroll": 96.06
+    },
+    {
+      "matchIndex": 938,
+      "date": "2023-04-18",
+      "bankroll": 93.45
+    },
+    {
+      "matchIndex": 940,
+      "date": "2023-04-18",
+      "bankroll": 91.99
+    },
+    {
+      "matchIndex": 944,
+      "date": "2023-04-18",
+      "bankroll": 91.99
+    },
+    {
+      "matchIndex": 946,
+      "date": "2023-04-19",
+      "bankroll": 90.1
+    },
+    {
+      "matchIndex": 949,
+      "date": "2023-04-19",
+      "bankroll": 94.07
+    },
+    {
+      "matchIndex": 950,
+      "date": "2023-04-19",
+      "bankroll": 95.51
+    },
+    {
+      "matchIndex": 952,
+      "date": "2023-04-19",
+      "bankroll": 94.62
+    },
+    {
+      "matchIndex": 955,
+      "date": "2023-04-19",
+      "bankroll": 97.77
+    },
+    {
+      "matchIndex": 956,
+      "date": "2023-04-19",
+      "bankroll": 94.84
+    },
+    {
+      "matchIndex": 957,
+      "date": "2023-04-19",
+      "bankroll": 93.44
+    },
+    {
+      "matchIndex": 958,
+      "date": "2023-04-19",
+      "bankroll": 96.94
+    },
+    {
+      "matchIndex": 959,
+      "date": "2023-04-19",
+      "bankroll": 96.17
+    },
+    {
+      "matchIndex": 961,
+      "date": "2023-04-19",
+      "bankroll": 93.28
+    },
+    {
+      "matchIndex": 963,
+      "date": "2023-04-19",
+      "bankroll": 95.36
+    },
+    {
+      "matchIndex": 964,
+      "date": "2023-04-20",
+      "bankroll": 95.36
+    },
+    {
+      "matchIndex": 966,
+      "date": "2023-04-20",
+      "bankroll": 93.19
+    },
+    {
+      "matchIndex": 967,
+      "date": "2023-04-20",
+      "bankroll": 92.05
+    },
+    {
+      "matchIndex": 968,
+      "date": "2023-04-20",
+      "bankroll": 89.29
+    },
+    {
+      "matchIndex": 970,
+      "date": "2023-04-20",
+      "bankroll": 97.89
+    },
+    {
+      "matchIndex": 972,
+      "date": "2023-04-20",
+      "bankroll": 94.95
+    },
+    {
+      "matchIndex": 973,
+      "date": "2023-04-20",
+      "bankroll": 92.1
+    },
+    {
+      "matchIndex": 974,
+      "date": "2023-04-20",
+      "bankroll": 89.34
+    },
+    {
+      "matchIndex": 976,
+      "date": "2023-04-20",
+      "bankroll": 86.66
+    },
+    {
+      "matchIndex": 977,
+      "date": "2023-04-20",
+      "bankroll": 89.49
+    },
+    {
+      "matchIndex": 978,
+      "date": "2023-04-20",
+      "bankroll": 92.86
+    },
+    {
+      "matchIndex": 979,
+      "date": "2023-04-20",
+      "bankroll": 91.75
+    },
+    {
+      "matchIndex": 981,
+      "date": "2023-04-20",
+      "bankroll": 91
+    },
+    {
+      "matchIndex": 984,
+      "date": "2023-04-20",
+      "bankroll": 91.98
+    },
+    {
+      "matchIndex": 986,
+      "date": "2023-04-21",
+      "bankroll": 91.37
+    },
+    {
+      "matchIndex": 988,
+      "date": "2023-04-21",
+      "bankroll": 97.4
+    },
+    {
+      "matchIndex": 989,
+      "date": "2023-04-21",
+      "bankroll": 101.37
+    },
+    {
+      "matchIndex": 992,
+      "date": "2023-04-21",
+      "bankroll": 107.72
+    },
+    {
+      "matchIndex": 993,
+      "date": "2023-04-21",
+      "bankroll": 104.49
+    },
+    {
+      "matchIndex": 994,
+      "date": "2023-04-21",
+      "bankroll": 101.79
+    },
+    {
+      "matchIndex": 997,
+      "date": "2023-04-21",
+      "bankroll": 98.74
+    },
+    {
+      "matchIndex": 998,
+      "date": "2023-04-22",
+      "bankroll": 99.95
+    },
+    {
+      "matchIndex": 1000,
+      "date": "2023-04-22",
+      "bankroll": 99.24
+    },
+    {
+      "matchIndex": 1001,
+      "date": "2023-04-22",
+      "bankroll": 97.66
+    },
+    {
+      "matchIndex": 1004,
+      "date": "2023-04-23",
+      "bankroll": 94.73
+    },
+    {
+      "matchIndex": 1006,
+      "date": "2023-04-23",
+      "bankroll": 93.79
+    },
+    {
+      "matchIndex": 1007,
+      "date": "2023-04-26",
+      "bankroll": 92.69
+    },
+    {
+      "matchIndex": 1008,
+      "date": "2023-04-26",
+      "bankroll": 89.91
+    },
+    {
+      "matchIndex": 1010,
+      "date": "2023-04-26",
+      "bankroll": 87.21
+    },
+    {
+      "matchIndex": 1012,
+      "date": "2023-04-26",
+      "bankroll": 89.65
+    },
+    {
+      "matchIndex": 1013,
+      "date": "2023-04-26",
+      "bankroll": 86.96
+    },
+    {
+      "matchIndex": 1014,
+      "date": "2023-04-26",
+      "bankroll": 84.35
+    },
+    {
+      "matchIndex": 1015,
+      "date": "2023-04-26",
+      "bankroll": 81.82
+    },
+    {
+      "matchIndex": 1016,
+      "date": "2023-04-26",
+      "bankroll": 89.07
+    },
+    {
+      "matchIndex": 1017,
+      "date": "2023-04-26",
+      "bankroll": 86.92
+    },
+    {
+      "matchIndex": 1019,
+      "date": "2023-04-26",
+      "bankroll": 88.2
+    },
+    {
+      "matchIndex": 1020,
+      "date": "2023-04-26",
+      "bankroll": 85.55
+    },
+    {
+      "matchIndex": 1023,
+      "date": "2023-04-27",
+      "bankroll": 82.98
+    },
+    {
+      "matchIndex": 1024,
+      "date": "2023-04-27",
+      "bankroll": 80.49
+    },
+    {
+      "matchIndex": 1025,
+      "date": "2023-04-27",
+      "bankroll": 81.1
+    },
+    {
+      "matchIndex": 1026,
+      "date": "2023-04-27",
+      "bankroll": 78.67
+    },
+    {
+      "matchIndex": 1027,
+      "date": "2023-04-27",
+      "bankroll": 79.52
+    },
+    {
+      "matchIndex": 1028,
+      "date": "2023-04-27",
+      "bankroll": 77.13
+    },
+    {
+      "matchIndex": 1029,
+      "date": "2023-04-27",
+      "bankroll": 75.09
+    },
+    {
+      "matchIndex": 1030,
+      "date": "2023-04-27",
+      "bankroll": 73.29
+    },
+    {
+      "matchIndex": 1031,
+      "date": "2023-04-27",
+      "bankroll": 71.16
+    },
+    {
+      "matchIndex": 1032,
+      "date": "2023-04-27",
+      "bankroll": 73.5
+    },
+    {
+      "matchIndex": 1033,
+      "date": "2023-04-27",
+      "bankroll": 75.55
+    },
+    {
+      "matchIndex": 1035,
+      "date": "2023-04-27",
+      "bankroll": 73.28
+    },
+    {
+      "matchIndex": 1036,
+      "date": "2023-04-27",
+      "bankroll": 72.52
+    },
+    {
+      "matchIndex": 1037,
+      "date": "2023-04-27",
+      "bankroll": 70.34
+    },
+    {
+      "matchIndex": 1038,
+      "date": "2023-04-27",
+      "bankroll": 68.43
+    },
+    {
+      "matchIndex": 1039,
+      "date": "2023-04-28",
+      "bankroll": 69.15
+    },
+    {
+      "matchIndex": 1040,
+      "date": "2023-04-28",
+      "bankroll": 69.15
+    },
+    {
+      "matchIndex": 1041,
+      "date": "2023-04-28",
+      "bankroll": 67.08
+    },
+    {
+      "matchIndex": 1043,
+      "date": "2023-04-28",
+      "bankroll": 65.07
+    },
+    {
+      "matchIndex": 1045,
+      "date": "2023-04-28",
+      "bankroll": 63.21
+    },
+    {
+      "matchIndex": 1046,
+      "date": "2023-04-28",
+      "bankroll": 63.72
+    },
+    {
+      "matchIndex": 1048,
+      "date": "2023-04-28",
+      "bankroll": 63.25
+    },
+    {
+      "matchIndex": 1050,
+      "date": "2023-04-28",
+      "bankroll": 63.25
+    },
+    {
+      "matchIndex": 1051,
+      "date": "2023-04-28",
+      "bankroll": 61.67
+    },
+    {
+      "matchIndex": 1053,
+      "date": "2023-04-28",
+      "bankroll": 59.82
+    },
+    {
+      "matchIndex": 1054,
+      "date": "2023-04-28",
+      "bankroll": 58.87
+    },
+    {
+      "matchIndex": 1055,
+      "date": "2023-04-29",
+      "bankroll": 59.79
+    },
+    {
+      "matchIndex": 1056,
+      "date": "2023-04-29",
+      "bankroll": 58
+    },
+    {
+      "matchIndex": 1058,
+      "date": "2023-04-29",
+      "bankroll": 56.26
+    },
+    {
+      "matchIndex": 1059,
+      "date": "2023-04-29",
+      "bankroll": 54.57
+    },
+    {
+      "matchIndex": 1062,
+      "date": "2023-04-29",
+      "bankroll": 53.22
+    },
+    {
+      "matchIndex": 1063,
+      "date": "2023-04-29",
+      "bankroll": 52.34
+    },
+    {
+      "matchIndex": 1064,
+      "date": "2023-04-29",
+      "bankroll": 52.19
+    },
+    {
+      "matchIndex": 1065,
+      "date": "2023-04-29",
+      "bankroll": 53.15
+    },
+    {
+      "matchIndex": 1066,
+      "date": "2023-04-29",
+      "bankroll": 51.98
+    },
+    {
+      "matchIndex": 1067,
+      "date": "2023-04-29",
+      "bankroll": 54.66
+    },
+    {
+      "matchIndex": 1068,
+      "date": "2023-04-29",
+      "bankroll": 54.36
+    },
+    {
+      "matchIndex": 1070,
+      "date": "2023-04-29",
+      "bankroll": 53.48
+    },
+    {
+      "matchIndex": 1071,
+      "date": "2023-04-30",
+      "bankroll": 53.01
+    },
+    {
+      "matchIndex": 1072,
+      "date": "2023-04-30",
+      "bankroll": 51.42
+    },
+    {
+      "matchIndex": 1073,
+      "date": "2023-04-30",
+      "bankroll": 50.3
+    },
+    {
+      "matchIndex": 1075,
+      "date": "2023-04-30",
+      "bankroll": 53.06
+    },
+    {
+      "matchIndex": 1078,
+      "date": "2023-04-30",
+      "bankroll": 52.2
+    },
+    {
+      "matchIndex": 1081,
+      "date": "2023-05-01",
+      "bankroll": 50.63
+    },
+    {
+      "matchIndex": 1082,
+      "date": "2023-05-01",
+      "bankroll": 51.44
+    },
+    {
+      "matchIndex": 1084,
+      "date": "2023-05-01",
+      "bankroll": 51.21
+    },
+    {
+      "matchIndex": 1087,
+      "date": "2023-05-02",
+      "bankroll": 50.07
+    },
+    {
+      "matchIndex": 1088,
+      "date": "2023-05-02",
+      "bankroll": 48.57
+    },
+    {
+      "matchIndex": 1090,
+      "date": "2023-05-02",
+      "bankroll": 49.32
+    },
+    {
+      "matchIndex": 1091,
+      "date": "2023-05-02",
+      "bankroll": 48.86
+    },
+    {
+      "matchIndex": 1093,
+      "date": "2023-05-02",
+      "bankroll": 47.93
+    },
+    {
+      "matchIndex": 1096,
+      "date": "2023-05-03",
+      "bankroll": 48.51
+    },
+    {
+      "matchIndex": 1097,
+      "date": "2023-05-04",
+      "bankroll": 47.05
+    },
+    {
+      "matchIndex": 1100,
+      "date": "2023-05-05",
+      "bankroll": 48.62
+    },
+    {
+      "matchIndex": 1102,
+      "date": "2023-05-10",
+      "bankroll": 47.16
+    },
+    {
+      "matchIndex": 1103,
+      "date": "2023-05-10",
+      "bankroll": 47.61
+    },
+    {
+      "matchIndex": 1108,
+      "date": "2023-05-10",
+      "bankroll": 50.63
+    },
+    {
+      "matchIndex": 1109,
+      "date": "2023-05-10",
+      "bankroll": 49.82
+    },
+    {
+      "matchIndex": 1110,
+      "date": "2023-05-10",
+      "bankroll": 51.64
+    },
+    {
+      "matchIndex": 1112,
+      "date": "2023-05-10",
+      "bankroll": 51.64
+    },
+    {
+      "matchIndex": 1113,
+      "date": "2023-05-10",
+      "bankroll": 50.11
+    },
+    {
+      "matchIndex": 1114,
+      "date": "2023-05-10",
+      "bankroll": 48.61
+    },
+    {
+      "matchIndex": 1116,
+      "date": "2023-05-10",
+      "bankroll": 51.52
+    },
+    {
+      "matchIndex": 1118,
+      "date": "2023-05-11",
+      "bankroll": 49.97
+    },
+    {
+      "matchIndex": 1120,
+      "date": "2023-05-11",
+      "bankroll": 51.38
+    },
+    {
+      "matchIndex": 1121,
+      "date": "2023-05-11",
+      "bankroll": 49.84
+    },
+    {
+      "matchIndex": 1123,
+      "date": "2023-05-11",
+      "bankroll": 50.89
+    },
+    {
+      "matchIndex": 1124,
+      "date": "2023-05-11",
+      "bankroll": 49.36
+    },
+    {
+      "matchIndex": 1125,
+      "date": "2023-05-11",
+      "bankroll": 47.88
+    },
+    {
+      "matchIndex": 1128,
+      "date": "2023-05-11",
+      "bankroll": 48.83
+    },
+    {
+      "matchIndex": 1129,
+      "date": "2023-05-11",
+      "bankroll": 47.37
+    },
+    {
+      "matchIndex": 1130,
+      "date": "2023-05-11",
+      "bankroll": 45.95
+    },
+    {
+      "matchIndex": 1132,
+      "date": "2023-05-11",
+      "bankroll": 44.73
+    },
+    {
+      "matchIndex": 1133,
+      "date": "2023-05-11",
+      "bankroll": 43.39
+    },
+    {
+      "matchIndex": 1134,
+      "date": "2023-05-12",
+      "bankroll": 42.54
+    },
+    {
+      "matchIndex": 1135,
+      "date": "2023-05-12",
+      "bankroll": 41.99
+    },
+    {
+      "matchIndex": 1136,
+      "date": "2023-05-12",
+      "bankroll": 40.73
+    },
+    {
+      "matchIndex": 1139,
+      "date": "2023-05-12",
+      "bankroll": 43.2
+    },
+    {
+      "matchIndex": 1140,
+      "date": "2023-05-12",
+      "bankroll": 44.21
+    },
+    {
+      "matchIndex": 1141,
+      "date": "2023-05-12",
+      "bankroll": 42.88
+    },
+    {
+      "matchIndex": 1142,
+      "date": "2023-05-12",
+      "bankroll": 41.59
+    },
+    {
+      "matchIndex": 1144,
+      "date": "2023-05-12",
+      "bankroll": 42.18
+    },
+    {
+      "matchIndex": 1146,
+      "date": "2023-05-12",
+      "bankroll": 43.7
+    },
+    {
+      "matchIndex": 1148,
+      "date": "2023-05-12",
+      "bankroll": 42.9
+    },
+    {
+      "matchIndex": 1150,
+      "date": "2023-05-13",
+      "bankroll": 42.71
+    },
+    {
+      "matchIndex": 1151,
+      "date": "2023-05-13",
+      "bankroll": 41.69
+    },
+    {
+      "matchIndex": 1152,
+      "date": "2023-05-13",
+      "bankroll": 40.89
+    },
+    {
+      "matchIndex": 1153,
+      "date": "2023-05-13",
+      "bankroll": 40.25
+    },
+    {
+      "matchIndex": 1155,
+      "date": "2023-05-13",
+      "bankroll": 44.22
+    },
+    {
+      "matchIndex": 1156,
+      "date": "2023-05-13",
+      "bankroll": 42.89
+    },
+    {
+      "matchIndex": 1158,
+      "date": "2023-05-14",
+      "bankroll": 41.61
+    },
+    {
+      "matchIndex": 1159,
+      "date": "2023-05-14",
+      "bankroll": 42.13
+    },
+    {
+      "matchIndex": 1160,
+      "date": "2023-05-14",
+      "bankroll": 41.04
+    },
+    {
+      "matchIndex": 1162,
+      "date": "2023-05-14",
+      "bankroll": 40.73
+    },
+    {
+      "matchIndex": 1163,
+      "date": "2023-05-14",
+      "bankroll": 43.02
+    },
+    {
+      "matchIndex": 1164,
+      "date": "2023-05-14",
+      "bankroll": 43.74
+    },
+    {
+      "matchIndex": 1165,
+      "date": "2023-05-14",
+      "bankroll": 42.43
+    },
+    {
+      "matchIndex": 1166,
+      "date": "2023-05-14",
+      "bankroll": 41.2
+    },
+    {
+      "matchIndex": 1167,
+      "date": "2023-05-14",
+      "bankroll": 39.96
+    },
+    {
+      "matchIndex": 1169,
+      "date": "2023-05-14",
+      "bankroll": 39.96
+    },
+    {
+      "matchIndex": 1172,
+      "date": "2023-05-14",
+      "bankroll": 40.52
+    },
+    {
+      "matchIndex": 1174,
+      "date": "2023-05-15",
+      "bankroll": 39.57
+    },
+    {
+      "matchIndex": 1177,
+      "date": "2023-05-15",
+      "bankroll": 40.2
+    },
+    {
+      "matchIndex": 1178,
+      "date": "2023-05-15",
+      "bankroll": 39.77
+    },
+    {
+      "matchIndex": 1179,
+      "date": "2023-05-16",
+      "bankroll": 38.67
+    },
+    {
+      "matchIndex": 1181,
+      "date": "2023-05-16",
+      "bankroll": 37.51
+    },
+    {
+      "matchIndex": 1182,
+      "date": "2023-05-16",
+      "bankroll": 37.14
+    },
+    {
+      "matchIndex": 1186,
+      "date": "2023-05-16",
+      "bankroll": 36.03
+    },
+    {
+      "matchIndex": 1187,
+      "date": "2023-05-16",
+      "bankroll": 36.83
+    },
+    {
+      "matchIndex": 1189,
+      "date": "2023-05-16",
+      "bankroll": 37.16
+    },
+    {
+      "matchIndex": 1192,
+      "date": "2023-05-18",
+      "bankroll": 37.64
+    },
+    {
+      "matchIndex": 1193,
+      "date": "2023-05-18",
+      "bankroll": 36.71
+    },
+    {
+      "matchIndex": 1194,
+      "date": "2023-05-20",
+      "bankroll": 35.61
+    },
+    {
+      "matchIndex": 1195,
+      "date": "2023-05-20",
+      "bankroll": 35.93
+    },
+    {
+      "matchIndex": 1197,
+      "date": "2023-05-21",
+      "bankroll": 36.88
+    },
+    {
+      "matchIndex": 1198,
+      "date": "2023-05-21",
+      "bankroll": 38.55
+    },
+    {
+      "matchIndex": 1199,
+      "date": "2023-05-21",
+      "bankroll": 39.25
+    },
+    {
+      "matchIndex": 1200,
+      "date": "2023-05-21",
+      "bankroll": 39.96
+    },
+    {
+      "matchIndex": 1201,
+      "date": "2023-05-21",
+      "bankroll": 40.94
+    },
+    {
+      "matchIndex": 1202,
+      "date": "2023-05-22",
+      "bankroll": 42.03
+    },
+    {
+      "matchIndex": 1204,
+      "date": "2023-05-22",
+      "bankroll": 44.68
+    },
+    {
+      "matchIndex": 1205,
+      "date": "2023-05-22",
+      "bankroll": 44.02
+    },
+    {
+      "matchIndex": 1206,
+      "date": "2023-05-22",
+      "bankroll": 45.72
+    },
+    {
+      "matchIndex": 1207,
+      "date": "2023-05-22",
+      "bankroll": 47.23
+    },
+    {
+      "matchIndex": 1208,
+      "date": "2023-05-22",
+      "bankroll": 49.03
+    },
+    {
+      "matchIndex": 1210,
+      "date": "2023-05-22",
+      "bankroll": 50.21
+    },
+    {
+      "matchIndex": 1211,
+      "date": "2023-05-22",
+      "bankroll": 51.31
+    },
+    {
+      "matchIndex": 1212,
+      "date": "2023-05-22",
+      "bankroll": 52.74
+    },
+    {
+      "matchIndex": 1213,
+      "date": "2023-05-22",
+      "bankroll": 51.16
+    },
+    {
+      "matchIndex": 1215,
+      "date": "2023-05-23",
+      "bankroll": 52.15
+    },
+    {
+      "matchIndex": 1216,
+      "date": "2023-05-23",
+      "bankroll": 52.99
+    },
+    {
+      "matchIndex": 1217,
+      "date": "2023-05-23",
+      "bankroll": 54.23
+    },
+    {
+      "matchIndex": 1219,
+      "date": "2023-05-23",
+      "bankroll": 56.58
+    },
+    {
+      "matchIndex": 1220,
+      "date": "2023-05-23",
+      "bankroll": 57.63
+    },
+    {
+      "matchIndex": 1221,
+      "date": "2023-05-23",
+      "bankroll": 57.2
+    },
+    {
+      "matchIndex": 1222,
+      "date": "2023-05-23",
+      "bankroll": 55.6
+    },
+    {
+      "matchIndex": 1224,
+      "date": "2023-05-23",
+      "bankroll": 57.4
+    },
+    {
+      "matchIndex": 1225,
+      "date": "2023-05-23",
+      "bankroll": 59.03
+    },
+    {
+      "matchIndex": 1226,
+      "date": "2023-05-24",
+      "bankroll": 59.89
+    },
+    {
+      "matchIndex": 1227,
+      "date": "2023-05-24",
+      "bankroll": 59.89
+    },
+    {
+      "matchIndex": 1229,
+      "date": "2023-05-24",
+      "bankroll": 60.65
+    },
+    {
+      "matchIndex": 1230,
+      "date": "2023-05-24",
+      "bankroll": 60.07
+    },
+    {
+      "matchIndex": 1231,
+      "date": "2023-05-24",
+      "bankroll": 60.07
+    },
+    {
+      "matchIndex": 1232,
+      "date": "2023-05-24",
+      "bankroll": 60.88
+    },
+    {
+      "matchIndex": 1234,
+      "date": "2023-05-24",
+      "bankroll": 61.61
+    },
+    {
+      "matchIndex": 1235,
+      "date": "2023-05-24",
+      "bankroll": 62.94
+    },
+    {
+      "matchIndex": 1236,
+      "date": "2023-05-24",
+      "bankroll": 61.05
+    },
+    {
+      "matchIndex": 1237,
+      "date": "2023-05-25",
+      "bankroll": 60.56
+    },
+    {
+      "matchIndex": 1239,
+      "date": "2023-05-25",
+      "bankroll": 60.56
+    },
+    {
+      "matchIndex": 1240,
+      "date": "2023-05-25",
+      "bankroll": 65.18
+    },
+    {
+      "matchIndex": 1241,
+      "date": "2023-05-25",
+      "bankroll": 65.79
+    },
+    {
+      "matchIndex": 1242,
+      "date": "2023-05-25",
+      "bankroll": 66.78
+    },
+    {
+      "matchIndex": 1243,
+      "date": "2023-05-25",
+      "bankroll": 70.24
+    },
+    {
+      "matchIndex": 1244,
+      "date": "2023-05-25",
+      "bankroll": 70.24
+    },
+    {
+      "matchIndex": 1245,
+      "date": "2023-05-26",
+      "bankroll": 73.22
+    },
+    {
+      "matchIndex": 1246,
+      "date": "2023-05-26",
+      "bankroll": 76.92
+    },
+    {
+      "matchIndex": 1247,
+      "date": "2023-05-26",
+      "bankroll": 79.81
+    },
+    {
+      "matchIndex": 1248,
+      "date": "2023-05-26",
+      "bankroll": 81.63
+    },
+    {
+      "matchIndex": 1249,
+      "date": "2023-05-27",
+      "bankroll": 83.38
+    },
+    {
+      "matchIndex": 1250,
+      "date": "2023-05-27",
+      "bankroll": 90.33
+    },
+    {
+      "matchIndex": 1252,
+      "date": "2023-05-28",
+      "bankroll": 89.45
+    },
+    {
+      "matchIndex": 1253,
+      "date": "2023-05-28",
+      "bankroll": 86.77
+    },
+    {
+      "matchIndex": 1254,
+      "date": "2023-05-28",
+      "bankroll": 89.76
+    },
+    {
+      "matchIndex": 1255,
+      "date": "2023-05-28",
+      "bankroll": 87.07
+    },
+    {
+      "matchIndex": 1256,
+      "date": "2023-05-28",
+      "bankroll": 84.46
+    },
+    {
+      "matchIndex": 1257,
+      "date": "2023-05-28",
+      "bankroll": 81.93
+    },
+    {
+      "matchIndex": 1259,
+      "date": "2023-05-28",
+      "bankroll": 85.47
+    },
+    {
+      "matchIndex": 1260,
+      "date": "2023-05-28",
+      "bankroll": 82.91
+    },
+    {
+      "matchIndex": 1261,
+      "date": "2023-05-28",
+      "bankroll": 83.59
+    },
+    {
+      "matchIndex": 1262,
+      "date": "2023-05-28",
+      "bankroll": 81.95
+    },
+    {
+      "matchIndex": 1263,
+      "date": "2023-05-28",
+      "bankroll": 80.27
+    },
+    {
+      "matchIndex": 1264,
+      "date": "2023-05-28",
+      "bankroll": 78.65
+    },
+    {
+      "matchIndex": 1266,
+      "date": "2023-05-28",
+      "bankroll": 80.96
+    },
+    {
+      "matchIndex": 1267,
+      "date": "2023-05-28",
+      "bankroll": 78.53
+    },
+    {
+      "matchIndex": 1268,
+      "date": "2023-05-28",
+      "bankroll": 76.17
+    },
+    {
+      "matchIndex": 1269,
+      "date": "2023-05-28",
+      "bankroll": 73.88
+    },
+    {
+      "matchIndex": 1270,
+      "date": "2023-05-28",
+      "bankroll": 71.66
+    },
+    {
+      "matchIndex": 1273,
+      "date": "2023-05-29",
+      "bankroll": 69.51
+    },
+    {
+      "matchIndex": 1274,
+      "date": "2023-05-29",
+      "bankroll": 67.93
+    },
+    {
+      "matchIndex": 1275,
+      "date": "2023-05-29",
+      "bankroll": 67.02
+    },
+    {
+      "matchIndex": 1276,
+      "date": "2023-05-29",
+      "bankroll": 67.02
+    },
+    {
+      "matchIndex": 1278,
+      "date": "2023-05-29",
+      "bankroll": 65.01
+    },
+    {
+      "matchIndex": 1280,
+      "date": "2023-05-29",
+      "bankroll": 63.06
+    },
+    {
+      "matchIndex": 1283,
+      "date": "2023-05-29",
+      "bankroll": 69.63
+    },
+    {
+      "matchIndex": 1285,
+      "date": "2023-05-29",
+      "bankroll": 70.72
+    },
+    {
+      "matchIndex": 1286,
+      "date": "2023-05-29",
+      "bankroll": 73.12
+    },
+    {
+      "matchIndex": 1288,
+      "date": "2023-05-29",
+      "bankroll": 70.93
+    },
+    {
+      "matchIndex": 1290,
+      "date": "2023-05-29",
+      "bankroll": 68.8
+    },
+    {
+      "matchIndex": 1291,
+      "date": "2023-05-29",
+      "bankroll": 67.37
+    },
+    {
+      "matchIndex": 1292,
+      "date": "2023-05-29",
+      "bankroll": 67.37
+    },
+    {
+      "matchIndex": 1293,
+      "date": "2023-05-29",
+      "bankroll": 65.35
+    },
+    {
+      "matchIndex": 1296,
+      "date": "2023-05-30",
+      "bankroll": 64.59
+    },
+    {
+      "matchIndex": 1298,
+      "date": "2023-05-30",
+      "bankroll": 66.5
+    },
+    {
+      "matchIndex": 1299,
+      "date": "2023-05-30",
+      "bankroll": 64.77
+    },
+    {
+      "matchIndex": 1300,
+      "date": "2023-05-30",
+      "bankroll": 64.77
+    },
+    {
+      "matchIndex": 1301,
+      "date": "2023-05-30",
+      "bankroll": 67.16
+    },
+    {
+      "matchIndex": 1302,
+      "date": "2023-05-30",
+      "bankroll": 68.1
+    },
+    {
+      "matchIndex": 1304,
+      "date": "2023-05-30",
+      "bankroll": 66.06
+    },
+    {
+      "matchIndex": 1306,
+      "date": "2023-05-30",
+      "bankroll": 64.86
+    },
+    {
+      "matchIndex": 1309,
+      "date": "2023-05-30",
+      "bankroll": 66.28
+    },
+    {
+      "matchIndex": 1310,
+      "date": "2023-05-30",
+      "bankroll": 67.31
+    },
+    {
+      "matchIndex": 1315,
+      "date": "2023-05-31",
+      "bankroll": 65.29
+    },
+    {
+      "matchIndex": 1316,
+      "date": "2023-05-31",
+      "bankroll": 63.33
+    },
+    {
+      "matchIndex": 1318,
+      "date": "2023-05-31",
+      "bankroll": 65.67
+    },
+    {
+      "matchIndex": 1319,
+      "date": "2023-05-31",
+      "bankroll": 67.15
+    },
+    {
+      "matchIndex": 1320,
+      "date": "2023-05-31",
+      "bankroll": 65.48
+    },
+    {
+      "matchIndex": 1321,
+      "date": "2023-05-31",
+      "bankroll": 67.68
+    },
+    {
+      "matchIndex": 1322,
+      "date": "2023-05-31",
+      "bankroll": 72.11
+    },
+    {
+      "matchIndex": 1325,
+      "date": "2023-05-31",
+      "bankroll": 71.03
+    },
+    {
+      "matchIndex": 1326,
+      "date": "2023-05-31",
+      "bankroll": 71.88
+    },
+    {
+      "matchIndex": 1327,
+      "date": "2023-05-31",
+      "bankroll": 72.48
+    },
+    {
+      "matchIndex": 1329,
+      "date": "2023-05-31",
+      "bankroll": 70.58
+    },
+    {
+      "matchIndex": 1332,
+      "date": "2023-06-01",
+      "bankroll": 68.46
+    },
+    {
+      "matchIndex": 1335,
+      "date": "2023-06-01",
+      "bankroll": 66.41
+    },
+    {
+      "matchIndex": 1336,
+      "date": "2023-06-01",
+      "bankroll": 64.94
+    },
+    {
+      "matchIndex": 1337,
+      "date": "2023-06-01",
+      "bankroll": 63.24
+    },
+    {
+      "matchIndex": 1338,
+      "date": "2023-06-01",
+      "bankroll": 62.25
+    },
+    {
+      "matchIndex": 1339,
+      "date": "2023-06-01",
+      "bankroll": 64.03
+    },
+    {
+      "matchIndex": 1340,
+      "date": "2023-06-01",
+      "bankroll": 68.7
+    },
+    {
+      "matchIndex": 1341,
+      "date": "2023-06-01",
+      "bankroll": 66.64
+    },
+    {
+      "matchIndex": 1342,
+      "date": "2023-06-01",
+      "bankroll": 70.36
+    },
+    {
+      "matchIndex": 1346,
+      "date": "2023-06-01",
+      "bankroll": 68.25
+    },
+    {
+      "matchIndex": 1347,
+      "date": "2023-06-02",
+      "bankroll": 67.56
+    },
+    {
+      "matchIndex": 1348,
+      "date": "2023-06-02",
+      "bankroll": 69.53
+    },
+    {
+      "matchIndex": 1349,
+      "date": "2023-06-02",
+      "bankroll": 71.64
+    },
+    {
+      "matchIndex": 1350,
+      "date": "2023-06-02",
+      "bankroll": 71.64
+    },
+    {
+      "matchIndex": 1351,
+      "date": "2023-06-02",
+      "bankroll": 69.49
+    },
+    {
+      "matchIndex": 1356,
+      "date": "2023-06-03",
+      "bankroll": 72.9
+    },
+    {
+      "matchIndex": 1357,
+      "date": "2023-06-03",
+      "bankroll": 70.71
+    },
+    {
+      "matchIndex": 1358,
+      "date": "2023-06-03",
+      "bankroll": 68.59
+    },
+    {
+      "matchIndex": 1360,
+      "date": "2023-06-03",
+      "bankroll": 67.41
+    },
+    {
+      "matchIndex": 1361,
+      "date": "2023-06-03",
+      "bankroll": 68.24
+    },
+    {
+      "matchIndex": 1362,
+      "date": "2023-06-03",
+      "bankroll": 66.19
+    },
+    {
+      "matchIndex": 1367,
+      "date": "2023-06-05",
+      "bankroll": 65.67
+    },
+    {
+      "matchIndex": 1368,
+      "date": "2023-06-05",
+      "bankroll": 64.35
+    },
+    {
+      "matchIndex": 1369,
+      "date": "2023-06-05",
+      "bankroll": 62.55
+    },
+    {
+      "matchIndex": 1370,
+      "date": "2023-06-05",
+      "bankroll": 60.67
+    },
+    {
+      "matchIndex": 1372,
+      "date": "2023-06-06",
+      "bankroll": 59.49
+    },
+    {
+      "matchIndex": 1373,
+      "date": "2023-06-07",
+      "bankroll": 58.33
+    },
+    {
+      "matchIndex": 1375,
+      "date": "2023-06-09",
+      "bankroll": 57.48
+    },
+    {
+      "matchIndex": 1376,
+      "date": "2023-06-09",
+      "bankroll": 59.11
+    },
+    {
+      "matchIndex": 1377,
+      "date": "2023-06-11",
+      "bankroll": 57.39
+    },
+    {
+      "matchIndex": 1378,
+      "date": "2023-06-12",
+      "bankroll": 58.99
+    },
+    {
+      "matchIndex": 1379,
+      "date": "2023-06-12",
+      "bankroll": 57.22
+    },
+    {
+      "matchIndex": 1380,
+      "date": "2023-06-12",
+      "bankroll": 59.8
+    },
+    {
+      "matchIndex": 1381,
+      "date": "2023-06-12",
+      "bankroll": 58.05
+    },
+    {
+      "matchIndex": 1382,
+      "date": "2023-06-12",
+      "bankroll": 60.85
+    },
+    {
+      "matchIndex": 1383,
+      "date": "2023-06-12",
+      "bankroll": 62.15
+    },
+    {
+      "matchIndex": 1384,
+      "date": "2023-06-12",
+      "bankroll": 60.29
+    },
+    {
+      "matchIndex": 1385,
+      "date": "2023-06-12",
+      "bankroll": 59.71
+    },
+    {
+      "matchIndex": 1386,
+      "date": "2023-06-12",
+      "bankroll": 59.48
+    },
+    {
+      "matchIndex": 1387,
+      "date": "2023-06-13",
+      "bankroll": 57.7
+    },
+    {
+      "matchIndex": 1391,
+      "date": "2023-06-13",
+      "bankroll": 55.97
+    },
+    {
+      "matchIndex": 1393,
+      "date": "2023-06-13",
+      "bankroll": 54.29
+    },
+    {
+      "matchIndex": 1394,
+      "date": "2023-06-13",
+      "bankroll": 56.16
+    },
+    {
+      "matchIndex": 1395,
+      "date": "2023-06-13",
+      "bankroll": 58.16
+    },
+    {
+      "matchIndex": 1397,
+      "date": "2023-06-13",
+      "bankroll": 57.06
+    },
+    {
+      "matchIndex": 1398,
+      "date": "2023-06-13",
+      "bankroll": 55.35
+    },
+    {
+      "matchIndex": 1399,
+      "date": "2023-06-13",
+      "bankroll": 54.27
+    },
+    {
+      "matchIndex": 1400,
+      "date": "2023-06-13",
+      "bankroll": 54.27
+    },
+    {
+      "matchIndex": 1401,
+      "date": "2023-06-13",
+      "bankroll": 53.82
+    },
+    {
+      "matchIndex": 1402,
+      "date": "2023-06-14",
+      "bankroll": 55.99
+    },
+    {
+      "matchIndex": 1403,
+      "date": "2023-06-14",
+      "bankroll": 57.82
+    },
+    {
+      "matchIndex": 1405,
+      "date": "2023-06-14",
+      "bankroll": 56.09
+    },
+    {
+      "matchIndex": 1406,
+      "date": "2023-06-14",
+      "bankroll": 57.45
+    },
+    {
+      "matchIndex": 1408,
+      "date": "2023-06-14",
+      "bankroll": 58.96
+    },
+    {
+      "matchIndex": 1409,
+      "date": "2023-06-14",
+      "bankroll": 58.63
+    },
+    {
+      "matchIndex": 1410,
+      "date": "2023-06-15",
+      "bankroll": 60.03
+    },
+    {
+      "matchIndex": 1412,
+      "date": "2023-06-15",
+      "bankroll": 58.91
+    },
+    {
+      "matchIndex": 1413,
+      "date": "2023-06-15",
+      "bankroll": 57.14
+    },
+    {
+      "matchIndex": 1414,
+      "date": "2023-06-15",
+      "bankroll": 55.43
+    },
+    {
+      "matchIndex": 1415,
+      "date": "2023-06-15",
+      "bankroll": 53.82
+    },
+    {
+      "matchIndex": 1417,
+      "date": "2023-06-15",
+      "bankroll": 52.21
+    },
+    {
+      "matchIndex": 1418,
+      "date": "2023-06-16",
+      "bankroll": 55.32
+    },
+    {
+      "matchIndex": 1419,
+      "date": "2023-06-16",
+      "bankroll": 53.66
+    },
+    {
+      "matchIndex": 1420,
+      "date": "2023-06-16",
+      "bankroll": 52.05
+    },
+    {
+      "matchIndex": 1421,
+      "date": "2023-06-16",
+      "bankroll": 54.77
+    },
+    {
+      "matchIndex": 1422,
+      "date": "2023-06-16",
+      "bankroll": 53.13
+    },
+    {
+      "matchIndex": 1425,
+      "date": "2023-06-16",
+      "bankroll": 51.56
+    },
+    {
+      "matchIndex": 1426,
+      "date": "2023-06-17",
+      "bankroll": 50.01
+    },
+    {
+      "matchIndex": 1427,
+      "date": "2023-06-17",
+      "bankroll": 52.38
+    },
+    {
+      "matchIndex": 1428,
+      "date": "2023-06-17",
+      "bankroll": 53.46
+    },
+    {
+      "matchIndex": 1432,
+      "date": "2023-06-19",
+      "bankroll": 55.22
+    },
+    {
+      "matchIndex": 1433,
+      "date": "2023-06-19",
+      "bankroll": 53.56
+    },
+    {
+      "matchIndex": 1434,
+      "date": "2023-06-19",
+      "bankroll": 53.22
+    },
+    {
+      "matchIndex": 1435,
+      "date": "2023-06-19",
+      "bankroll": 54.13
+    },
+    {
+      "matchIndex": 1436,
+      "date": "2023-06-19",
+      "bankroll": 53.75
+    },
+    {
+      "matchIndex": 1438,
+      "date": "2023-06-19",
+      "bankroll": 59.47
+    },
+    {
+      "matchIndex": 1440,
+      "date": "2023-06-19",
+      "bankroll": 60.61
+    },
+    {
+      "matchIndex": 1441,
+      "date": "2023-06-19",
+      "bankroll": 62.43
+    },
+    {
+      "matchIndex": 1442,
+      "date": "2023-06-19",
+      "bankroll": 67.78
+    },
+    {
+      "matchIndex": 1444,
+      "date": "2023-06-19",
+      "bankroll": 72.61
+    },
+    {
+      "matchIndex": 1445,
+      "date": "2023-06-20",
+      "bankroll": 70.43
+    },
+    {
+      "matchIndex": 1446,
+      "date": "2023-06-20",
+      "bankroll": 68.32
+    },
+    {
+      "matchIndex": 1447,
+      "date": "2023-06-20",
+      "bankroll": 67.4
+    },
+    {
+      "matchIndex": 1448,
+      "date": "2023-06-20",
+      "bankroll": 65.38
+    },
+    {
+      "matchIndex": 1450,
+      "date": "2023-06-20",
+      "bankroll": 63.42
+    },
+    {
+      "matchIndex": 1452,
+      "date": "2023-06-20",
+      "bankroll": 61.52
+    },
+    {
+      "matchIndex": 1453,
+      "date": "2023-06-20",
+      "bankroll": 61.06
+    },
+    {
+      "matchIndex": 1454,
+      "date": "2023-06-20",
+      "bankroll": 62.03
+    },
+    {
+      "matchIndex": 1455,
+      "date": "2023-06-20",
+      "bankroll": 61.63
+    },
+    {
+      "matchIndex": 1458,
+      "date": "2023-06-20",
+      "bankroll": 59.83
+    },
+    {
+      "matchIndex": 1459,
+      "date": "2023-06-20",
+      "bankroll": 60.74
+    },
+    {
+      "matchIndex": 1461,
+      "date": "2023-06-20",
+      "bankroll": 63.2
+    },
+    {
+      "matchIndex": 1467,
+      "date": "2023-06-21",
+      "bankroll": 61.3
+    },
+    {
+      "matchIndex": 1468,
+      "date": "2023-06-21",
+      "bankroll": 62.51
+    },
+    {
+      "matchIndex": 1469,
+      "date": "2023-06-21",
+      "bankroll": 63.5
+    },
+    {
+      "matchIndex": 1470,
+      "date": "2023-06-21",
+      "bankroll": 62
+    },
+    {
+      "matchIndex": 1472,
+      "date": "2023-06-22",
+      "bankroll": 61.05
+    },
+    {
+      "matchIndex": 1474,
+      "date": "2023-06-22",
+      "bankroll": 59.73
+    },
+    {
+      "matchIndex": 1479,
+      "date": "2023-06-22",
+      "bankroll": 57.94
+    },
+    {
+      "matchIndex": 1481,
+      "date": "2023-06-23",
+      "bankroll": 56.2
+    },
+    {
+      "matchIndex": 1483,
+      "date": "2023-06-23",
+      "bankroll": 57.11
+    },
+    {
+      "matchIndex": 1484,
+      "date": "2023-06-23",
+      "bankroll": 55.4
+    },
+    {
+      "matchIndex": 1486,
+      "date": "2023-06-23",
+      "bankroll": 53.93
+    },
+    {
+      "matchIndex": 1487,
+      "date": "2023-06-23",
+      "bankroll": 54.55
+    },
+    {
+      "matchIndex": 1488,
+      "date": "2023-06-24",
+      "bankroll": 55.79
+    },
+    {
+      "matchIndex": 1489,
+      "date": "2023-06-24",
+      "bankroll": 57.26
+    },
+    {
+      "matchIndex": 1490,
+      "date": "2023-06-24",
+      "bankroll": 55.54
+    },
+    {
+      "matchIndex": 1492,
+      "date": "2023-06-25",
+      "bankroll": 53.87
+    },
+    {
+      "matchIndex": 1493,
+      "date": "2023-06-25",
+      "bankroll": 54.4
+    },
+    {
+      "matchIndex": 1494,
+      "date": "2023-06-25",
+      "bankroll": 57.24
+    },
+    {
+      "matchIndex": 1495,
+      "date": "2023-06-25",
+      "bankroll": 62.77
+    },
+    {
+      "matchIndex": 1496,
+      "date": "2023-06-26",
+      "bankroll": 63.8
+    },
+    {
+      "matchIndex": 1497,
+      "date": "2023-06-26",
+      "bankroll": 66.99
+    },
+    {
+      "matchIndex": 1498,
+      "date": "2023-06-26",
+      "bankroll": 64.98
+    },
+    {
+      "matchIndex": 1500,
+      "date": "2023-06-26",
+      "bankroll": 63.03
+    },
+    {
+      "matchIndex": 1501,
+      "date": "2023-06-26",
+      "bankroll": 66.5
+    },
+    {
+      "matchIndex": 1503,
+      "date": "2023-06-26",
+      "bankroll": 67.19
+    },
+    {
+      "matchIndex": 1504,
+      "date": "2023-06-26",
+      "bankroll": 65.66
+    },
+    {
+      "matchIndex": 1505,
+      "date": "2023-06-26",
+      "bankroll": 71.55
+    },
+    {
+      "matchIndex": 1506,
+      "date": "2023-06-26",
+      "bankroll": 70.24
+    },
+    {
+      "matchIndex": 1507,
+      "date": "2023-06-26",
+      "bankroll": 68.13
+    },
+    {
+      "matchIndex": 1508,
+      "date": "2023-06-26",
+      "bankroll": 66.09
+    },
+    {
+      "matchIndex": 1509,
+      "date": "2023-06-26",
+      "bankroll": 64.27
+    },
+    {
+      "matchIndex": 1511,
+      "date": "2023-06-27",
+      "bankroll": 62.34
+    },
+    {
+      "matchIndex": 1512,
+      "date": "2023-06-27",
+      "bankroll": 60.47
+    },
+    {
+      "matchIndex": 1513,
+      "date": "2023-06-27",
+      "bankroll": 58.66
+    },
+    {
+      "matchIndex": 1514,
+      "date": "2023-06-27",
+      "bankroll": 65.24
+    },
+    {
+      "matchIndex": 1515,
+      "date": "2023-06-27",
+      "bankroll": 70.36
+    },
+    {
+      "matchIndex": 1516,
+      "date": "2023-06-27",
+      "bankroll": 68.25
+    },
+    {
+      "matchIndex": 1517,
+      "date": "2023-06-27",
+      "bankroll": 66.2
+    },
+    {
+      "matchIndex": 1518,
+      "date": "2023-06-27",
+      "bankroll": 65.29
+    },
+    {
+      "matchIndex": 1519,
+      "date": "2023-06-27",
+      "bankroll": 63.33
+    },
+    {
+      "matchIndex": 1520,
+      "date": "2023-06-27",
+      "bankroll": 61.43
+    },
+    {
+      "matchIndex": 1521,
+      "date": "2023-06-27",
+      "bankroll": 67.06
+    },
+    {
+      "matchIndex": 1525,
+      "date": "2023-06-28",
+      "bankroll": 66.13
+    },
+    {
+      "matchIndex": 1526,
+      "date": "2023-06-28",
+      "bankroll": 64.15
+    },
+    {
+      "matchIndex": 1527,
+      "date": "2023-06-28",
+      "bankroll": 67.18
+    },
+    {
+      "matchIndex": 1528,
+      "date": "2023-06-28",
+      "bankroll": 68.9
+    },
+    {
+      "matchIndex": 1529,
+      "date": "2023-06-28",
+      "bankroll": 66.83
+    },
+    {
+      "matchIndex": 1530,
+      "date": "2023-06-28",
+      "bankroll": 65.41
+    },
+    {
+      "matchIndex": 1531,
+      "date": "2023-06-28",
+      "bankroll": 66.95
+    },
+    {
+      "matchIndex": 1532,
+      "date": "2023-06-28",
+      "bankroll": 68.33
+    },
+    {
+      "matchIndex": 1534,
+      "date": "2023-06-29",
+      "bankroll": 69.76
+    },
+    {
+      "matchIndex": 1535,
+      "date": "2023-06-29",
+      "bankroll": 67.67
+    },
+    {
+      "matchIndex": 1536,
+      "date": "2023-06-29",
+      "bankroll": 66.96
+    },
+    {
+      "matchIndex": 1538,
+      "date": "2023-06-29",
+      "bankroll": 64.95
+    },
+    {
+      "matchIndex": 1539,
+      "date": "2023-06-29",
+      "bankroll": 67.14
+    },
+    {
+      "matchIndex": 1540,
+      "date": "2023-06-29",
+      "bankroll": 68.27
+    },
+    {
+      "matchIndex": 1541,
+      "date": "2023-06-29",
+      "bankroll": 67.53
+    },
+    {
+      "matchIndex": 1542,
+      "date": "2023-06-30",
+      "bankroll": 69.82
+    },
+    {
+      "matchIndex": 1543,
+      "date": "2023-06-30",
+      "bankroll": 69.17
+    },
+    {
+      "matchIndex": 1544,
+      "date": "2023-07-01",
+      "bankroll": 70.88
+    },
+    {
+      "matchIndex": 1546,
+      "date": "2023-07-01",
+      "bankroll": 72.36
+    },
+    {
+      "matchIndex": 1547,
+      "date": "2023-07-01",
+      "bankroll": 76.44
+    },
+    {
+      "matchIndex": 1548,
+      "date": "2023-07-03",
+      "bankroll": 74.15
+    },
+    {
+      "matchIndex": 1550,
+      "date": "2023-07-03",
+      "bankroll": 72.78
+    },
+    {
+      "matchIndex": 1551,
+      "date": "2023-07-03",
+      "bankroll": 71.21
+    },
+    {
+      "matchIndex": 1553,
+      "date": "2023-07-03",
+      "bankroll": 72.92
+    },
+    {
+      "matchIndex": 1557,
+      "date": "2023-07-03",
+      "bankroll": 76.02
+    },
+    {
+      "matchIndex": 1558,
+      "date": "2023-07-03",
+      "bankroll": 73.74
+    },
+    {
+      "matchIndex": 1559,
+      "date": "2023-07-03",
+      "bankroll": 71.53
+    },
+    {
+      "matchIndex": 1560,
+      "date": "2023-07-03",
+      "bankroll": 69.38
+    },
+    {
+      "matchIndex": 1561,
+      "date": "2023-07-03",
+      "bankroll": 73.64
+    },
+    {
+      "matchIndex": 1564,
+      "date": "2023-07-03",
+      "bankroll": 71.43
+    },
+    {
+      "matchIndex": 1565,
+      "date": "2023-07-03",
+      "bankroll": 69.29
+    },
+    {
+      "matchIndex": 1566,
+      "date": "2023-07-03",
+      "bankroll": 68.52
+    },
+    {
+      "matchIndex": 1567,
+      "date": "2023-07-03",
+      "bankroll": 66.46
+    },
+    {
+      "matchIndex": 1568,
+      "date": "2023-07-03",
+      "bankroll": 69.94
+    },
+    {
+      "matchIndex": 1569,
+      "date": "2023-07-03",
+      "bankroll": 74.78
+    },
+    {
+      "matchIndex": 1570,
+      "date": "2023-07-03",
+      "bankroll": 72.54
+    },
+    {
+      "matchIndex": 1574,
+      "date": "2023-07-04",
+      "bankroll": 71.79
+    },
+    {
+      "matchIndex": 1575,
+      "date": "2023-07-04",
+      "bankroll": 69.64
+    },
+    {
+      "matchIndex": 1576,
+      "date": "2023-07-04",
+      "bankroll": 67.55
+    },
+    {
+      "matchIndex": 1577,
+      "date": "2023-07-05",
+      "bankroll": 66.46
+    },
+    {
+      "matchIndex": 1578,
+      "date": "2023-07-05",
+      "bankroll": 65.74
+    },
+    {
+      "matchIndex": 1581,
+      "date": "2023-07-05",
+      "bankroll": 64.56
+    },
+    {
+      "matchIndex": 1583,
+      "date": "2023-07-05",
+      "bankroll": 66.71
+    },
+    {
+      "matchIndex": 1585,
+      "date": "2023-07-05",
+      "bankroll": 64.71
+    },
+    {
+      "matchIndex": 1586,
+      "date": "2023-07-05",
+      "bankroll": 71.27
+    },
+    {
+      "matchIndex": 1587,
+      "date": "2023-07-05",
+      "bankroll": 75.64
+    },
+    {
+      "matchIndex": 1588,
+      "date": "2023-07-05",
+      "bankroll": 73.37
+    },
+    {
+      "matchIndex": 1590,
+      "date": "2023-07-05",
+      "bankroll": 71.17
+    },
+    {
+      "matchIndex": 1591,
+      "date": "2023-07-05",
+      "bankroll": 69.03
+    },
+    {
+      "matchIndex": 1592,
+      "date": "2023-07-05",
+      "bankroll": 67.26
+    },
+    {
+      "matchIndex": 1595,
+      "date": "2023-07-05",
+      "bankroll": 65.24
+    },
+    {
+      "matchIndex": 1598,
+      "date": "2023-07-05",
+      "bankroll": 63.28
+    },
+    {
+      "matchIndex": 1599,
+      "date": "2023-07-05",
+      "bankroll": 61.38
+    },
+    {
+      "matchIndex": 1600,
+      "date": "2023-07-05",
+      "bankroll": 63.85
+    },
+    {
+      "matchIndex": 1605,
+      "date": "2023-07-06",
+      "bankroll": 62.83
+    },
+    {
+      "matchIndex": 1606,
+      "date": "2023-07-06",
+      "bankroll": 66.16
+    },
+    {
+      "matchIndex": 1613,
+      "date": "2023-07-06",
+      "bankroll": 69.29
+    },
+    {
+      "matchIndex": 1614,
+      "date": "2023-07-06",
+      "bankroll": 67.21
+    },
+    {
+      "matchIndex": 1615,
+      "date": "2023-07-06",
+      "bankroll": 66.49
+    },
+    {
+      "matchIndex": 1618,
+      "date": "2023-07-06",
+      "bankroll": 64.94
+    },
+    {
+      "matchIndex": 1619,
+      "date": "2023-07-06",
+      "bankroll": 62.99
+    },
+    {
+      "matchIndex": 1620,
+      "date": "2023-07-06",
+      "bankroll": 61.59
+    },
+    {
+      "matchIndex": 1621,
+      "date": "2023-07-06",
+      "bankroll": 59.74
+    },
+    {
+      "matchIndex": 1622,
+      "date": "2023-07-06",
+      "bankroll": 62.03
+    },
+    {
+      "matchIndex": 1623,
+      "date": "2023-07-06",
+      "bankroll": 64.97
+    },
+    {
+      "matchIndex": 1624,
+      "date": "2023-07-06",
+      "bankroll": 63.02
+    },
+    {
+      "matchIndex": 1626,
+      "date": "2023-07-06",
+      "bankroll": 61.13
+    },
+    {
+      "matchIndex": 1627,
+      "date": "2023-07-06",
+      "bankroll": 59.3
+    },
+    {
+      "matchIndex": 1629,
+      "date": "2023-07-06",
+      "bankroll": 63
+    },
+    {
+      "matchIndex": 1630,
+      "date": "2023-07-06",
+      "bankroll": 61.79
+    },
+    {
+      "matchIndex": 1631,
+      "date": "2023-07-06",
+      "bankroll": 64.57
+    },
+    {
+      "matchIndex": 1634,
+      "date": "2023-07-07",
+      "bankroll": 66.22
+    },
+    {
+      "matchIndex": 1635,
+      "date": "2023-07-07",
+      "bankroll": 69.17
+    },
+    {
+      "matchIndex": 1636,
+      "date": "2023-07-07",
+      "bankroll": 68.67
+    },
+    {
+      "matchIndex": 1638,
+      "date": "2023-07-07",
+      "bankroll": 66.61
+    },
+    {
+      "matchIndex": 1641,
+      "date": "2023-07-07",
+      "bankroll": 67.88
+    },
+    {
+      "matchIndex": 1642,
+      "date": "2023-07-07",
+      "bankroll": 73.45
+    },
+    {
+      "matchIndex": 1643,
+      "date": "2023-07-07",
+      "bankroll": 75.89
+    },
+    {
+      "matchIndex": 1647,
+      "date": "2023-07-07",
+      "bankroll": 81.8
+    },
+    {
+      "matchIndex": 1648,
+      "date": "2023-07-07",
+      "bankroll": 79.48
+    },
+    {
+      "matchIndex": 1649,
+      "date": "2023-07-07",
+      "bankroll": 78.21
+    },
+    {
+      "matchIndex": 1650,
+      "date": "2023-07-07",
+      "bankroll": 78.21
+    },
+    {
+      "matchIndex": 1652,
+      "date": "2023-07-08",
+      "bankroll": 76.01
+    },
+    {
+      "matchIndex": 1653,
+      "date": "2023-07-08",
+      "bankroll": 75.58
+    },
+    {
+      "matchIndex": 1654,
+      "date": "2023-07-08",
+      "bankroll": 73.31
+    },
+    {
+      "matchIndex": 1657,
+      "date": "2023-07-08",
+      "bankroll": 72.22
+    },
+    {
+      "matchIndex": 1659,
+      "date": "2023-07-09",
+      "bankroll": 70.05
+    },
+    {
+      "matchIndex": 1660,
+      "date": "2023-07-09",
+      "bankroll": 70.74
+    },
+    {
+      "matchIndex": 1661,
+      "date": "2023-07-09",
+      "bankroll": 68.74
+    },
+    {
+      "matchIndex": 1664,
+      "date": "2023-07-10",
+      "bankroll": 70.68
+    },
+    {
+      "matchIndex": 1666,
+      "date": "2023-07-10",
+      "bankroll": 74.11
+    },
+    {
+      "matchIndex": 1667,
+      "date": "2023-07-10",
+      "bankroll": 74.85
+    },
+    {
+      "matchIndex": 1671,
+      "date": "2023-07-12",
+      "bankroll": 72.6
+    },
+    {
+      "matchIndex": 1673,
+      "date": "2023-07-14",
+      "bankroll": 70.42
+    },
+    {
+      "matchIndex": 1674,
+      "date": "2023-07-16",
+      "bankroll": 73.8
+    },
+    {
+      "matchIndex": 1675,
+      "date": "2023-07-17",
+      "bankroll": 71.59
+    },
+    {
+      "matchIndex": 1677,
+      "date": "2023-07-17",
+      "bankroll": 69.44
+    },
+    {
+      "matchIndex": 1679,
+      "date": "2023-07-17",
+      "bankroll": 68.34
+    },
+    {
+      "matchIndex": 1680,
+      "date": "2023-07-17",
+      "bankroll": 66.29
+    },
+    {
+      "matchIndex": 1681,
+      "date": "2023-07-17",
+      "bankroll": 65.15
+    },
+    {
+      "matchIndex": 1682,
+      "date": "2023-07-17",
+      "bankroll": 67.84
+    },
+    {
+      "matchIndex": 1683,
+      "date": "2023-07-17",
+      "bankroll": 66.71
+    },
+    {
+      "matchIndex": 1684,
+      "date": "2023-07-17",
+      "bankroll": 64.71
+    },
+    {
+      "matchIndex": 1687,
+      "date": "2023-07-18",
+      "bankroll": 67.37
+    },
+    {
+      "matchIndex": 1690,
+      "date": "2023-07-18",
+      "bankroll": 68.82
+    },
+    {
+      "matchIndex": 1691,
+      "date": "2023-07-18",
+      "bankroll": 71.58
+    },
+    {
+      "matchIndex": 1692,
+      "date": "2023-07-18",
+      "bankroll": 73.02
+    },
+    {
+      "matchIndex": 1694,
+      "date": "2023-07-18",
+      "bankroll": 75.39
+    },
+    {
+      "matchIndex": 1695,
+      "date": "2023-07-18",
+      "bankroll": 79.06
+    },
+    {
+      "matchIndex": 1696,
+      "date": "2023-07-18",
+      "bankroll": 78
+    },
+    {
+      "matchIndex": 1698,
+      "date": "2023-07-18",
+      "bankroll": 75.66
+    },
+    {
+      "matchIndex": 1699,
+      "date": "2023-07-18",
+      "bankroll": 73.39
+    },
+    {
+      "matchIndex": 1700,
+      "date": "2023-07-18",
+      "bankroll": 73.39
+    },
+    {
+      "matchIndex": 1701,
+      "date": "2023-07-18",
+      "bankroll": 71.19
+    },
+    {
+      "matchIndex": 1702,
+      "date": "2023-07-18",
+      "bankroll": 71.19
+    },
+    {
+      "matchIndex": 1703,
+      "date": "2023-07-18",
+      "bankroll": 73.98
+    },
+    {
+      "matchIndex": 1707,
+      "date": "2023-07-18",
+      "bankroll": 75.56
+    },
+    {
+      "matchIndex": 1708,
+      "date": "2023-07-18",
+      "bankroll": 78.81
+    },
+    {
+      "matchIndex": 1709,
+      "date": "2023-07-18",
+      "bankroll": 84.78
+    },
+    {
+      "matchIndex": 1710,
+      "date": "2023-07-18",
+      "bankroll": 82.24
+    },
+    {
+      "matchIndex": 1711,
+      "date": "2023-07-19",
+      "bankroll": 84.54
+    },
+    {
+      "matchIndex": 1713,
+      "date": "2023-07-19",
+      "bankroll": 85.51
+    },
+    {
+      "matchIndex": 1714,
+      "date": "2023-07-19",
+      "bankroll": 82.94
+    },
+    {
+      "matchIndex": 1715,
+      "date": "2023-07-19",
+      "bankroll": 80.45
+    },
+    {
+      "matchIndex": 1716,
+      "date": "2023-07-19",
+      "bankroll": 78.04
+    },
+    {
+      "matchIndex": 1717,
+      "date": "2023-07-19",
+      "bankroll": 77.09
+    },
+    {
+      "matchIndex": 1718,
+      "date": "2023-07-19",
+      "bankroll": 79.79
+    },
+    {
+      "matchIndex": 1719,
+      "date": "2023-07-19",
+      "bankroll": 77.4
+    },
+    {
+      "matchIndex": 1720,
+      "date": "2023-07-19",
+      "bankroll": 76.08
+    },
+    {
+      "matchIndex": 1721,
+      "date": "2023-07-19",
+      "bankroll": 73.88
+    },
+    {
+      "matchIndex": 1723,
+      "date": "2023-07-19",
+      "bankroll": 71.66
+    },
+    {
+      "matchIndex": 1724,
+      "date": "2023-07-19",
+      "bankroll": 69.51
+    },
+    {
+      "matchIndex": 1725,
+      "date": "2023-07-19",
+      "bankroll": 67.42
+    },
+    {
+      "matchIndex": 1726,
+      "date": "2023-07-19",
+      "bankroll": 65.4
+    },
+    {
+      "matchIndex": 1727,
+      "date": "2023-07-20",
+      "bankroll": 63.78
+    },
+    {
+      "matchIndex": 1729,
+      "date": "2023-07-20",
+      "bankroll": 63.65
+    },
+    {
+      "matchIndex": 1731,
+      "date": "2023-07-20",
+      "bankroll": 64.72
+    },
+    {
+      "matchIndex": 1732,
+      "date": "2023-07-20",
+      "bankroll": 68.66
+    },
+    {
+      "matchIndex": 1733,
+      "date": "2023-07-20",
+      "bankroll": 66.6
+    },
+    {
+      "matchIndex": 1734,
+      "date": "2023-07-20",
+      "bankroll": 70.22
+    },
+    {
+      "matchIndex": 1735,
+      "date": "2023-07-20",
+      "bankroll": 73.05
+    },
+    {
+      "matchIndex": 1739,
+      "date": "2023-07-21",
+      "bankroll": 75.74
+    },
+    {
+      "matchIndex": 1740,
+      "date": "2023-07-21",
+      "bankroll": 75.2
+    },
+    {
+      "matchIndex": 1742,
+      "date": "2023-07-21",
+      "bankroll": 78.48
+    },
+    {
+      "matchIndex": 1744,
+      "date": "2023-07-21",
+      "bankroll": 76.13
+    },
+    {
+      "matchIndex": 1745,
+      "date": "2023-07-21",
+      "bankroll": 77.96
+    },
+    {
+      "matchIndex": 1747,
+      "date": "2023-07-22",
+      "bankroll": 76.92
+    },
+    {
+      "matchIndex": 1748,
+      "date": "2023-07-22",
+      "bankroll": 76.03
+    },
+    {
+      "matchIndex": 1750,
+      "date": "2023-07-22",
+      "bankroll": 77.86
+    },
+    {
+      "matchIndex": 1753,
+      "date": "2023-07-23",
+      "bankroll": 81.11
+    },
+    {
+      "matchIndex": 1754,
+      "date": "2023-07-23",
+      "bankroll": 79.69
+    },
+    {
+      "matchIndex": 1755,
+      "date": "2023-07-23",
+      "bankroll": 81.22
+    },
+    {
+      "matchIndex": 1756,
+      "date": "2023-07-24",
+      "bankroll": 78.78
+    },
+    {
+      "matchIndex": 1757,
+      "date": "2023-07-24",
+      "bankroll": 76.42
+    },
+    {
+      "matchIndex": 1758,
+      "date": "2023-07-24",
+      "bankroll": 74.22
+    },
+    {
+      "matchIndex": 1759,
+      "date": "2023-07-24",
+      "bankroll": 75.02
+    },
+    {
+      "matchIndex": 1760,
+      "date": "2023-07-24",
+      "bankroll": 72.77
+    },
+    {
+      "matchIndex": 1761,
+      "date": "2023-07-24",
+      "bankroll": 70.59
+    },
+    {
+      "matchIndex": 1762,
+      "date": "2023-07-24",
+      "bankroll": 68.47
+    },
+    {
+      "matchIndex": 1763,
+      "date": "2023-07-24",
+      "bankroll": 66.42
+    },
+    {
+      "matchIndex": 1764,
+      "date": "2023-07-24",
+      "bankroll": 65.16
+    },
+    {
+      "matchIndex": 1765,
+      "date": "2023-07-24",
+      "bankroll": 63.21
+    },
+    {
+      "matchIndex": 1766,
+      "date": "2023-07-24",
+      "bankroll": 61.31
+    },
+    {
+      "matchIndex": 1767,
+      "date": "2023-07-25",
+      "bankroll": 59.47
+    },
+    {
+      "matchIndex": 1769,
+      "date": "2023-07-25",
+      "bankroll": 58.66
+    },
+    {
+      "matchIndex": 1770,
+      "date": "2023-07-25",
+      "bankroll": 56.9
+    },
+    {
+      "matchIndex": 1771,
+      "date": "2023-07-25",
+      "bankroll": 55.55
+    },
+    {
+      "matchIndex": 1772,
+      "date": "2023-07-25",
+      "bankroll": 53.88
+    },
+    {
+      "matchIndex": 1773,
+      "date": "2023-07-25",
+      "bankroll": 55.35
+    },
+    {
+      "matchIndex": 1774,
+      "date": "2023-07-25",
+      "bankroll": 53.69
+    },
+    {
+      "matchIndex": 1777,
+      "date": "2023-07-25",
+      "bankroll": 54.27
+    },
+    {
+      "matchIndex": 1778,
+      "date": "2023-07-25",
+      "bankroll": 58.38
+    },
+    {
+      "matchIndex": 1779,
+      "date": "2023-07-25",
+      "bankroll": 58.15
+    },
+    {
+      "matchIndex": 1780,
+      "date": "2023-07-25",
+      "bankroll": 57.52
+    },
+    {
+      "matchIndex": 1781,
+      "date": "2023-07-25",
+      "bankroll": 55.79
+    },
+    {
+      "matchIndex": 1782,
+      "date": "2023-07-25",
+      "bankroll": 55.16
+    },
+    {
+      "matchIndex": 1783,
+      "date": "2023-07-25",
+      "bankroll": 55.16
+    },
+    {
+      "matchIndex": 1784,
+      "date": "2023-07-25",
+      "bankroll": 57.57
+    },
+    {
+      "matchIndex": 1788,
+      "date": "2023-07-26",
+      "bankroll": 58.08
+    },
+    {
+      "matchIndex": 1789,
+      "date": "2023-07-26",
+      "bankroll": 60.32
+    },
+    {
+      "matchIndex": 1790,
+      "date": "2023-07-26",
+      "bankroll": 58.51
+    },
+    {
+      "matchIndex": 1793,
+      "date": "2023-07-26",
+      "bankroll": 57.91
+    },
+    {
+      "matchIndex": 1796,
+      "date": "2023-07-26",
+      "bankroll": 60.53
+    },
+    {
+      "matchIndex": 1798,
+      "date": "2023-07-26",
+      "bankroll": 58.71
+    },
+    {
+      "matchIndex": 1799,
+      "date": "2023-07-26",
+      "bankroll": 56.95
+    },
+    {
+      "matchIndex": 1800,
+      "date": "2023-07-26",
+      "bankroll": 56.95
+    },
+    {
+      "matchIndex": 1802,
+      "date": "2023-07-26",
+      "bankroll": 55.71
+    },
+    {
+      "matchIndex": 1803,
+      "date": "2023-07-26",
+      "bankroll": 54.04
+    },
+    {
+      "matchIndex": 1805,
+      "date": "2023-07-27",
+      "bankroll": 55.97
+    },
+    {
+      "matchIndex": 1806,
+      "date": "2023-07-27",
+      "bankroll": 54.29
+    },
+    {
+      "matchIndex": 1807,
+      "date": "2023-07-27",
+      "bankroll": 55.22
+    },
+    {
+      "matchIndex": 1810,
+      "date": "2023-07-27",
+      "bankroll": 53.56
+    },
+    {
+      "matchIndex": 1812,
+      "date": "2023-07-27",
+      "bankroll": 55.49
+    },
+    {
+      "matchIndex": 1814,
+      "date": "2023-07-27",
+      "bankroll": 56.85
+    },
+    {
+      "matchIndex": 1815,
+      "date": "2023-07-27",
+      "bankroll": 55.29
+    },
+    {
+      "matchIndex": 1816,
+      "date": "2023-07-27",
+      "bankroll": 53.63
+    },
+    {
+      "matchIndex": 1817,
+      "date": "2023-07-27",
+      "bankroll": 52.02
+    },
+    {
+      "matchIndex": 1818,
+      "date": "2023-07-28",
+      "bankroll": 51.2
+    },
+    {
+      "matchIndex": 1819,
+      "date": "2023-07-28",
+      "bankroll": 50.23
+    },
+    {
+      "matchIndex": 1820,
+      "date": "2023-07-28",
+      "bankroll": 49.1
+    },
+    {
+      "matchIndex": 1822,
+      "date": "2023-07-28",
+      "bankroll": 51.43
+    },
+    {
+      "matchIndex": 1823,
+      "date": "2023-07-28",
+      "bankroll": 54.23
+    },
+    {
+      "matchIndex": 1824,
+      "date": "2023-07-28",
+      "bankroll": 53.17
+    },
+    {
+      "matchIndex": 1827,
+      "date": "2023-07-28",
+      "bankroll": 53.83
+    },
+    {
+      "matchIndex": 1828,
+      "date": "2023-07-28",
+      "bankroll": 54.24
+    },
+    {
+      "matchIndex": 1829,
+      "date": "2023-07-28",
+      "bankroll": 52.74
+    },
+    {
+      "matchIndex": 1831,
+      "date": "2023-07-29",
+      "bankroll": 55.05
+    },
+    {
+      "matchIndex": 1833,
+      "date": "2023-07-29",
+      "bankroll": 54.4
+    },
+    {
+      "matchIndex": 1834,
+      "date": "2023-07-29",
+      "bankroll": 54.08
+    },
+    {
+      "matchIndex": 1836,
+      "date": "2023-07-29",
+      "bankroll": 53.65
+    },
+    {
+      "matchIndex": 1837,
+      "date": "2023-07-30",
+      "bankroll": 55.76
+    },
+    {
+      "matchIndex": 1838,
+      "date": "2023-07-30",
+      "bankroll": 55.43
+    },
+    {
+      "matchIndex": 1839,
+      "date": "2023-07-30",
+      "bankroll": 54.98
+    },
+    {
+      "matchIndex": 1840,
+      "date": "2023-07-30",
+      "bankroll": 57.95
+    },
+    {
+      "matchIndex": 1841,
+      "date": "2023-07-31",
+      "bankroll": 59.22
+    },
+    {
+      "matchIndex": 1842,
+      "date": "2023-07-31",
+      "bankroll": 57.44
+    },
+    {
+      "matchIndex": 1846,
+      "date": "2023-07-31",
+      "bankroll": 58.73
+    },
+    {
+      "matchIndex": 1847,
+      "date": "2023-07-31",
+      "bankroll": 56.97
+    },
+    {
+      "matchIndex": 1848,
+      "date": "2023-07-31",
+      "bankroll": 55.85
+    },
+    {
+      "matchIndex": 1849,
+      "date": "2023-07-31",
+      "bankroll": 59.09
+    },
+    {
+      "matchIndex": 1850,
+      "date": "2023-07-31",
+      "bankroll": 59.09
+    },
+    {
+      "matchIndex": 1851,
+      "date": "2023-07-31",
+      "bankroll": 58.4
+    },
+    {
+      "matchIndex": 1853,
+      "date": "2023-07-31",
+      "bankroll": 56.65
+    },
+    {
+      "matchIndex": 1854,
+      "date": "2023-07-31",
+      "bankroll": 54.95
+    },
+    {
+      "matchIndex": 1855,
+      "date": "2023-07-31",
+      "bankroll": 55.44
+    },
+    {
+      "matchIndex": 1856,
+      "date": "2023-07-31",
+      "bankroll": 58.84
+    },
+    {
+      "matchIndex": 1858,
+      "date": "2023-08-01",
+      "bankroll": 57.32
+    },
+    {
+      "matchIndex": 1860,
+      "date": "2023-08-01",
+      "bankroll": 55.64
+    },
+    {
+      "matchIndex": 1861,
+      "date": "2023-08-01",
+      "bankroll": 54.73
+    },
+    {
+      "matchIndex": 1862,
+      "date": "2023-08-01",
+      "bankroll": 55.99
+    },
+    {
+      "matchIndex": 1863,
+      "date": "2023-08-01",
+      "bankroll": 58.59
+    },
+    {
+      "matchIndex": 1864,
+      "date": "2023-08-01",
+      "bankroll": 60.42
+    },
+    {
+      "matchIndex": 1865,
+      "date": "2023-08-01",
+      "bankroll": 58.61
+    },
+    {
+      "matchIndex": 1867,
+      "date": "2023-08-01",
+      "bankroll": 56.85
+    },
+    {
+      "matchIndex": 1868,
+      "date": "2023-08-01",
+      "bankroll": 55.33
+    },
+    {
+      "matchIndex": 1870,
+      "date": "2023-08-01",
+      "bankroll": 59.4
+    },
+    {
+      "matchIndex": 1871,
+      "date": "2023-08-01",
+      "bankroll": 58.08
+    },
+    {
+      "matchIndex": 1872,
+      "date": "2023-08-01",
+      "bankroll": 56.34
+    },
+    {
+      "matchIndex": 1873,
+      "date": "2023-08-01",
+      "bankroll": 56.01
+    },
+    {
+      "matchIndex": 1874,
+      "date": "2023-08-01",
+      "bankroll": 58.48
+    },
+    {
+      "matchIndex": 1876,
+      "date": "2023-08-01",
+      "bankroll": 59.54
+    },
+    {
+      "matchIndex": 1877,
+      "date": "2023-08-01",
+      "bankroll": 57.75
+    },
+    {
+      "matchIndex": 1878,
+      "date": "2023-08-02",
+      "bankroll": 56.02
+    },
+    {
+      "matchIndex": 1879,
+      "date": "2023-08-02",
+      "bankroll": 54.67
+    },
+    {
+      "matchIndex": 1880,
+      "date": "2023-08-02",
+      "bankroll": 55.91
+    },
+    {
+      "matchIndex": 1881,
+      "date": "2023-08-02",
+      "bankroll": 58.83
+    },
+    {
+      "matchIndex": 1882,
+      "date": "2023-08-02",
+      "bankroll": 60.04
+    },
+    {
+      "matchIndex": 1883,
+      "date": "2023-08-02",
+      "bankroll": 61.23
+    },
+    {
+      "matchIndex": 1884,
+      "date": "2023-08-02",
+      "bankroll": 59.39
+    },
+    {
+      "matchIndex": 1885,
+      "date": "2023-08-02",
+      "bankroll": 57.61
+    },
+    {
+      "matchIndex": 1886,
+      "date": "2023-08-02",
+      "bankroll": 55.88
+    },
+    {
+      "matchIndex": 1891,
+      "date": "2023-08-02",
+      "bankroll": 54.2
+    },
+    {
+      "matchIndex": 1892,
+      "date": "2023-08-02",
+      "bankroll": 52.69
+    },
+    {
+      "matchIndex": 1893,
+      "date": "2023-08-02",
+      "bankroll": 53.15
+    },
+    {
+      "matchIndex": 1894,
+      "date": "2023-08-02",
+      "bankroll": 56.2
+    },
+    {
+      "matchIndex": 1895,
+      "date": "2023-08-02",
+      "bankroll": 55.61
+    },
+    {
+      "matchIndex": 1896,
+      "date": "2023-08-02",
+      "bankroll": 54.29
+    },
+    {
+      "matchIndex": 1897,
+      "date": "2023-08-02",
+      "bankroll": 53.05
+    },
+    {
+      "matchIndex": 1898,
+      "date": "2023-08-02",
+      "bankroll": 51.46
+    },
+    {
+      "matchIndex": 1900,
+      "date": "2023-08-02",
+      "bankroll": 49.92
+    },
+    {
+      "matchIndex": 1901,
+      "date": "2023-08-02",
+      "bankroll": 51.58
+    },
+    {
+      "matchIndex": 1902,
+      "date": "2023-08-02",
+      "bankroll": 52.15
+    },
+    {
+      "matchIndex": 1903,
+      "date": "2023-08-03",
+      "bankroll": 50.59
+    },
+    {
+      "matchIndex": 1904,
+      "date": "2023-08-03",
+      "bankroll": 49.45
+    },
+    {
+      "matchIndex": 1906,
+      "date": "2023-08-03",
+      "bankroll": 47.98
+    },
+    {
+      "matchIndex": 1907,
+      "date": "2023-08-03",
+      "bankroll": 46.54
+    },
+    {
+      "matchIndex": 1911,
+      "date": "2023-08-03",
+      "bankroll": 48.05
+    },
+    {
+      "matchIndex": 1912,
+      "date": "2023-08-03",
+      "bankroll": 46.61
+    },
+    {
+      "matchIndex": 1913,
+      "date": "2023-08-03",
+      "bankroll": 48.65
+    },
+    {
+      "matchIndex": 1914,
+      "date": "2023-08-03",
+      "bankroll": 49.02
+    },
+    {
+      "matchIndex": 1918,
+      "date": "2023-08-03",
+      "bankroll": 48.24
+    },
+    {
+      "matchIndex": 1919,
+      "date": "2023-08-03",
+      "bankroll": 46.96
+    },
+    {
+      "matchIndex": 1920,
+      "date": "2023-08-04",
+      "bankroll": 46.44
+    },
+    {
+      "matchIndex": 1921,
+      "date": "2023-08-04",
+      "bankroll": 46.95
+    },
+    {
+      "matchIndex": 1922,
+      "date": "2023-08-04",
+      "bankroll": 45.54
+    },
+    {
+      "matchIndex": 1923,
+      "date": "2023-08-04",
+      "bankroll": 44.95
+    },
+    {
+      "matchIndex": 1924,
+      "date": "2023-08-04",
+      "bankroll": 44.71
+    },
+    {
+      "matchIndex": 1925,
+      "date": "2023-08-04",
+      "bankroll": 43.64
+    },
+    {
+      "matchIndex": 1926,
+      "date": "2023-08-04",
+      "bankroll": 42.33
+    },
+    {
+      "matchIndex": 1927,
+      "date": "2023-08-04",
+      "bankroll": 43.32
+    },
+    {
+      "matchIndex": 1928,
+      "date": "2023-08-04",
+      "bankroll": 43.81
+    },
+    {
+      "matchIndex": 1930,
+      "date": "2023-08-04",
+      "bankroll": 44.14
+    },
+    {
+      "matchIndex": 1931,
+      "date": "2023-08-04",
+      "bankroll": 44.14
+    },
+    {
+      "matchIndex": 1932,
+      "date": "2023-08-04",
+      "bankroll": 45.75
+    },
+    {
+      "matchIndex": 1933,
+      "date": "2023-08-05",
+      "bankroll": 46.9
+    },
+    {
+      "matchIndex": 1934,
+      "date": "2023-08-05",
+      "bankroll": 45.86
+    },
+    {
+      "matchIndex": 1935,
+      "date": "2023-08-05",
+      "bankroll": 44.68
+    },
+    {
+      "matchIndex": 1936,
+      "date": "2023-08-05",
+      "bankroll": 45.36
+    },
+    {
+      "matchIndex": 1937,
+      "date": "2023-08-05",
+      "bankroll": 45.82
+    },
+    {
+      "matchIndex": 1940,
+      "date": "2023-08-06",
+      "bankroll": 49.12
+    },
+    {
+      "matchIndex": 1941,
+      "date": "2023-08-06",
+      "bankroll": 50.84
+    },
+    {
+      "matchIndex": 1944,
+      "date": "2023-08-07",
+      "bankroll": 52.65
+    },
+    {
+      "matchIndex": 1945,
+      "date": "2023-08-07",
+      "bankroll": 53.76
+    },
+    {
+      "matchIndex": 1946,
+      "date": "2023-08-07",
+      "bankroll": 52.64
+    },
+    {
+      "matchIndex": 1947,
+      "date": "2023-08-07",
+      "bankroll": 52.35
+    },
+    {
+      "matchIndex": 1948,
+      "date": "2023-08-07",
+      "bankroll": 50.78
+    },
+    {
+      "matchIndex": 1949,
+      "date": "2023-08-07",
+      "bankroll": 49.26
+    },
+    {
+      "matchIndex": 1950,
+      "date": "2023-08-07",
+      "bankroll": 47.78
+    },
+    {
+      "matchIndex": 1954,
+      "date": "2023-08-08",
+      "bankroll": 46.35
+    },
+    {
+      "matchIndex": 1955,
+      "date": "2023-08-08",
+      "bankroll": 48.48
+    },
+    {
+      "matchIndex": 1956,
+      "date": "2023-08-08",
+      "bankroll": 47.81
+    },
+    {
+      "matchIndex": 1959,
+      "date": "2023-08-08",
+      "bankroll": 48.2
+    },
+    {
+      "matchIndex": 1960,
+      "date": "2023-08-08",
+      "bankroll": 46.75
+    },
+    {
+      "matchIndex": 1961,
+      "date": "2023-08-08",
+      "bankroll": 45.98
+    },
+    {
+      "matchIndex": 1963,
+      "date": "2023-08-08",
+      "bankroll": 44.6
+    },
+    {
+      "matchIndex": 1964,
+      "date": "2023-08-09",
+      "bankroll": 43.26
+    },
+    {
+      "matchIndex": 1965,
+      "date": "2023-08-09",
+      "bankroll": 41.96
+    },
+    {
+      "matchIndex": 1966,
+      "date": "2023-08-09",
+      "bankroll": 42.6
+    },
+    {
+      "matchIndex": 1968,
+      "date": "2023-08-09",
+      "bankroll": 43.05
+    },
+    {
+      "matchIndex": 1969,
+      "date": "2023-08-09",
+      "bankroll": 41.76
+    },
+    {
+      "matchIndex": 1970,
+      "date": "2023-08-09",
+      "bankroll": 41.41
+    },
+    {
+      "matchIndex": 1971,
+      "date": "2023-08-09",
+      "bankroll": 42.03
+    },
+    {
+      "matchIndex": 1979,
+      "date": "2023-08-10",
+      "bankroll": 40.77
+    },
+    {
+      "matchIndex": 1981,
+      "date": "2023-08-10",
+      "bankroll": 39.55
+    },
+    {
+      "matchIndex": 1982,
+      "date": "2023-08-10",
+      "bankroll": 38.36
+    },
+    {
+      "matchIndex": 1983,
+      "date": "2023-08-10",
+      "bankroll": 39.39
+    },
+    {
+      "matchIndex": 1984,
+      "date": "2023-08-10",
+      "bankroll": 39.18
+    },
+    {
+      "matchIndex": 1985,
+      "date": "2023-08-10",
+      "bankroll": 38
+    },
+    {
+      "matchIndex": 1986,
+      "date": "2023-08-11",
+      "bankroll": 36.86
+    },
+    {
+      "matchIndex": 1989,
+      "date": "2023-08-11",
+      "bankroll": 36.86
+    },
+    {
+      "matchIndex": 1990,
+      "date": "2023-08-11",
+      "bankroll": 37.31
+    },
+    {
+      "matchIndex": 1995,
+      "date": "2023-08-13",
+      "bankroll": 36.22
+    },
+    {
+      "matchIndex": 1996,
+      "date": "2023-08-13",
+      "bankroll": 35.98
+    },
+    {
+      "matchIndex": 1997,
+      "date": "2023-08-13",
+      "bankroll": 34.9
+    },
+    {
+      "matchIndex": 1999,
+      "date": "2023-08-13",
+      "bankroll": 34.67
+    },
+    {
+      "matchIndex": 2000,
+      "date": "2023-08-14",
+      "bankroll": 34.67
+    },
+    {
+      "matchIndex": 2001,
+      "date": "2023-08-14",
+      "bankroll": 36.53
+    },
+    {
+      "matchIndex": 2003,
+      "date": "2023-08-14",
+      "bankroll": 35.43
+    },
+    {
+      "matchIndex": 2004,
+      "date": "2023-08-14",
+      "bankroll": 34.37
+    },
+    {
+      "matchIndex": 2005,
+      "date": "2023-08-14",
+      "bankroll": 34.72
+    },
+    {
+      "matchIndex": 2006,
+      "date": "2023-08-15",
+      "bankroll": 34.05
+    },
+    {
+      "matchIndex": 2007,
+      "date": "2023-08-15",
+      "bankroll": 33.67
+    },
+    {
+      "matchIndex": 2009,
+      "date": "2023-08-15",
+      "bankroll": 34.59
+    },
+    {
+      "matchIndex": 2010,
+      "date": "2023-08-15",
+      "bankroll": 35.44
+    },
+    {
+      "matchIndex": 2011,
+      "date": "2023-08-15",
+      "bankroll": 36.54
+    },
+    {
+      "matchIndex": 2012,
+      "date": "2023-08-15",
+      "bankroll": 37.05
+    },
+    {
+      "matchIndex": 2013,
+      "date": "2023-08-15",
+      "bankroll": 36.71
+    },
+    {
+      "matchIndex": 2014,
+      "date": "2023-08-15",
+      "bankroll": 37.52
+    },
+    {
+      "matchIndex": 2015,
+      "date": "2023-08-15",
+      "bankroll": 36.39
+    },
+    {
+      "matchIndex": 2016,
+      "date": "2023-08-15",
+      "bankroll": 36.01
+    },
+    {
+      "matchIndex": 2017,
+      "date": "2023-08-15",
+      "bankroll": 36.45
+    },
+    {
+      "matchIndex": 2019,
+      "date": "2023-08-15",
+      "bankroll": 35.36
+    },
+    {
+      "matchIndex": 2020,
+      "date": "2023-08-16",
+      "bankroll": 35.94
+    },
+    {
+      "matchIndex": 2021,
+      "date": "2023-08-16",
+      "bankroll": 34.86
+    },
+    {
+      "matchIndex": 2022,
+      "date": "2023-08-16",
+      "bankroll": 35.69
+    },
+    {
+      "matchIndex": 2029,
+      "date": "2023-08-16",
+      "bankroll": 34.62
+    },
+    {
+      "matchIndex": 2030,
+      "date": "2023-08-16",
+      "bankroll": 33.58
+    },
+    {
+      "matchIndex": 2031,
+      "date": "2023-08-16",
+      "bankroll": 33.87
+    },
+    {
+      "matchIndex": 2033,
+      "date": "2023-08-16",
+      "bankroll": 33.87
+    },
+    {
+      "matchIndex": 2035,
+      "date": "2023-08-17",
+      "bankroll": 34.16
+    },
+    {
+      "matchIndex": 2036,
+      "date": "2023-08-17",
+      "bankroll": 34.16
+    },
+    {
+      "matchIndex": 2037,
+      "date": "2023-08-17",
+      "bankroll": 35.81
+    },
+    {
+      "matchIndex": 2038,
+      "date": "2023-08-17",
+      "bankroll": 34.74
+    },
+    {
+      "matchIndex": 2039,
+      "date": "2023-08-17",
+      "bankroll": 33.76
+    },
+    {
+      "matchIndex": 2040,
+      "date": "2023-08-17",
+      "bankroll": 33.76
+    },
+    {
+      "matchIndex": 2047,
+      "date": "2023-08-19",
+      "bankroll": 33.47
+    },
+    {
+      "matchIndex": 2048,
+      "date": "2023-08-19",
+      "bankroll": 33.73
+    },
+    {
+      "matchIndex": 2049,
+      "date": "2023-08-19",
+      "bankroll": 34.05
+    },
+    {
+      "matchIndex": 2050,
+      "date": "2023-08-20",
+      "bankroll": 34.4
+    },
+    {
+      "matchIndex": 2051,
+      "date": "2023-08-20",
+      "bankroll": 33.37
+    },
+    {
+      "matchIndex": 2053,
+      "date": "2023-08-20",
+      "bankroll": 32.46
+    },
+    {
+      "matchIndex": 2055,
+      "date": "2023-08-20",
+      "bankroll": 33.36
+    },
+    {
+      "matchIndex": 2056,
+      "date": "2023-08-20",
+      "bankroll": 33.09
+    },
+    {
+      "matchIndex": 2057,
+      "date": "2023-08-20",
+      "bankroll": 32.1
+    },
+    {
+      "matchIndex": 2058,
+      "date": "2023-08-21",
+      "bankroll": 31.14
+    },
+    {
+      "matchIndex": 2059,
+      "date": "2023-08-21",
+      "bankroll": 33.87
+    },
+    {
+      "matchIndex": 2061,
+      "date": "2023-08-21",
+      "bankroll": 32.93
+    },
+    {
+      "matchIndex": 2065,
+      "date": "2023-08-21",
+      "bankroll": 31.94
+    },
+    {
+      "matchIndex": 2066,
+      "date": "2023-08-21",
+      "bankroll": 36.26
+    },
+    {
+      "matchIndex": 2067,
+      "date": "2023-08-21",
+      "bankroll": 35.54
+    },
+    {
+      "matchIndex": 2069,
+      "date": "2023-08-22",
+      "bankroll": 36
+    },
+    {
+      "matchIndex": 2070,
+      "date": "2023-08-22",
+      "bankroll": 36.95
+    },
+    {
+      "matchIndex": 2071,
+      "date": "2023-08-22",
+      "bankroll": 35.84
+    },
+    {
+      "matchIndex": 2072,
+      "date": "2023-08-22",
+      "bankroll": 34.95
+    },
+    {
+      "matchIndex": 2073,
+      "date": "2023-08-22",
+      "bankroll": 34.71
+    },
+    {
+      "matchIndex": 2076,
+      "date": "2023-08-22",
+      "bankroll": 36.96
+    },
+    {
+      "matchIndex": 2077,
+      "date": "2023-08-22",
+      "bankroll": 36.96
+    },
+    {
+      "matchIndex": 2078,
+      "date": "2023-08-22",
+      "bankroll": 36.26
+    },
+    {
+      "matchIndex": 2079,
+      "date": "2023-08-22",
+      "bankroll": 35.62
+    },
+    {
+      "matchIndex": 2080,
+      "date": "2023-08-22",
+      "bankroll": 35.14
+    },
+    {
+      "matchIndex": 2081,
+      "date": "2023-08-22",
+      "bankroll": 34.09
+    },
+    {
+      "matchIndex": 2082,
+      "date": "2023-08-23",
+      "bankroll": 37.92
+    },
+    {
+      "matchIndex": 2083,
+      "date": "2023-08-23",
+      "bankroll": 39.78
+    },
+    {
+      "matchIndex": 2084,
+      "date": "2023-08-23",
+      "bankroll": 38.59
+    },
+    {
+      "matchIndex": 2086,
+      "date": "2023-08-23",
+      "bankroll": 39
+    },
+    {
+      "matchIndex": 2087,
+      "date": "2023-08-23",
+      "bankroll": 41.77
+    },
+    {
+      "matchIndex": 2089,
+      "date": "2023-08-23",
+      "bankroll": 41.34
+    },
+    {
+      "matchIndex": 2090,
+      "date": "2023-08-23",
+      "bankroll": 41.13
+    },
+    {
+      "matchIndex": 2091,
+      "date": "2023-08-24",
+      "bankroll": 42.04
+    },
+    {
+      "matchIndex": 2092,
+      "date": "2023-08-24",
+      "bankroll": 41.58
+    },
+    {
+      "matchIndex": 2093,
+      "date": "2023-08-24",
+      "bankroll": 42.4
+    },
+    {
+      "matchIndex": 2094,
+      "date": "2023-08-25",
+      "bankroll": 41.13
+    },
+    {
+      "matchIndex": 2095,
+      "date": "2023-08-25",
+      "bankroll": 42.24
+    },
+    {
+      "matchIndex": 2096,
+      "date": "2023-08-25",
+      "bankroll": 42.24
+    },
+    {
+      "matchIndex": 2097,
+      "date": "2023-08-25",
+      "bankroll": 44.81
+    },
+    {
+      "matchIndex": 2099,
+      "date": "2023-08-28",
+      "bankroll": 43.47
+    },
+    {
+      "matchIndex": 2100,
+      "date": "2023-08-28",
+      "bankroll": 43.47
+    },
+    {
+      "matchIndex": 2101,
+      "date": "2023-08-28",
+      "bankroll": 46.58
+    },
+    {
+      "matchIndex": 2102,
+      "date": "2023-08-28",
+      "bankroll": 49.69
+    },
+    {
+      "matchIndex": 2103,
+      "date": "2023-08-28",
+      "bankroll": 52.52
+    },
+    {
+      "matchIndex": 2105,
+      "date": "2023-08-28",
+      "bankroll": 53.44
+    },
+    {
+      "matchIndex": 2106,
+      "date": "2023-08-28",
+      "bankroll": 54.22
+    },
+    {
+      "matchIndex": 2110,
+      "date": "2023-08-28",
+      "bankroll": 53.59
+    },
+    {
+      "matchIndex": 2111,
+      "date": "2023-08-28",
+      "bankroll": 56.99
+    },
+    {
+      "matchIndex": 2112,
+      "date": "2023-08-28",
+      "bankroll": 57.48
+    },
+    {
+      "matchIndex": 2113,
+      "date": "2023-08-28",
+      "bankroll": 58.78
+    },
+    {
+      "matchIndex": 2114,
+      "date": "2023-08-28",
+      "bankroll": 59.43
+    },
+    {
+      "matchIndex": 2115,
+      "date": "2023-08-28",
+      "bankroll": 66.5
+    },
+    {
+      "matchIndex": 2116,
+      "date": "2023-08-28",
+      "bankroll": 69.52
+    },
+    {
+      "matchIndex": 2119,
+      "date": "2023-08-28",
+      "bankroll": 67.43
+    },
+    {
+      "matchIndex": 2120,
+      "date": "2023-08-28",
+      "bankroll": 66.34
+    },
+    {
+      "matchIndex": 2122,
+      "date": "2023-08-28",
+      "bankroll": 64.35
+    },
+    {
+      "matchIndex": 2123,
+      "date": "2023-08-28",
+      "bankroll": 62.62
+    },
+    {
+      "matchIndex": 2125,
+      "date": "2023-08-28",
+      "bankroll": 65.89
+    },
+    {
+      "matchIndex": 2126,
+      "date": "2023-08-28",
+      "bankroll": 66.85
+    },
+    {
+      "matchIndex": 2127,
+      "date": "2023-08-28",
+      "bankroll": 65.89
+    },
+    {
+      "matchIndex": 2128,
+      "date": "2023-08-29",
+      "bankroll": 64.23
+    },
+    {
+      "matchIndex": 2132,
+      "date": "2023-08-29",
+      "bankroll": 62.3
+    },
+    {
+      "matchIndex": 2133,
+      "date": "2023-08-29",
+      "bankroll": 62.3
+    },
+    {
+      "matchIndex": 2134,
+      "date": "2023-08-29",
+      "bankroll": 64.28
+    },
+    {
+      "matchIndex": 2137,
+      "date": "2023-08-29",
+      "bankroll": 66.65
+    },
+    {
+      "matchIndex": 2140,
+      "date": "2023-08-29",
+      "bankroll": 64.65
+    },
+    {
+      "matchIndex": 2141,
+      "date": "2023-08-29",
+      "bankroll": 62.71
+    },
+    {
+      "matchIndex": 2142,
+      "date": "2023-08-29",
+      "bankroll": 63.31
+    },
+    {
+      "matchIndex": 2143,
+      "date": "2023-08-29",
+      "bankroll": 62.32
+    },
+    {
+      "matchIndex": 2146,
+      "date": "2023-08-29",
+      "bankroll": 60.45
+    },
+    {
+      "matchIndex": 2147,
+      "date": "2023-08-29",
+      "bankroll": 63.69
+    },
+    {
+      "matchIndex": 2149,
+      "date": "2023-08-29",
+      "bankroll": 61.78
+    },
+    {
+      "matchIndex": 2150,
+      "date": "2023-08-29",
+      "bankroll": 59.93
+    },
+    {
+      "matchIndex": 2151,
+      "date": "2023-08-29",
+      "bankroll": 59.93
+    },
+    {
+      "matchIndex": 2153,
+      "date": "2023-08-29",
+      "bankroll": 58.77
+    },
+    {
+      "matchIndex": 2154,
+      "date": "2023-08-29",
+      "bankroll": 57.01
+    },
+    {
+      "matchIndex": 2156,
+      "date": "2023-08-29",
+      "bankroll": 55.3
+    },
+    {
+      "matchIndex": 2158,
+      "date": "2023-08-29",
+      "bankroll": 53.64
+    },
+    {
+      "matchIndex": 2160,
+      "date": "2023-08-29",
+      "bankroll": 52.03
+    },
+    {
+      "matchIndex": 2163,
+      "date": "2023-08-30",
+      "bankroll": 50.47
+    },
+    {
+      "matchIndex": 2166,
+      "date": "2023-08-30",
+      "bankroll": 48.96
+    },
+    {
+      "matchIndex": 2169,
+      "date": "2023-08-30",
+      "bankroll": 51.69
+    },
+    {
+      "matchIndex": 2170,
+      "date": "2023-08-30",
+      "bankroll": 50.5
+    },
+    {
+      "matchIndex": 2171,
+      "date": "2023-08-30",
+      "bankroll": 50.5
+    },
+    {
+      "matchIndex": 2172,
+      "date": "2023-08-30",
+      "bankroll": 54.19
+    },
+    {
+      "matchIndex": 2173,
+      "date": "2023-08-30",
+      "bankroll": 53.31
+    },
+    {
+      "matchIndex": 2175,
+      "date": "2023-08-30",
+      "bankroll": 51.71
+    },
+    {
+      "matchIndex": 2181,
+      "date": "2023-08-31",
+      "bankroll": 50.16
+    },
+    {
+      "matchIndex": 2183,
+      "date": "2023-08-31",
+      "bankroll": 50.93
+    },
+    {
+      "matchIndex": 2184,
+      "date": "2023-08-31",
+      "bankroll": 50.93
+    },
+    {
+      "matchIndex": 2185,
+      "date": "2023-08-31",
+      "bankroll": 53.29
+    },
+    {
+      "matchIndex": 2186,
+      "date": "2023-08-31",
+      "bankroll": 52.76
+    },
+    {
+      "matchIndex": 2187,
+      "date": "2023-08-31",
+      "bankroll": 51.18
+    },
+    {
+      "matchIndex": 2189,
+      "date": "2023-08-31",
+      "bankroll": 51.62
+    },
+    {
+      "matchIndex": 2190,
+      "date": "2023-08-31",
+      "bankroll": 52.26
+    },
+    {
+      "matchIndex": 2192,
+      "date": "2023-09-01",
+      "bankroll": 52.26
+    },
+    {
+      "matchIndex": 2195,
+      "date": "2023-09-01",
+      "bankroll": 53.31
+    },
+    {
+      "matchIndex": 2196,
+      "date": "2023-09-01",
+      "bankroll": 51.92
+    },
+    {
+      "matchIndex": 2197,
+      "date": "2023-09-01",
+      "bankroll": 50.36
+    },
+    {
+      "matchIndex": 2198,
+      "date": "2023-09-01",
+      "bankroll": 52.55
+    },
+    {
+      "matchIndex": 2199,
+      "date": "2023-09-01",
+      "bankroll": 50.97
+    },
+    {
+      "matchIndex": 2200,
+      "date": "2023-09-02",
+      "bankroll": 50.97
+    },
+    {
+      "matchIndex": 2201,
+      "date": "2023-09-02",
+      "bankroll": 49.44
+    },
+    {
+      "matchIndex": 2203,
+      "date": "2023-09-02",
+      "bankroll": 47.96
+    },
+    {
+      "matchIndex": 2205,
+      "date": "2023-09-02",
+      "bankroll": 52.19
+    },
+    {
+      "matchIndex": 2208,
+      "date": "2023-09-02",
+      "bankroll": 50.62
+    },
+    {
+      "matchIndex": 2211,
+      "date": "2023-09-03",
+      "bankroll": 49.1
+    },
+    {
+      "matchIndex": 2212,
+      "date": "2023-09-03",
+      "bankroll": 48.19
+    },
+    {
+      "matchIndex": 2216,
+      "date": "2023-09-04",
+      "bankroll": 48.76
+    },
+    {
+      "matchIndex": 2217,
+      "date": "2023-09-04",
+      "bankroll": 47.57
+    },
+    {
+      "matchIndex": 2218,
+      "date": "2023-09-05",
+      "bankroll": 49.99
+    },
+    {
+      "matchIndex": 2221,
+      "date": "2023-09-06",
+      "bankroll": 49.22
+    },
+    {
+      "matchIndex": 2222,
+      "date": "2023-09-07",
+      "bankroll": 47.74
+    },
+    {
+      "matchIndex": 2224,
+      "date": "2023-09-09",
+      "bankroll": 50.9
+    },
+    {
+      "matchIndex": 2226,
+      "date": "2023-09-20",
+      "bankroll": 50.02
+    },
+    {
+      "matchIndex": 2229,
+      "date": "2023-09-20",
+      "bankroll": 48.61
+    },
+    {
+      "matchIndex": 2230,
+      "date": "2023-09-20",
+      "bankroll": 47.46
+    },
+    {
+      "matchIndex": 2231,
+      "date": "2023-09-20",
+      "bankroll": 46.04
+    },
+    {
+      "matchIndex": 2232,
+      "date": "2023-09-21",
+      "bankroll": 47.13
+    },
+    {
+      "matchIndex": 2234,
+      "date": "2023-09-21",
+      "bankroll": 45.72
+    },
+    {
+      "matchIndex": 2235,
+      "date": "2023-09-21",
+      "bankroll": 44.35
+    },
+    {
+      "matchIndex": 2236,
+      "date": "2023-09-21",
+      "bankroll": 49.58
+    },
+    {
+      "matchIndex": 2237,
+      "date": "2023-09-21",
+      "bankroll": 48.09
+    },
+    {
+      "matchIndex": 2238,
+      "date": "2023-09-21",
+      "bankroll": 46.65
+    },
+    {
+      "matchIndex": 2239,
+      "date": "2023-09-21",
+      "bankroll": 45.25
+    },
+    {
+      "matchIndex": 2241,
+      "date": "2023-09-21",
+      "bankroll": 43.89
+    },
+    {
+      "matchIndex": 2242,
+      "date": "2023-09-21",
+      "bankroll": 43.18
+    },
+    {
+      "matchIndex": 2244,
+      "date": "2023-09-21",
+      "bankroll": 43.18
+    },
+    {
+      "matchIndex": 2245,
+      "date": "2023-09-21",
+      "bankroll": 41.88
+    },
+    {
+      "matchIndex": 2248,
+      "date": "2023-09-21",
+      "bankroll": 40.62
+    },
+    {
+      "matchIndex": 2249,
+      "date": "2023-09-21",
+      "bankroll": 41.36
+    },
+    {
+      "matchIndex": 2250,
+      "date": "2023-09-22",
+      "bankroll": 40.81
+    },
+    {
+      "matchIndex": 2251,
+      "date": "2023-09-22",
+      "bankroll": 39.59
+    },
+    {
+      "matchIndex": 2252,
+      "date": "2023-09-22",
+      "bankroll": 38.4
+    },
+    {
+      "matchIndex": 2253,
+      "date": "2023-09-22",
+      "bankroll": 38.96
+    },
+    {
+      "matchIndex": 2254,
+      "date": "2023-09-22",
+      "bankroll": 40.05
+    },
+    {
+      "matchIndex": 2255,
+      "date": "2023-09-22",
+      "bankroll": 39.59
+    },
+    {
+      "matchIndex": 2257,
+      "date": "2023-09-23",
+      "bankroll": 38.67
+    },
+    {
+      "matchIndex": 2260,
+      "date": "2023-09-23",
+      "bankroll": 39.43
+    },
+    {
+      "matchIndex": 2262,
+      "date": "2023-09-23",
+      "bankroll": 38.88
+    },
+    {
+      "matchIndex": 2263,
+      "date": "2023-09-23",
+      "bankroll": 37.71
+    },
+    {
+      "matchIndex": 2264,
+      "date": "2023-09-23",
+      "bankroll": 38.21
+    },
+    {
+      "matchIndex": 2265,
+      "date": "2023-09-23",
+      "bankroll": 38.05
+    },
+    {
+      "matchIndex": 2266,
+      "date": "2023-09-24",
+      "bankroll": 38.05
+    },
+    {
+      "matchIndex": 2267,
+      "date": "2023-09-24",
+      "bankroll": 38.94
+    },
+    {
+      "matchIndex": 2270,
+      "date": "2023-09-24",
+      "bankroll": 40.05
+    },
+    {
+      "matchIndex": 2271,
+      "date": "2023-09-24",
+      "bankroll": 39.13
+    },
+    {
+      "matchIndex": 2273,
+      "date": "2023-09-24",
+      "bankroll": 38.48
+    },
+    {
+      "matchIndex": 2274,
+      "date": "2023-09-25",
+      "bankroll": 37.33
+    },
+    {
+      "matchIndex": 2275,
+      "date": "2023-09-25",
+      "bankroll": 37.93
+    },
+    {
+      "matchIndex": 2276,
+      "date": "2023-09-25",
+      "bankroll": 39.55
+    },
+    {
+      "matchIndex": 2277,
+      "date": "2023-09-25",
+      "bankroll": 40.95
+    },
+    {
+      "matchIndex": 2278,
+      "date": "2023-09-26",
+      "bankroll": 41.39
+    },
+    {
+      "matchIndex": 2279,
+      "date": "2023-09-26",
+      "bankroll": 42.11
+    },
+    {
+      "matchIndex": 2280,
+      "date": "2023-09-27",
+      "bankroll": 42.11
+    },
+    {
+      "matchIndex": 2281,
+      "date": "2023-09-27",
+      "bankroll": 45.03
+    },
+    {
+      "matchIndex": 2282,
+      "date": "2023-09-27",
+      "bankroll": 45.66
+    },
+    {
+      "matchIndex": 2283,
+      "date": "2023-09-28",
+      "bankroll": 46.85
+    },
+    {
+      "matchIndex": 2284,
+      "date": "2023-09-28",
+      "bankroll": 48.73
+    },
+    {
+      "matchIndex": 2285,
+      "date": "2023-09-28",
+      "bankroll": 51.66
+    },
+    {
+      "matchIndex": 2288,
+      "date": "2023-09-28",
+      "bankroll": 52.59
+    },
+    {
+      "matchIndex": 2289,
+      "date": "2023-09-28",
+      "bankroll": 51.01
+    },
+    {
+      "matchIndex": 2290,
+      "date": "2023-09-28",
+      "bankroll": 51.56
+    },
+    {
+      "matchIndex": 2291,
+      "date": "2023-09-28",
+      "bankroll": 50.01
+    },
+    {
+      "matchIndex": 2293,
+      "date": "2023-09-28",
+      "bankroll": 49.25
+    },
+    {
+      "matchIndex": 2294,
+      "date": "2023-09-28",
+      "bankroll": 48.86
+    },
+    {
+      "matchIndex": 2296,
+      "date": "2023-09-29",
+      "bankroll": 48.32
+    },
+    {
+      "matchIndex": 2297,
+      "date": "2023-09-29",
+      "bankroll": 47.94
+    },
+    {
+      "matchIndex": 2298,
+      "date": "2023-09-29",
+      "bankroll": 49.75
+    },
+    {
+      "matchIndex": 2300,
+      "date": "2023-09-29",
+      "bankroll": 48.26
+    },
+    {
+      "matchIndex": 2302,
+      "date": "2023-09-29",
+      "bankroll": 47.55
+    },
+    {
+      "matchIndex": 2303,
+      "date": "2023-09-29",
+      "bankroll": 48.49
+    },
+    {
+      "matchIndex": 2305,
+      "date": "2023-09-29",
+      "bankroll": 47.36
+    },
+    {
+      "matchIndex": 2306,
+      "date": "2023-09-29",
+      "bankroll": 45.94
+    },
+    {
+      "matchIndex": 2307,
+      "date": "2023-09-29",
+      "bankroll": 46.76
+    },
+    {
+      "matchIndex": 2310,
+      "date": "2023-09-29",
+      "bankroll": 45.61
+    },
+    {
+      "matchIndex": 2311,
+      "date": "2023-09-29",
+      "bankroll": 44.24
+    },
+    {
+      "matchIndex": 2313,
+      "date": "2023-09-30",
+      "bankroll": 43.33
+    },
+    {
+      "matchIndex": 2314,
+      "date": "2023-09-30",
+      "bankroll": 42.03
+    },
+    {
+      "matchIndex": 2315,
+      "date": "2023-09-30",
+      "bankroll": 42.71
+    },
+    {
+      "matchIndex": 2316,
+      "date": "2023-09-30",
+      "bankroll": 41.55
+    },
+    {
+      "matchIndex": 2317,
+      "date": "2023-09-30",
+      "bankroll": 40.65
+    },
+    {
+      "matchIndex": 2318,
+      "date": "2023-09-30",
+      "bankroll": 41.99
+    },
+    {
+      "matchIndex": 2319,
+      "date": "2023-09-30",
+      "bankroll": 43.78
+    },
+    {
+      "matchIndex": 2320,
+      "date": "2023-10-01",
+      "bankroll": 42.47
+    },
+    {
+      "matchIndex": 2323,
+      "date": "2023-10-01",
+      "bankroll": 41.2
+    },
+    {
+      "matchIndex": 2324,
+      "date": "2023-10-01",
+      "bankroll": 40.13
+    },
+    {
+      "matchIndex": 2326,
+      "date": "2023-10-01",
+      "bankroll": 40.78
+    },
+    {
+      "matchIndex": 2327,
+      "date": "2023-10-01",
+      "bankroll": 39.56
+    },
+    {
+      "matchIndex": 2328,
+      "date": "2023-10-02",
+      "bankroll": 39.28
+    },
+    {
+      "matchIndex": 2332,
+      "date": "2023-10-02",
+      "bankroll": 39.76
+    },
+    {
+      "matchIndex": 2333,
+      "date": "2023-10-02",
+      "bankroll": 40.19
+    },
+    {
+      "matchIndex": 2335,
+      "date": "2023-10-03",
+      "bankroll": 41.52
+    },
+    {
+      "matchIndex": 2336,
+      "date": "2023-10-03",
+      "bankroll": 42.75
+    },
+    {
+      "matchIndex": 2337,
+      "date": "2023-10-04",
+      "bankroll": 41.47
+    },
+    {
+      "matchIndex": 2338,
+      "date": "2023-10-04",
+      "bankroll": 41.47
+    },
+    {
+      "matchIndex": 2339,
+      "date": "2023-10-04",
+      "bankroll": 40.23
+    },
+    {
+      "matchIndex": 2341,
+      "date": "2023-10-04",
+      "bankroll": 42.75
+    },
+    {
+      "matchIndex": 2342,
+      "date": "2023-10-04",
+      "bankroll": 46.83
+    },
+    {
+      "matchIndex": 2343,
+      "date": "2023-10-04",
+      "bankroll": 45.43
+    },
+    {
+      "matchIndex": 2344,
+      "date": "2023-10-04",
+      "bankroll": 44.07
+    },
+    {
+      "matchIndex": 2345,
+      "date": "2023-10-04",
+      "bankroll": 46.22
+    },
+    {
+      "matchIndex": 2346,
+      "date": "2023-10-04",
+      "bankroll": 45.95
+    },
+    {
+      "matchIndex": 2347,
+      "date": "2023-10-04",
+      "bankroll": 45.6
+    },
+    {
+      "matchIndex": 2348,
+      "date": "2023-10-04",
+      "bankroll": 44.23
+    },
+    {
+      "matchIndex": 2349,
+      "date": "2023-10-04",
+      "bankroll": 43.34
+    },
+    {
+      "matchIndex": 2350,
+      "date": "2023-10-04",
+      "bankroll": 42.04
+    },
+    {
+      "matchIndex": 2351,
+      "date": "2023-10-04",
+      "bankroll": 42.71
+    },
+    {
+      "matchIndex": 2353,
+      "date": "2023-10-04",
+      "bankroll": 41.43
+    },
+    {
+      "matchIndex": 2354,
+      "date": "2023-10-05",
+      "bankroll": 40.62
+    },
+    {
+      "matchIndex": 2355,
+      "date": "2023-10-05",
+      "bankroll": 39.4
+    },
+    {
+      "matchIndex": 2358,
+      "date": "2023-10-05",
+      "bankroll": 38.22
+    },
+    {
+      "matchIndex": 2360,
+      "date": "2023-10-05",
+      "bankroll": 37.78
+    },
+    {
+      "matchIndex": 2361,
+      "date": "2023-10-05",
+      "bankroll": 38.36
+    },
+    {
+      "matchIndex": 2363,
+      "date": "2023-10-05",
+      "bankroll": 37.21
+    },
+    {
+      "matchIndex": 2365,
+      "date": "2023-10-05",
+      "bankroll": 36.36
+    },
+    {
+      "matchIndex": 2367,
+      "date": "2023-10-05",
+      "bankroll": 35.27
+    },
+    {
+      "matchIndex": 2368,
+      "date": "2023-10-05",
+      "bankroll": 34.51
+    },
+    {
+      "matchIndex": 2370,
+      "date": "2023-10-06",
+      "bankroll": 35.84
+    },
+    {
+      "matchIndex": 2371,
+      "date": "2023-10-06",
+      "bankroll": 34.76
+    },
+    {
+      "matchIndex": 2373,
+      "date": "2023-10-06",
+      "bankroll": 34.76
+    },
+    {
+      "matchIndex": 2374,
+      "date": "2023-10-06",
+      "bankroll": 35.69
+    },
+    {
+      "matchIndex": 2375,
+      "date": "2023-10-06",
+      "bankroll": 34.62
+    },
+    {
+      "matchIndex": 2376,
+      "date": "2023-10-06",
+      "bankroll": 33.58
+    },
+    {
+      "matchIndex": 2377,
+      "date": "2023-10-06",
+      "bankroll": 36.7
+    },
+    {
+      "matchIndex": 2378,
+      "date": "2023-10-06",
+      "bankroll": 35.6
+    },
+    {
+      "matchIndex": 2379,
+      "date": "2023-10-06",
+      "bankroll": 36.2
+    },
+    {
+      "matchIndex": 2380,
+      "date": "2023-10-06",
+      "bankroll": 35.11
+    },
+    {
+      "matchIndex": 2381,
+      "date": "2023-10-06",
+      "bankroll": 34.77
+    },
+    {
+      "matchIndex": 2382,
+      "date": "2023-10-06",
+      "bankroll": 34.46
+    },
+    {
+      "matchIndex": 2383,
+      "date": "2023-10-06",
+      "bankroll": 33.43
+    },
+    {
+      "matchIndex": 2385,
+      "date": "2023-10-07",
+      "bankroll": 33.07
+    },
+    {
+      "matchIndex": 2386,
+      "date": "2023-10-07",
+      "bankroll": 32.44
+    },
+    {
+      "matchIndex": 2392,
+      "date": "2023-10-08",
+      "bankroll": 32.19
+    },
+    {
+      "matchIndex": 2393,
+      "date": "2023-10-08",
+      "bankroll": 31.22
+    },
+    {
+      "matchIndex": 2395,
+      "date": "2023-10-08",
+      "bankroll": 30.28
+    },
+    {
+      "matchIndex": 2396,
+      "date": "2023-10-08",
+      "bankroll": 29.72
+    },
+    {
+      "matchIndex": 2399,
+      "date": "2023-10-08",
+      "bankroll": 30.06
+    },
+    {
+      "matchIndex": 2400,
+      "date": "2023-10-08",
+      "bankroll": 30.06
+    },
+    {
+      "matchIndex": 2401,
+      "date": "2023-10-08",
+      "bankroll": 30.29
+    },
+    {
+      "matchIndex": 2403,
+      "date": "2023-10-08",
+      "bankroll": 30.55
+    },
+    {
+      "matchIndex": 2405,
+      "date": "2023-10-08",
+      "bankroll": 31.69
+    },
+    {
+      "matchIndex": 2406,
+      "date": "2023-10-08",
+      "bankroll": 30.96
+    },
+    {
+      "matchIndex": 2409,
+      "date": "2023-10-08",
+      "bankroll": 32.1
+    },
+    {
+      "matchIndex": 2410,
+      "date": "2023-10-09",
+      "bankroll": 31.62
+    },
+    {
+      "matchIndex": 2411,
+      "date": "2023-10-09",
+      "bankroll": 32.11
+    },
+    {
+      "matchIndex": 2413,
+      "date": "2023-10-09",
+      "bankroll": 31.15
+    },
+    {
+      "matchIndex": 2414,
+      "date": "2023-10-09",
+      "bankroll": 31.86
+    },
+    {
+      "matchIndex": 2416,
+      "date": "2023-10-09",
+      "bankroll": 30.9
+    },
+    {
+      "matchIndex": 2417,
+      "date": "2023-10-09",
+      "bankroll": 29.97
+    },
+    {
+      "matchIndex": 2418,
+      "date": "2023-10-10",
+      "bankroll": 30.32
+    },
+    {
+      "matchIndex": 2419,
+      "date": "2023-10-10",
+      "bankroll": 29.41
+    },
+    {
+      "matchIndex": 2422,
+      "date": "2023-10-11",
+      "bankroll": 29.86
+    },
+    {
+      "matchIndex": 2423,
+      "date": "2023-10-11",
+      "bankroll": 29.66
+    },
+    {
+      "matchIndex": 2425,
+      "date": "2023-10-11",
+      "bankroll": 28.77
+    },
+    {
+      "matchIndex": 2428,
+      "date": "2023-10-13",
+      "bankroll": 27.91
+    },
+    {
+      "matchIndex": 2429,
+      "date": "2023-10-13",
+      "bankroll": 28.29
+    },
+    {
+      "matchIndex": 2430,
+      "date": "2023-10-14",
+      "bankroll": 28.59
+    },
+    {
+      "matchIndex": 2433,
+      "date": "2023-10-16",
+      "bankroll": 27.73
+    },
+    {
+      "matchIndex": 2435,
+      "date": "2023-10-16",
+      "bankroll": 28.74
+    },
+    {
+      "matchIndex": 2436,
+      "date": "2023-10-16",
+      "bankroll": 29.33
+    },
+    {
+      "matchIndex": 2437,
+      "date": "2023-10-16",
+      "bankroll": 28.45
+    },
+    {
+      "matchIndex": 2438,
+      "date": "2023-10-16",
+      "bankroll": 27.6
+    },
+    {
+      "matchIndex": 2440,
+      "date": "2023-10-16",
+      "bankroll": 26.77
+    },
+    {
+      "matchIndex": 2441,
+      "date": "2023-10-16",
+      "bankroll": 27.28
+    },
+    {
+      "matchIndex": 2442,
+      "date": "2023-10-16",
+      "bankroll": 26.82
+    },
+    {
+      "matchIndex": 2444,
+      "date": "2023-10-16",
+      "bankroll": 26.54
+    },
+    {
+      "matchIndex": 2445,
+      "date": "2023-10-16",
+      "bankroll": 26.1
+    },
+    {
+      "matchIndex": 2447,
+      "date": "2023-10-17",
+      "bankroll": 25.32
+    },
+    {
+      "matchIndex": 2448,
+      "date": "2023-10-17",
+      "bankroll": 26.74
+    },
+    {
+      "matchIndex": 2449,
+      "date": "2023-10-17",
+      "bankroll": 29
+    },
+    {
+      "matchIndex": 2450,
+      "date": "2023-10-17",
+      "bankroll": 28.43
+    },
+    {
+      "matchIndex": 2451,
+      "date": "2023-10-17",
+      "bankroll": 27.58
+    },
+    {
+      "matchIndex": 2452,
+      "date": "2023-10-17",
+      "bankroll": 28.17
+    },
+    {
+      "matchIndex": 2453,
+      "date": "2023-10-17",
+      "bankroll": 27.32
+    },
+    {
+      "matchIndex": 2454,
+      "date": "2023-10-17",
+      "bankroll": 26.5
+    },
+    {
+      "matchIndex": 2455,
+      "date": "2023-10-17",
+      "bankroll": 25.71
+    },
+    {
+      "matchIndex": 2456,
+      "date": "2023-10-17",
+      "bankroll": 28.35
+    },
+    {
+      "matchIndex": 2458,
+      "date": "2023-10-17",
+      "bankroll": 28.64
+    },
+    {
+      "matchIndex": 2459,
+      "date": "2023-10-17",
+      "bankroll": 29.39
+    },
+    {
+      "matchIndex": 2460,
+      "date": "2023-10-17",
+      "bankroll": 28.87
+    },
+    {
+      "matchIndex": 2464,
+      "date": "2023-10-17",
+      "bankroll": 29.24
+    },
+    {
+      "matchIndex": 2466,
+      "date": "2023-10-17",
+      "bankroll": 29.63
+    },
+    {
+      "matchIndex": 2467,
+      "date": "2023-10-17",
+      "bankroll": 28.74
+    },
+    {
+      "matchIndex": 2468,
+      "date": "2023-10-18",
+      "bankroll": 27.88
+    },
+    {
+      "matchIndex": 2469,
+      "date": "2023-10-18",
+      "bankroll": 27.04
+    },
+    {
+      "matchIndex": 2470,
+      "date": "2023-10-18",
+      "bankroll": 28.3
+    },
+    {
+      "matchIndex": 2471,
+      "date": "2023-10-18",
+      "bankroll": 27.45
+    },
+    {
+      "matchIndex": 2472,
+      "date": "2023-10-18",
+      "bankroll": 29.31
+    },
+    {
+      "matchIndex": 2473,
+      "date": "2023-10-18",
+      "bankroll": 30.17
+    },
+    {
+      "matchIndex": 2474,
+      "date": "2023-10-18",
+      "bankroll": 29.26
+    },
+    {
+      "matchIndex": 2475,
+      "date": "2023-10-18",
+      "bankroll": 30.1
+    },
+    {
+      "matchIndex": 2476,
+      "date": "2023-10-18",
+      "bankroll": 31.3
+    },
+    {
+      "matchIndex": 2478,
+      "date": "2023-10-18",
+      "bankroll": 32.63
+    },
+    {
+      "matchIndex": 2479,
+      "date": "2023-10-18",
+      "bankroll": 31.65
+    },
+    {
+      "matchIndex": 2480,
+      "date": "2023-10-18",
+      "bankroll": 30.7
+    },
+    {
+      "matchIndex": 2481,
+      "date": "2023-10-18",
+      "bankroll": 29.78
+    },
+    {
+      "matchIndex": 2482,
+      "date": "2023-10-18",
+      "bankroll": 30.09
+    },
+    {
+      "matchIndex": 2483,
+      "date": "2023-10-18",
+      "bankroll": 29.19
+    },
+    {
+      "matchIndex": 2484,
+      "date": "2023-10-18",
+      "bankroll": 29.85
+    },
+    {
+      "matchIndex": 2487,
+      "date": "2023-10-19",
+      "bankroll": 30.19
+    },
+    {
+      "matchIndex": 2488,
+      "date": "2023-10-19",
+      "bankroll": 29.3
+    },
+    {
+      "matchIndex": 2489,
+      "date": "2023-10-19",
+      "bankroll": 30.6
+    },
+    {
+      "matchIndex": 2490,
+      "date": "2023-10-19",
+      "bankroll": 30.14
+    },
+    {
+      "matchIndex": 2491,
+      "date": "2023-10-19",
+      "bankroll": 29.24
+    },
+    {
+      "matchIndex": 2492,
+      "date": "2023-10-19",
+      "bankroll": 30.33
+    },
+    {
+      "matchIndex": 2493,
+      "date": "2023-10-19",
+      "bankroll": 29.77
+    },
+    {
+      "matchIndex": 2496,
+      "date": "2023-10-19",
+      "bankroll": 28.88
+    },
+    {
+      "matchIndex": 2497,
+      "date": "2023-10-20",
+      "bankroll": 28.46
+    },
+    {
+      "matchIndex": 2498,
+      "date": "2023-10-20",
+      "bankroll": 27.61
+    },
+    {
+      "matchIndex": 2499,
+      "date": "2023-10-20",
+      "bankroll": 27.26
+    },
+    {
+      "matchIndex": 2500,
+      "date": "2023-10-20",
+      "bankroll": 26.44
+    },
+    {
+      "matchIndex": 2501,
+      "date": "2023-10-20",
+      "bankroll": 25.65
+    },
+    {
+      "matchIndex": 2502,
+      "date": "2023-10-20",
+      "bankroll": 25.65
+    },
+    {
+      "matchIndex": 2503,
+      "date": "2023-10-20",
+      "bankroll": 25.15
+    },
+    {
+      "matchIndex": 2504,
+      "date": "2023-10-20",
+      "bankroll": 26.17
+    },
+    {
+      "matchIndex": 2506,
+      "date": "2023-10-20",
+      "bankroll": 25.38
+    },
+    {
+      "matchIndex": 2507,
+      "date": "2023-10-20",
+      "bankroll": 24.62
+    },
+    {
+      "matchIndex": 2508,
+      "date": "2023-10-20",
+      "bankroll": 25.28
+    },
+    {
+      "matchIndex": 2509,
+      "date": "2023-10-21",
+      "bankroll": 25.81
+    },
+    {
+      "matchIndex": 2511,
+      "date": "2023-10-21",
+      "bankroll": 25.04
+    },
+    {
+      "matchIndex": 2512,
+      "date": "2023-10-21",
+      "bankroll": 24.29
+    },
+    {
+      "matchIndex": 2513,
+      "date": "2023-10-21",
+      "bankroll": 24.07
+    },
+    {
+      "matchIndex": 2514,
+      "date": "2023-10-21",
+      "bankroll": 23.67
+    },
+    {
+      "matchIndex": 2517,
+      "date": "2023-10-22",
+      "bankroll": 24.26
+    },
+    {
+      "matchIndex": 2518,
+      "date": "2023-10-23",
+      "bankroll": 25.31
+    },
+    {
+      "matchIndex": 2519,
+      "date": "2023-10-23",
+      "bankroll": 25
+    },
+    {
+      "matchIndex": 2520,
+      "date": "2023-10-23",
+      "bankroll": 24.66
+    },
+    {
+      "matchIndex": 2521,
+      "date": "2023-10-23",
+      "bankroll": 23.92
+    },
+    {
+      "matchIndex": 2522,
+      "date": "2023-10-23",
+      "bankroll": 24.34
+    },
+    {
+      "matchIndex": 2525,
+      "date": "2023-10-23",
+      "bankroll": 24.88
+    },
+    {
+      "matchIndex": 2528,
+      "date": "2023-10-24",
+      "bankroll": 24.62
+    },
+    {
+      "matchIndex": 2529,
+      "date": "2023-10-24",
+      "bankroll": 24.07
+    },
+    {
+      "matchIndex": 2532,
+      "date": "2023-10-24",
+      "bankroll": 24.59
+    },
+    {
+      "matchIndex": 2534,
+      "date": "2023-10-24",
+      "bankroll": 24.86
+    },
+    {
+      "matchIndex": 2536,
+      "date": "2023-10-24",
+      "bankroll": 24.78
+    },
+    {
+      "matchIndex": 2537,
+      "date": "2023-10-24",
+      "bankroll": 24.04
+    },
+    {
+      "matchIndex": 2538,
+      "date": "2023-10-24",
+      "bankroll": 24.04
+    },
+    {
+      "matchIndex": 2539,
+      "date": "2023-10-24",
+      "bankroll": 23.32
+    },
+    {
+      "matchIndex": 2540,
+      "date": "2023-10-24",
+      "bankroll": 22.62
+    },
+    {
+      "matchIndex": 2541,
+      "date": "2023-10-24",
+      "bankroll": 21.94
+    },
+    {
+      "matchIndex": 2543,
+      "date": "2023-10-25",
+      "bankroll": 21.86
+    },
+    {
+      "matchIndex": 2544,
+      "date": "2023-10-25",
+      "bankroll": 22.27
+    },
+    {
+      "matchIndex": 2547,
+      "date": "2023-10-25",
+      "bankroll": 22.71
+    },
+    {
+      "matchIndex": 2549,
+      "date": "2023-10-25",
+      "bankroll": 22.03
+    },
+    {
+      "matchIndex": 2550,
+      "date": "2023-10-25",
+      "bankroll": 22.03
+    },
+    {
+      "matchIndex": 2551,
+      "date": "2023-10-25",
+      "bankroll": 21.37
+    },
+    {
+      "matchIndex": 2552,
+      "date": "2023-10-25",
+      "bankroll": 21.72
+    },
+    {
+      "matchIndex": 2553,
+      "date": "2023-10-25",
+      "bankroll": 21.1
+    },
+    {
+      "matchIndex": 2554,
+      "date": "2023-10-26",
+      "bankroll": 21.82
+    },
+    {
+      "matchIndex": 2556,
+      "date": "2023-10-26",
+      "bankroll": 21.17
+    },
+    {
+      "matchIndex": 2561,
+      "date": "2023-10-26",
+      "bankroll": 20.58
+    },
+    {
+      "matchIndex": 2562,
+      "date": "2023-10-26",
+      "bankroll": 20.46
+    },
+    {
+      "matchIndex": 2563,
+      "date": "2023-10-26",
+      "bankroll": 20.78
+    },
+    {
+      "matchIndex": 2566,
+      "date": "2023-10-27",
+      "bankroll": 21.1
+    },
+    {
+      "matchIndex": 2569,
+      "date": "2023-10-27",
+      "bankroll": 20.95
+    },
+    {
+      "matchIndex": 2571,
+      "date": "2023-10-27",
+      "bankroll": 21.22
+    },
+    {
+      "matchIndex": 2572,
+      "date": "2023-10-27",
+      "bankroll": 21.43
+    },
+    {
+      "matchIndex": 2573,
+      "date": "2023-10-27",
+      "bankroll": 20.79
+    },
+    {
+      "matchIndex": 2574,
+      "date": "2023-10-28",
+      "bankroll": 21.19
+    },
+    {
+      "matchIndex": 2575,
+      "date": "2023-10-28",
+      "bankroll": 20.55
+    },
+    {
+      "matchIndex": 2577,
+      "date": "2023-10-28",
+      "bankroll": 19.93
+    },
+    {
+      "matchIndex": 2578,
+      "date": "2023-10-29",
+      "bankroll": 19.33
+    },
+    {
+      "matchIndex": 2579,
+      "date": "2023-10-29",
+      "bankroll": 18.75
+    },
+    {
+      "matchIndex": 2581,
+      "date": "2023-10-30",
+      "bankroll": 19.53
+    },
+    {
+      "matchIndex": 2582,
+      "date": "2023-10-30",
+      "bankroll": 20.56
+    },
+    {
+      "matchIndex": 2583,
+      "date": "2023-10-30",
+      "bankroll": 20.12
+    },
+    {
+      "matchIndex": 2584,
+      "date": "2023-10-30",
+      "bankroll": 19.52
+    },
+    {
+      "matchIndex": 2586,
+      "date": "2023-10-30",
+      "bankroll": 18.93
+    },
+    {
+      "matchIndex": 2588,
+      "date": "2023-10-30",
+      "bankroll": 19.36
+    },
+    {
+      "matchIndex": 2589,
+      "date": "2023-10-30",
+      "bankroll": 18.78
+    },
+    {
+      "matchIndex": 2590,
+      "date": "2023-10-30",
+      "bankroll": 19.44
+    },
+    {
+      "matchIndex": 2592,
+      "date": "2023-10-30",
+      "bankroll": 18.86
+    },
+    {
+      "matchIndex": 2596,
+      "date": "2023-10-31",
+      "bankroll": 19.13
+    },
+    {
+      "matchIndex": 2598,
+      "date": "2023-10-31",
+      "bankroll": 19.71
+    },
+    {
+      "matchIndex": 2599,
+      "date": "2023-10-31",
+      "bankroll": 20.47
+    },
+    {
+      "matchIndex": 2600,
+      "date": "2023-10-31",
+      "bankroll": 21.23
+    },
+    {
+      "matchIndex": 2601,
+      "date": "2023-10-31",
+      "bankroll": 21.5
+    },
+    {
+      "matchIndex": 2602,
+      "date": "2023-10-31",
+      "bankroll": 21.72
+    },
+    {
+      "matchIndex": 2603,
+      "date": "2023-10-31",
+      "bankroll": 23.07
+    },
+    {
+      "matchIndex": 2605,
+      "date": "2023-10-31",
+      "bankroll": 22.38
+    },
+    {
+      "matchIndex": 2606,
+      "date": "2023-10-31",
+      "bankroll": 21.71
+    },
+    {
+      "matchIndex": 2610,
+      "date": "2023-11-01",
+      "bankroll": 21.06
+    },
+    {
+      "matchIndex": 2611,
+      "date": "2023-11-01",
+      "bankroll": 20.43
+    },
+    {
+      "matchIndex": 2612,
+      "date": "2023-11-01",
+      "bankroll": 20.68
+    },
+    {
+      "matchIndex": 2613,
+      "date": "2023-11-01",
+      "bankroll": 21.23
+    },
+    {
+      "matchIndex": 2618,
+      "date": "2023-11-01",
+      "bankroll": 21.59
+    },
+    {
+      "matchIndex": 2622,
+      "date": "2023-11-02",
+      "bankroll": 22.03
+    },
+    {
+      "matchIndex": 2623,
+      "date": "2023-11-02",
+      "bankroll": 21.37
+    },
+    {
+      "matchIndex": 2625,
+      "date": "2023-11-02",
+      "bankroll": 21.37
+    },
+    {
+      "matchIndex": 2628,
+      "date": "2023-11-03",
+      "bankroll": 21.09
+    },
+    {
+      "matchIndex": 2630,
+      "date": "2023-11-03",
+      "bankroll": 21.29
+    },
+    {
+      "matchIndex": 2631,
+      "date": "2023-11-03",
+      "bankroll": 20.65
+    },
+    {
+      "matchIndex": 2633,
+      "date": "2023-11-04",
+      "bankroll": 20.9
+    },
+    {
+      "matchIndex": 2634,
+      "date": "2023-11-05",
+      "bankroll": 21.12
+    },
+    {
+      "matchIndex": 2635,
+      "date": "2023-11-05",
+      "bankroll": 21.32
+    },
+    {
+      "matchIndex": 2636,
+      "date": "2023-11-05",
+      "bankroll": 20.68
+    },
+    {
+      "matchIndex": 2637,
+      "date": "2023-11-06",
+      "bankroll": 20.28
+    },
+    {
+      "matchIndex": 2639,
+      "date": "2023-11-06",
+      "bankroll": 19.67
+    },
+    {
+      "matchIndex": 2640,
+      "date": "2023-11-06",
+      "bankroll": 19.08
+    },
+    {
+      "matchIndex": 2641,
+      "date": "2023-11-06",
+      "bankroll": 20.2
+    },
+    {
+      "matchIndex": 2642,
+      "date": "2023-11-06",
+      "bankroll": 19.59
+    },
+    {
+      "matchIndex": 2645,
+      "date": "2023-11-07",
+      "bankroll": 21.27
+    },
+    {
+      "matchIndex": 2646,
+      "date": "2023-11-07",
+      "bankroll": 22.2
+    },
+    {
+      "matchIndex": 2647,
+      "date": "2023-11-07",
+      "bankroll": 23.63
+    },
+    {
+      "matchIndex": 2648,
+      "date": "2023-11-07",
+      "bankroll": 23.5
+    },
+    {
+      "matchIndex": 2649,
+      "date": "2023-11-07",
+      "bankroll": 23.72
+    },
+    {
+      "matchIndex": 2650,
+      "date": "2023-11-07",
+      "bankroll": 23.72
+    },
+    {
+      "matchIndex": 2652,
+      "date": "2023-11-07",
+      "bankroll": 23.17
+    },
+    {
+      "matchIndex": 2654,
+      "date": "2023-11-07",
+      "bankroll": 23.66
+    },
+    {
+      "matchIndex": 2655,
+      "date": "2023-11-07",
+      "bankroll": 22.95
+    },
+    {
+      "matchIndex": 2656,
+      "date": "2023-11-07",
+      "bankroll": 23.92
+    },
+    {
+      "matchIndex": 2657,
+      "date": "2023-11-07",
+      "bankroll": 23.2
+    },
+    {
+      "matchIndex": 2658,
+      "date": "2023-11-07",
+      "bankroll": 22.62
+    },
+    {
+      "matchIndex": 2659,
+      "date": "2023-11-07",
+      "bankroll": 22.21
+    },
+    {
+      "matchIndex": 2660,
+      "date": "2023-11-07",
+      "bankroll": 21.69
+    },
+    {
+      "matchIndex": 2661,
+      "date": "2023-11-07",
+      "bankroll": 21.04
+    },
+    {
+      "matchIndex": 2662,
+      "date": "2023-11-08",
+      "bankroll": 20.41
+    },
+    {
+      "matchIndex": 2663,
+      "date": "2023-11-08",
+      "bankroll": 19.8
+    },
+    {
+      "matchIndex": 2664,
+      "date": "2023-11-08",
+      "bankroll": 20.49
+    },
+    {
+      "matchIndex": 2665,
+      "date": "2023-11-08",
+      "bankroll": 20.49
+    },
+    {
+      "matchIndex": 2666,
+      "date": "2023-11-08",
+      "bankroll": 20.1
+    },
+    {
+      "matchIndex": 2667,
+      "date": "2023-11-08",
+      "bankroll": 20.84
+    },
+    {
+      "matchIndex": 2668,
+      "date": "2023-11-08",
+      "bankroll": 21.02
+    },
+    {
+      "matchIndex": 2670,
+      "date": "2023-11-08",
+      "bankroll": 20.39
+    },
+    {
+      "matchIndex": 2671,
+      "date": "2023-11-08",
+      "bankroll": 22.29
+    },
+    {
+      "matchIndex": 2672,
+      "date": "2023-11-08",
+      "bankroll": 21.78
+    },
+    {
+      "matchIndex": 2673,
+      "date": "2023-11-08",
+      "bankroll": 21.13
+    },
+    {
+      "matchIndex": 2674,
+      "date": "2023-11-08",
+      "bankroll": 21.13
+    },
+    {
+      "matchIndex": 2675,
+      "date": "2023-11-09",
+      "bankroll": 21.35
+    },
+    {
+      "matchIndex": 2676,
+      "date": "2023-11-09",
+      "bankroll": 22.12
+    },
+    {
+      "matchIndex": 2678,
+      "date": "2023-11-09",
+      "bankroll": 24.19
+    },
+    {
+      "matchIndex": 2679,
+      "date": "2023-11-09",
+      "bankroll": 23.69
+    },
+    {
+      "matchIndex": 2682,
+      "date": "2023-11-09",
+      "bankroll": 24.18
+    },
+    {
+      "matchIndex": 2684,
+      "date": "2023-11-10",
+      "bankroll": 24.1
+    },
+    {
+      "matchIndex": 2685,
+      "date": "2023-11-10",
+      "bankroll": 23.38
+    },
+    {
+      "matchIndex": 2686,
+      "date": "2023-11-10",
+      "bankroll": 23.88
+    },
+    {
+      "matchIndex": 2687,
+      "date": "2023-11-11",
+      "bankroll": 23.44
+    },
+    {
+      "matchIndex": 2688,
+      "date": "2023-11-11",
+      "bankroll": 24.73
+    },
+    {
+      "matchIndex": 2689,
+      "date": "2023-11-12",
+      "bankroll": 23.99
+    },
+    {
+      "matchIndex": 2693,
+      "date": "2023-11-14",
+      "bankroll": 23.99
+    },
+    {
+      "matchIndex": 2694,
+      "date": "2023-11-14",
+      "bankroll": 23.27
+    },
+    {
+      "matchIndex": 2698,
+      "date": "2023-11-16",
+      "bankroll": 22.93
+    },
+    {
+      "matchIndex": 2699,
+      "date": "2023-11-17",
+      "bankroll": 22.56
+    },
+    {
+      "matchIndex": 2700,
+      "date": "2023-11-17",
+      "bankroll": 21.88
+    },
+    {
+      "matchIndex": 2701,
+      "date": "2023-11-18",
+      "bankroll": 21.22
+    },
+    {
+      "matchIndex": 2702,
+      "date": "2023-11-18",
+      "bankroll": 21.65
+    }
+  ]
+}

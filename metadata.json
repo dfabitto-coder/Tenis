@@ -1,0 +1,8 @@
+{
+  "name": "Remix Tenis en Vivo y Predicciones",
+  "description": "Análisis y predicciones de los 10 principales partidos de tenis del día con IA, estadísticas en tiempo real y calibración supervisada.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
