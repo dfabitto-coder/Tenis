@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    // User sync profiles for cloud sync
+    match /user_sync_profiles/{profileId} {
+      allow read: if isValidId(profileId);
+      allow create, update: if isValidId(profileId)
+        && request.resource.data.syncKey is string
+        && request.resource.data.syncKey.size() <= 200;
+      allow delete: if false;
+    }
+
+    match /user_profiles/{profileId} {
+      allow read: if isValidId(profileId);
+      allow create, update: if isValidId(profileId)
+        && request.resource.data.syncKey is string
+        && request.resource.data.syncKey.size() <= 200;
+      allow delete: if false;
+    }
+  }
+}

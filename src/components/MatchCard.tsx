@@ -101,6 +101,11 @@ export const MatchCard: React.FC<MatchCardProps> = ({
               <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping mr-1" />
               EN DIRECTO
             </span>
+          ) : match.isPostponed || match.scheduledTime?.includes('Pospuesto') || match.scheduledTime?.includes('Lluvia') ? (
+            <span className="flex items-center text-[10px] font-extrabold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-300 dark:border-amber-700 shrink-0 shadow-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1 animate-pulse" />
+              Pospuesto / Lluvia
+            </span>
           ) : null}
         </div>
 
@@ -313,20 +318,29 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                   const isBestForP1 = b.p1 === effectiveOdds.bestOptionP1.odd;
                   const isBestForP2 = b.p2 === effectiveOdds.bestOptionP2.odd;
                   const isTopHouse = isBestForP1 || isBestForP2;
+                  const isOutlier = b.isOutlierP1 || b.isOutlierP2;
 
                   return (
                     <span
                       key={b.key}
                       className={`px-1.5 py-0.5 rounded shrink-0 border flex items-center space-x-1 ${
-                        isTopHouse
+                        isOutlier
+                          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 font-bold'
+                          : isTopHouse
                           ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold'
                           : 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                       }`}
-                      title={`${b.name} - Cuotas: ${player1.name} @${b.p1.toFixed(2)} | ${player2.name} @${b.p2.toFixed(2)}`}
+                      title={`${b.name} - Cuotas: ${player1.name} @${b.p1.toFixed(2)} | ${player2.name} @${b.p2.toFixed(2)}${
+                        isOutlier ? ' (Cuota Atípica >20% discrepancia con la mediana)' : ''
+                      }`}
                     >
                       <span>{b.name}:</span>
                       <span>@{b.p1.toFixed(2)} / @{b.p2.toFixed(2)}</span>
-                      {isTopHouse && <span className="text-amber-500 font-black">★</span>}
+                      {isOutlier ? (
+                        <span className="text-[9px] bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 px-1 rounded font-extrabold" title="Cuota Atípica (>20% discrepancia con la mediana)">⚠️ Atípica</span>
+                      ) : isTopHouse ? (
+                        <span className="text-amber-500 font-black">★</span>
+                      ) : null}
                     </span>
                   );
                 })}
@@ -382,6 +396,14 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                         <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                           Casa: {effectiveOdds.bestOptionP1.bookmaker}
                         </span>
+                        {effectiveOdds.bestOptionP1.isOutlierOdd && (
+                          <span
+                            className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                            title={effectiveOdds.bestOptionP1.outlierWarning}
+                          >
+                            ⚠️ Cuota Atípica (Stake Consenso)
+                          </span>
+                        )}
                         {effectiveOdds.bestOptionP1.isDoubleSignal && (
                           <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-400 text-slate-900 shadow-xs flex items-center space-x-0.5">
                             <Star className="w-2.5 h-2.5 fill-slate-900" />
@@ -515,6 +537,14 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                         <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                           Casa: {effectiveOdds.bestOptionP2.bookmaker}
                         </span>
+                        {effectiveOdds.bestOptionP2.isOutlierOdd && (
+                          <span
+                            className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                            title={effectiveOdds.bestOptionP2.outlierWarning}
+                          >
+                            ⚠️ Cuota Atípica (Stake Consenso)
+                          </span>
+                        )}
                         {effectiveOdds.bestOptionP2.isDoubleSignal && (
                           <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-amber-400 text-slate-900 shadow-xs flex items-center space-x-0.5">
                             <Star className="w-2.5 h-2.5 fill-slate-900" />

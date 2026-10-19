@@ -152,8 +152,31 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
               return; // Exclude finished matches from upcoming feed
             }
 
+            const statusType = String(c.status?.type?.name || '');
+            const statusState = String(c.status?.type?.state || '');
+            const detailText = String(c.status?.type?.detail || c.status?.type?.description || '');
+            const normDetail = detailText.toLowerCase();
+
+            // Tarea 3: Detección exhaustiva de partidos pospuestos, demorados o suspendidos por lluvia
+            const isPostponed =
+              statusType === 'STATUS_POSTPONED' ||
+              statusType === 'STATUS_DELAYED' ||
+              statusType === 'STATUS_SUSPENDED' ||
+              statusType === 'STATUS_RAIN_DELAY' ||
+              statusState === 'postponed' ||
+              statusState === 'delayed' ||
+              statusState === 'suspended' ||
+              normDetail.includes('postpon') ||
+              normDetail.includes('delay') ||
+              normDetail.includes('suspend') ||
+              normDetail.includes('rain') ||
+              normDetail.includes('lluvia') ||
+              normDetail.includes('retrasad') ||
+              normDetail.includes('pospuest');
+
             const matchTime = new Date(c.date).getTime();
-            if (state !== 'in' && matchTime < nowTimestamp - 1000 * 60 * 30) {
+            // Los partidos pospuestos / lluvia NO se eliminan de la pantalla a los 30 minutos
+            if (!isPostponed && state !== 'in' && matchTime < nowTimestamp - 1000 * 60 * 30) {
               return;
             }
 
@@ -181,10 +204,11 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
               tournamentName,
               tour,
               tourCategory,
-              detail: c.status?.type?.detail || c.status?.type?.description,
+              detail: isPostponed ? 'Pospuesto / Lluvia' : (c.status?.type?.detail || c.status?.type?.description),
               state,
               date: c.date,
-              priority: state === 'in' ? 100 : 50,
+              priority: state === 'in' ? 100 : isPostponed ? 60 : 50,
+              isPostponed,
             });
           });
         });
@@ -263,8 +287,8 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
         p2: sets2[i]?.value !== undefined ? sets2[i].value : 0,
       }));
 
-      let scheduledTime = 'Próximamente';
-      if (item.date) {
+      let scheduledTime = item.isPostponed ? 'Pospuesto / Lluvia' : 'Próximamente';
+      if (!item.isPostponed && item.date) {
         try {
           const matchDate = new Date(item.date);
           const diffMs = matchDate.getTime() - Date.now();
@@ -300,6 +324,8 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
         status: matchState,
         scheduledTime,
         isoDate: item.date,
+        isPostponed: item.isPostponed,
+        statusDetail: item.isPostponed ? 'Pospuesto / Lluvia' : item.detail,
         dataSource: 'ESPN Live API',
         player1,
         player2,

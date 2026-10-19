@@ -516,11 +516,18 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               </div>
             )}
 
-            {cloudPreview && !cloudPreview.hasData && cloudPreview.checked && (
+            {isCheckingCloud && (
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-[11px] flex items-center space-x-2">
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-500" />
+                <span>Buscando historial y modelo en Firebase Firestore...</span>
+              </div>
+            )}
+
+            {cloudPreview && !cloudPreview.hasData && cloudPreview.checked && !isCheckingCloud && (
               <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] flex items-center space-x-2">
                 <Zap className="w-4 h-4 text-emerald-500 shrink-0" />
                 <span>
-                  Nuevo perfil: Este correo no tiene datos previos. Al pulsar «Empezar Sincronización» iniciará su propio historial 100% exclusivo desde hoy.
+                  Listo para sincronizar: Al pulsar «Empezar Sincronización Automática» se conectará tu perfil en Firebase Firestore de forma 100% aislada.
                 </span>
               </div>
             )}

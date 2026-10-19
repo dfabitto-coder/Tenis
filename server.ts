@@ -6,6 +6,12 @@ import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS
 import { fetchUpcomingMatchesFromEspnDirect } from './src/services/espnLiveService';
 import { ModelWeights, TennisMatch, PlayerProfile, CourtConditions } from './src/types/tennis';
 import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './src/services/playerStatsService';
+import {
+  isFirebaseConfigured,
+  saveProfileToFirebase,
+  loadProfileFromFirebase,
+  normalizeSyncKey,
+} from './src/services/firebaseService';
 
 dotenv.config();
 
@@ -753,21 +759,63 @@ function saveCloudSyncDB(db: Record<string, any>) {
   }
 }
 
-app.post('/api/tennis/cloud-sync/save', (req: Request, res: Response) => {
+app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.set('Pragma', 'no-cache');
   res.set('Expires', '0');
 
   try {
-    const { syncKey, weights, feedbackLogs, matchFeedbacks, pushSettings } = req.body;
+    const {
+      syncKey,
+      weights,
+      feedbackLogs,
+      matchFeedbacks,
+      pushSettings,
+      bankroll,
+      riskSettings,
+      semaphoreThresholds,
+    } = req.body || {};
+
     if (!syncKey || typeof syncKey !== 'string') {
       return res.status(400).json({ error: 'Falta identificador o correo para sincronizar.', message: 'Falta identificador o correo para sincronizar.' });
     }
 
-    const key = syncKey.trim().toLowerCase();
-    const db = getCloudSyncDB();
+    const key = normalizeSyncKey(syncKey);
     const now = new Date().toISOString();
 
+    // 1. Try Firebase Firestore persistent database first
+    if (isFirebaseConfigured()) {
+      try {
+        const ok = await saveProfileToFirebase({
+          syncKey: key,
+          weights,
+          feedbackLogs,
+          matchFeedbacks,
+          pushSettings,
+          bankroll,
+          riskSettings,
+          semaphoreThresholds,
+          lastSyncedAt: now,
+        });
+
+        if (ok) {
+          return res.json({
+            success: true,
+            storage: 'firebase',
+            message: 'Configuración y aprendizaje guardados en Firebase Firestore con éxito.',
+            syncKey: key,
+            syncedAt: now,
+            totalLogs: (feedbackLogs || []).length,
+            weights,
+          });
+        }
+      } catch (err) {
+        console.warn('[Server Save] Error guardando en Firebase, recurriendo a archivo local:', err);
+      }
+    }
+
+    // 2. Fallback to local server JSON database
+    const db = getCloudSyncDB();
     const existingRecord = db[key] || {};
     const existingLogs: any[] = Array.isArray(existingRecord.feedbackLogs) ? existingRecord.feedbackLogs : [];
     const incomingLogs: any[] = Array.isArray(feedbackLogs) ? feedbackLogs : [];
@@ -812,6 +860,9 @@ app.post('/api/tennis/cloud-sync/save', (req: Request, res: Response) => {
       feedbackLogs: mergedLogs,
       matchFeedbacks: mergedFeedbacks,
       pushSettings: pushSettings || existingRecord.pushSettings,
+      bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
+      riskSettings: riskSettings || existingRecord.riskSettings,
+      semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
       lastSyncedAt: now,
       createdAt: existingRecord.createdAt || now,
     };
@@ -820,7 +871,8 @@ app.post('/api/tennis/cloud-sync/save', (req: Request, res: Response) => {
 
     res.json({
       success: true,
-      message: 'Configuración y aprendizaje guardados en la nube con éxito.',
+      storage: 'local_file',
+      message: 'Configuración y aprendizaje guardados en archivo con éxito.',
       syncKey: key,
       syncedAt: now,
       totalLogs: mergedLogs.length,
@@ -833,7 +885,7 @@ app.post('/api/tennis/cloud-sync/save', (req: Request, res: Response) => {
 
 // GET & POST /api/tennis/cloud-sync/load
 // Supports both GET query and POST JSON body for bulletproof mobile compatibility
-const handleCloudLoad = (req: Request, res: Response) => {
+const handleCloudLoad = async (req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.set('Pragma', 'no-cache');
   res.set('Expires', '0');
@@ -853,7 +905,42 @@ const handleCloudLoad = (req: Request, res: Response) => {
       });
     }
 
-    const key = rawKey.trim().toLowerCase();
+    const key = normalizeSyncKey(rawKey);
+
+    // 1. Try Firebase Firestore persistent database first
+    if (isFirebaseConfigured()) {
+      try {
+        const firebaseProfile = await loadProfileFromFirebase(key);
+        if (firebaseProfile) {
+          const safeWeights = {
+            ...DEFAULT_MODEL_WEIGHTS,
+            ...(firebaseProfile.weights || {}),
+          };
+
+          return res.json({
+            success: true,
+            exists: true,
+            isNew: false,
+            storage: 'firebase',
+            weights: safeWeights,
+            feedbackLogs: firebaseProfile.feedbackLogs || [],
+            matchFeedbacks: firebaseProfile.matchFeedbacks || {},
+            pushSettings: firebaseProfile.pushSettings,
+            bankroll: firebaseProfile.bankroll,
+            riskSettings: firebaseProfile.riskSettings,
+            semaphoreThresholds: firebaseProfile.semaphoreThresholds,
+            syncedAt: firebaseProfile.lastSyncedAt || new Date().toISOString(),
+            createdAt: firebaseProfile.createdAt,
+            totalLogs: (firebaseProfile.feedbackLogs || []).length,
+            message: `Perfil recuperado con éxito desde Firebase Firestore: ${(firebaseProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
+          });
+        }
+      } catch (err) {
+        console.warn('[Server Load] Error cargando de Firebase Firestore, recurriendo a archivo local:', err);
+      }
+    }
+
+    // 2. Fallback to local server JSON database
     const db = getCloudSyncDB();
 
     // 1. Direct key match
@@ -879,8 +966,7 @@ const handleCloudLoad = (req: Request, res: Response) => {
       }
     }
 
-    // 3. If no existing cloud record is found, automatically register a new profile!
-    // NEVER RETURN 404 OR RED ERROR: Everyone putting their email gets an instant personal cloud profile!
+    // 3. If no existing cloud record is found, automatically register a new profile
     if (!record) {
       const now = new Date().toISOString();
       const newProfile = {
@@ -898,6 +984,7 @@ const handleCloudLoad = (req: Request, res: Response) => {
         success: true,
         exists: false,
         isNew: true,
+        storage: isFirebaseConfigured() ? 'firebase' : 'local_file',
         weights: DEFAULT_MODEL_WEIGHTS,
         feedbackLogs: [],
         matchFeedbacks: {},
@@ -917,10 +1004,14 @@ const handleCloudLoad = (req: Request, res: Response) => {
       success: true,
       exists: true,
       isNew: false,
+      storage: 'local_file',
       weights: safeWeights,
       feedbackLogs: record.feedbackLogs || [],
       matchFeedbacks: record.matchFeedbacks || {},
       pushSettings: record.pushSettings,
+      bankroll: record.bankroll,
+      riskSettings: record.riskSettings,
+      semaphoreThresholds: record.semaphoreThresholds,
       syncedAt: record.lastSyncedAt || record.syncedAt,
       createdAt: record.createdAt,
       totalLogs: record.feedbackLogs?.length || 0,

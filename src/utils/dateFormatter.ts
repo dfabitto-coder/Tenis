@@ -11,6 +11,16 @@ export interface MatchScheduleInfo {
 }
 
 export function getMatchScheduleInfo(isoDate?: string, scheduledFallback = 'Hoy'): MatchScheduleInfo {
+  if (scheduledFallback.includes('Pospuesto') || scheduledFallback.includes('Lluvia')) {
+    return {
+      day: 'Pospuesto',
+      localTime: 'Pospuesto / Lluvia',
+      countdown: 'A la espera de reanudación',
+      isLive: false,
+      fullReadable: 'Pospuesto / Lluvia (A la espera de reanudación)',
+    };
+  }
+
   if (!isoDate) {
     return {
       day: 'Hoy',

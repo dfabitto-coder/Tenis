@@ -122,6 +122,8 @@ export interface TennisMatch {
   autoValidated?: boolean;
   injuryAlert?: PlayerInjuryAlert;
   dataSource: 'ESPN Live API' | 'ATP/WTA Official Feed' | 'Circuit Real Feed';
+  isPostponed?: boolean;
+  statusDetail?: string;
 }
 
 export function getMatchCircuit(match: TennisMatch): 'ATP' | 'WTA' {

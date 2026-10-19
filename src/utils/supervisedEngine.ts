@@ -89,9 +89,11 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   const { player1, player2, h2h, courtConditions } = match;
 
   // 1. Surface Elo Rating Advantage (Baseline ~2000 Elo)
-  const elo1 = player1.stats.surfaceElo ?? Math.max(1600, 2200 - player1.stats.rank * 6);
-  const elo2 = player2.stats.surfaceElo ?? Math.max(1600, 2200 - player2.stats.rank * 6);
-  const surfaceEloAdv = Math.max(-1, Math.min(1, (elo1 - elo2) / 250));
+  const rank1 = typeof player1.stats?.rank === 'number' ? player1.stats.rank : ((player1 as any)?.rank || 50);
+  const rank2 = typeof player2.stats?.rank === 'number' ? player2.stats.rank : ((player2 as any)?.rank || 50);
+  const elo1 = player1.stats?.surfaceElo ?? Math.max(1600, 2200 - rank1 * 6);
+  const elo2 = player2.stats?.surfaceElo ?? Math.max(1600, 2200 - rank2 * 6);
+  const surfaceEloAdv = isNaN(elo1) || isNaN(elo2) ? 0 : Math.max(-1, Math.min(1, (elo1 - elo2) / 250));
 
   // 2. Surface-specific H2H
   const p1Wins = h2h.surfaceP1Wins ?? 0;
@@ -442,15 +444,29 @@ export function updateWeightsWithFeedback(
   // Predicted probability in [0.50, 0.95]
   const predictedProb = Math.max(0.50, Math.min(0.95, (match.aiPrediction.winProbability || 65) / 100));
 
+  // TAREA 4: Regularización Bayesiana - Weight Shrinkage (L2 Drift Penalty)
+  // Añade una fuerza de retorno constante hacia DEFAULT_MODEL_WEIGHTS para evitar
+  // que rachas anómalas lleven y congelen los pesos en extremos (0.02 o 0.18).
+  const lambdaShrinkage = 0.08; // Fuerza de atracción hacia el conocimiento base empírico
+
   if (feedback === 'hit') {
     // Ground truth y = 1.0. Prediction error e = (1.0 - predictedProb) > 0
     const error = 1.0 - predictedProb; // e.g. 0.30 if predicted at 70%
     let maxVal = -1;
     for (const key of keys) {
       const featVal = featuresForPredicted[key];
-      // Full SGD gradient step: delta_w = lr * error * featVal
-      const delta = lr * error * featVal;
-      newWeights[key] = Math.max(0.015, Math.min(0.28, (newWeights[key] ?? 0.05) + delta));
+      const defaultVal = DEFAULT_MODEL_WEIGHTS[key] ?? 0.06;
+      const currentVal = currentWeights[key] ?? defaultVal;
+
+      // 1. Data gradient step (SGD)
+      const dataDelta = lr * error * featVal;
+      // 2. Bayesian shrinkage prior drift penalty towards default base knowledge
+      const driftPenalty = -lambdaShrinkage * (currentVal - defaultVal);
+
+      // 3. Combined update with bounded clamping
+      const updatedVal = currentVal + dataDelta + driftPenalty;
+      newWeights[key] = Math.max(0.025, Math.min(0.22, updatedVal));
+
       if (featVal > maxVal) {
         maxVal = featVal;
         primarySupportedFeature = key;
@@ -462,11 +478,18 @@ export function updateWeightsWithFeedback(
     let maxMislead = -1;
     for (const key of keys) {
       const featVal = featuresForPredicted[key];
-      // Full SGD gradient step: delta_w = lr * error * featVal
-      // If featVal > 0 (falsely favored loser): error * featVal is negative -> weight drops
-      // If featVal < 0 (favored true winner): error * featVal is positive -> weight increases!
-      const delta = lr * error * featVal * 1.25; // 1.25 factor for sharp learning from mistakes
-      newWeights[key] = Math.max(0.015, Math.min(0.28, (newWeights[key] ?? 0.05) + delta));
+      const defaultVal = DEFAULT_MODEL_WEIGHTS[key] ?? 0.06;
+      const currentVal = currentWeights[key] ?? defaultVal;
+
+      // 1. Data gradient step with correction factor
+      const dataDelta = lr * error * featVal * 1.25;
+      // 2. Bayesian shrinkage prior drift penalty towards default base knowledge
+      const driftPenalty = -lambdaShrinkage * (currentVal - defaultVal);
+
+      // 3. Combined update with bounded clamping
+      const updatedVal = currentVal + dataDelta + driftPenalty;
+      newWeights[key] = Math.max(0.025, Math.min(0.22, updatedVal));
+
       if (featVal > maxMislead) {
         maxMislead = featVal;
         primaryMisleadingFeature = key;

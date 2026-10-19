@@ -1,5 +1,13 @@
 import { ModelWeights, FeedbackLogEntry, PushNotificationSettings } from '../types/tennis';
 import { DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine';
+import {
+  getSavedBankroll,
+  saveBankroll,
+  loadRiskProfileSettings,
+  saveRiskProfileSettings,
+  loadSemaphoreThresholds,
+  saveSemaphoreThresholds,
+} from './oddsService';
 
 export interface CloudSyncPayload {
   syncKey: string;
@@ -7,6 +15,9 @@ export interface CloudSyncPayload {
   feedbackLogs: FeedbackLogEntry[];
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>;
   pushSettings?: PushNotificationSettings;
+  bankroll?: number;
+  riskSettings?: any;
+  semaphoreThresholds?: any;
   appVersion?: string;
   syncedAt?: string;
 }
@@ -19,7 +30,11 @@ export interface CloudSyncResponse {
   feedbackLogs?: FeedbackLogEntry[];
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>;
   pushSettings?: PushNotificationSettings;
+  bankroll?: number;
+  riskSettings?: any;
+  semaphoreThresholds?: any;
   isNewAccount?: boolean;
+  storage?: string;
 }
 
 const STORAGE_SYNC_KEY = 'acepredict_cloud_sync_key';
@@ -88,6 +103,9 @@ export async function saveToCloud(
     feedbackLogs,
     matchFeedbacks: matchFeedbacks || {},
     pushSettings,
+    bankroll: getSavedBankroll(),
+    riskSettings: loadRiskProfileSettings(),
+    semaphoreThresholds: loadSemaphoreThresholds(),
     appVersion: '2.5.0',
     syncedAt: new Date().toISOString(),
   };
@@ -239,6 +257,17 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
   saveSyncKey(normalizedKey);
   if (data.syncedAt) setLastSyncedTime(data.syncedAt);
 
+  // Restore bankroll and settings if available
+  if (typeof data.bankroll === 'number' && data.bankroll > 0) {
+    saveBankroll(data.bankroll);
+  }
+  if (data.riskSettings) {
+    saveRiskProfileSettings(data.riskSettings);
+  }
+  if (data.semaphoreThresholds) {
+    saveSemaphoreThresholds(data.semaphoreThresholds);
+  }
+
   // Cache in localStorage under this email
   if (typeof window !== 'undefined') {
     try {
@@ -254,6 +283,10 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     feedbackLogs: data.feedbackLogs || [],
     matchFeedbacks: data.matchFeedbacks || {},
     pushSettings: data.pushSettings,
+    bankroll: data.bankroll,
+    riskSettings: data.riskSettings,
+    semaphoreThresholds: data.semaphoreThresholds,
+    storage: data.storage,
     syncedAt: data.syncedAt,
   };
 }

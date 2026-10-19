@@ -139,6 +139,10 @@ export interface BookmakerDetail {
   name: string;     // Clean display name (e.g. 'DraftKings')
   p1: number;       // Odd for Player 1
   p2: number;       // Odd for Player 2
+  isOutlierP1?: boolean; // Tarea 2: Cuota atípica (>20% discrepancia con la mediana del resto)
+  isOutlierP2?: boolean; // Tarea 2: Cuota atípica (>20% discrepancia con la mediana del resto)
+  outlierReasonP1?: string;
+  outlierReasonP2?: string;
 }
 
 export interface ConsensusQuote {
@@ -176,6 +180,10 @@ export interface PlayerBetOption {
   status: BetStatus;        // 'APOSTAR' | 'DUDOSO' | 'NO_APOSTAR'
   kellyStakeUnits: number;  // 1/4 Kelly suggested amount in units
   kellyStakePercent: number;// 1/4 Kelly suggested percentage of bankroll
+  // Tarea 2: Validación de Discrepancia Máxima
+  isOutlierOdd?: boolean;          // Cuota Atípica detectada (>20% discrepancia)
+  usedConsensusForStake?: boolean; // Se utilizó la media del consenso para el Kelly Stake
+  outlierWarning?: string;         // Aviso informativo para el apostador
   // Pinnacle Fair Odds Benchmark
   pinnacleFairOdd: number;  // Cuota justa sin margen de Pinnacle
   pinnacleEdge: number;     // Ventaja porcentual sobre la cuota justa de Pinnacle: (odd/fairOdd - 1) * 100
@@ -523,6 +531,15 @@ export function getOrCreateMatchOdds(
   );
 }
 
+export function calculateMedian(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 !== 0
+    ? sorted[mid]
+    : Math.round(((sorted[mid - 1] + sorted[mid]) / 2) * 100) / 100;
+}
+
 /**
  * Builds the complete multi-bookmaker consensus and best-odd comparison object for a match
  */
@@ -544,15 +561,45 @@ export function buildMatchOddsComparison(
   const p2AppProb = Math.round((100 - p1AppProb) * 10) / 10;
 
   // Ensure there is at least one bookmaker
-  const safeBookies = availableBookmakers.length > 0
+  const rawBookies = availableBookmakers.length > 0
     ? availableBookmakers
     : generateDeterministicMarketOdds(p1AppProb, match.id).bookmakers;
 
-  // 1. Calculate Consensus Average (Promedio del Consenso)
-  const sumP1 = safeBookies.reduce((acc, b) => acc + b.p1, 0);
-  const sumP2 = safeBookies.reduce((acc, b) => acc + b.p2, 0);
-  const avgP1 = Math.round((sumP1 / safeBookies.length) * 100) / 100;
-  const avgP2 = Math.round((sumP2 / safeBookies.length) * 100) / 100;
+  // TAREA 2: Validación de Discrepancia Máxima (>20% de la mediana del resto de las casas)
+  const safeBookies: BookmakerDetail[] = rawBookies.map((b) => {
+    // Mediana del resto de casas para Jugador 1
+    const othersP1 = rawBookies.filter((x) => x.key !== b.key).map((x) => x.p1);
+    const medianRestP1 = othersP1.length > 0 ? calculateMedian(othersP1) : b.p1;
+    const discP1 = medianRestP1 > 0 ? Math.abs(b.p1 - medianRestP1) / medianRestP1 : 0;
+    const isOutlierP1 = discP1 > 0.20 && rawBookies.length >= 2;
+
+    // Mediana del resto de casas para Jugador 2
+    const othersP2 = rawBookies.filter((x) => x.key !== b.key).map((x) => x.p2);
+    const medianRestP2 = othersP2.length > 0 ? calculateMedian(othersP2) : b.p2;
+    const discP2 = medianRestP2 > 0 ? Math.abs(b.p2 - medianRestP2) / medianRestP2 : 0;
+    const isOutlierP2 = discP2 > 0.20 && rawBookies.length >= 2;
+
+    return {
+      ...b,
+      isOutlierP1,
+      isOutlierP2,
+      outlierReasonP1: isOutlierP1
+        ? `Cuota Atípica: ${b.p1} difiere ${(discP1 * 100).toFixed(1)}% de la mediana (${medianRestP1.toFixed(2)})`
+        : undefined,
+      outlierReasonP2: isOutlierP2
+        ? `Cuota Atípica: ${b.p2} difiere ${(discP2 * 100).toFixed(1)}% de la mediana (${medianRestP2.toFixed(2)})`
+        : undefined,
+    };
+  });
+
+  // 1. Calculate Consensus Average (Promedio del Consenso excluyendo valores anómalos cuando sea posible)
+  const nonOutliersP1 = safeBookies.filter((b) => !b.isOutlierP1);
+  const cleanListP1 = nonOutliersP1.length > 0 ? nonOutliersP1 : safeBookies;
+  const avgP1 = Math.round((cleanListP1.reduce((acc, b) => acc + b.p1, 0) / cleanListP1.length) * 100) / 100;
+
+  const nonOutliersP2 = safeBookies.filter((b) => !b.isOutlierP2);
+  const cleanListP2 = nonOutliersP2.length > 0 ? nonOutliersP2 : safeBookies;
+  const avgP2 = Math.round((cleanListP2.reduce((acc, b) => acc + b.p2, 0) / cleanListP2.length) * 100) / 100;
 
   const consensus: ConsensusQuote = {
     p1: avgP1,
@@ -562,29 +609,30 @@ export function buildMatchOddsComparison(
     impliedProbP2: Math.round((1 / avgP2) * 1000) / 10,
   };
 
-  // 2. Select the BEST odd available for Player 1 and which bookmaker offers it
-  let bestP1Bookie = safeBookies[0];
-  for (const b of safeBookies) {
-    if (b.p1 > bestP1Bookie.p1) {
-      bestP1Bookie = b;
-    }
-  }
+  // 2. Select the BEST odd available for Player 1: Ignora cuotas atípicas
+  const validP1Candidates = safeBookies.filter((b) => !b.isOutlierP1);
+  const bestP1Bookie = validP1Candidates.length > 0
+    ? validP1Candidates.reduce((max, b) => b.p1 > max.p1 ? b : max, validP1Candidates[0])
+    : safeBookies.reduce((max, b) => b.p1 > max.p1 ? b : max, safeBookies[0]);
 
-  // 3. Select the BEST odd available for Player 2 and which bookmaker offers it
-  let bestP2Bookie = safeBookies[0];
-  for (const b of safeBookies) {
-    if (b.p2 > bestP2Bookie.p2) {
-      bestP2Bookie = b;
-    }
-  }
+  // 3. Select the BEST odd available for Player 2: Ignora cuotas atípicas
+  const validP2Candidates = safeBookies.filter((b) => !b.isOutlierP2);
+  const bestP2Bookie = validP2Candidates.length > 0
+    ? validP2Candidates.reduce((max, b) => b.p2 > max.p2 ? b : max, validP2Candidates[0])
+    : safeBookies.reduce((max, b) => b.p2 > max.p2 ? b : max, safeBookies[0]);
 
-  // 4. Value and Kelly calculations for Player 1 using the BEST odd and Risk Profile
+  const p1HasOutlier = safeBookies.some((b) => b.isOutlierP1);
+  const p2HasOutlier = safeBookies.some((b) => b.isOutlierP2);
+
+  // 4. Value and Kelly calculations for Player 1
+  // Si hay discrepancia extrema (>20%), se usa la media del consenso para dimensionar el stake de Kelly
   const p1BestOdd = bestP1Bookie.p1;
+  const p1StakeOdd = (p1HasOutlier || bestP1Bookie.isOutlierP1) ? avgP1 : p1BestOdd;
   const p1Implied = Math.round((1 / p1BestOdd) * 1000) / 10;
   const p1Edge = calculateEdge(p1AppProb, p1BestOdd);
   const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk);
   const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore);
-  const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1BestOdd, bankroll);
+  const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1StakeOdd, bankroll);
 
   const bestOptionP1: PlayerBetOption = {
     playerName: match.player1.name,
@@ -598,6 +646,11 @@ export function buildMatchOddsComparison(
     status: p1Status,
     kellyStakeUnits: p1Status === 'APOSTAR' ? p1Kelly.units : 0,
     kellyStakePercent: p1Status === 'APOSTAR' ? p1Kelly.percent : 0,
+    isOutlierOdd: p1HasOutlier,
+    usedConsensusForStake: p1HasOutlier,
+    outlierWarning: p1HasOutlier
+      ? `Cuota Atípica detectada (>20% discrepancia). Stake de Kelly calculado con la media del consenso (${avgP1}) para proteger el bankroll.`
+      : undefined,
     satisfiesActiveProfile: p1Eval.satisfies,
     profileFailureReasons: p1Eval.failureReasons,
     pinnacleFairOdd: 0,
@@ -606,13 +659,14 @@ export function buildMatchOddsComparison(
     isDoubleSignal: false,
   };
 
-  // 5. Value and Kelly calculations for Player 2 using the BEST odd and Risk Profile
+  // 5. Value and Kelly calculations for Player 2
   const p2BestOdd = bestP2Bookie.p2;
+  const p2StakeOdd = (p2HasOutlier || bestP2Bookie.isOutlierP2) ? avgP2 : p2BestOdd;
   const p2Implied = Math.round((1 / p2BestOdd) * 1000) / 10;
   const p2Edge = calculateEdge(p2AppProb, p2BestOdd);
   const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk);
   const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore);
-  const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2BestOdd, bankroll);
+  const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2StakeOdd, bankroll);
 
   const bestOptionP2: PlayerBetOption = {
     playerName: match.player2.name,
@@ -626,6 +680,11 @@ export function buildMatchOddsComparison(
     status: p2Status,
     kellyStakeUnits: p2Status === 'APOSTAR' ? p2Kelly.units : 0,
     kellyStakePercent: p2Status === 'APOSTAR' ? p2Kelly.percent : 0,
+    isOutlierOdd: p2HasOutlier,
+    usedConsensusForStake: p2HasOutlier,
+    outlierWarning: p2HasOutlier
+      ? `Cuota Atípica detectada (>20% discrepancia). Stake de Kelly calculado con la media del consenso (${avgP2}) para proteger el bankroll.`
+      : undefined,
     satisfiesActiveProfile: p2Eval.satisfies,
     profileFailureReasons: p2Eval.failureReasons,
     pinnacleFairOdd: 0,

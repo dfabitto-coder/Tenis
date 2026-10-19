@@ -1,10 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 import { DEFAULT_MODEL_WEIGHTS } from '../../../src/utils/supervisedEngine';
+import {
+  isFirebaseConfigured,
+  saveProfileToFirebase,
+  normalizeSyncKey,
+} from '../../../src/services/firebaseService';
 
 let globalMemoryDB: Record<string, any> = {};
 
-function getDB(): Record<string, any> {
+function getLocalDB(): Record<string, any> {
   let db: Record<string, any> = {};
 
   const paths = [
@@ -28,17 +33,15 @@ function getDB(): Record<string, any> {
   return { ...db, ...globalMemoryDB };
 }
 
-function saveDB(db: Record<string, any>) {
+function saveLocalDB(db: Record<string, any>) {
   globalMemoryDB = db;
   const raw = JSON.stringify(db, null, 2);
 
-  // 1. Write to /tmp (always writable on serverless lambda)
   try {
     fs.writeFileSync(path.join('/tmp', 'cloud_sync_db.json'), raw, 'utf-8');
     fs.writeFileSync(path.join('/tmp', 'cloud_sync_db.backup.json'), raw, 'utf-8');
   } catch (e) {}
 
-  // 2. Write to process.cwd() if writable
   try {
     fs.writeFileSync(path.join(process.cwd(), 'cloud_sync_db.json'), raw, 'utf-8');
   } catch (e) {}
@@ -59,20 +62,61 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const { syncKey, weights, feedbackLogs, matchFeedbacks, pushSettings } = req.body || {};
+    const {
+      syncKey,
+      weights,
+      feedbackLogs,
+      matchFeedbacks,
+      pushSettings,
+      bankroll,
+      riskSettings,
+      semaphoreThresholds,
+    } = req.body || {};
+
     if (!syncKey) {
       return res.status(400).json({ error: 'Falta identificador o correo para sincronizar.' });
     }
 
-    const key = String(syncKey).trim().toLowerCase();
-    const db = getDB();
+    const key = normalizeSyncKey(syncKey);
     const now = new Date().toISOString();
 
+    // 1. Try Firebase Firestore persistent database first
+    if (isFirebaseConfigured()) {
+      try {
+        const ok = await saveProfileToFirebase({
+          syncKey: key,
+          weights,
+          feedbackLogs,
+          matchFeedbacks,
+          pushSettings,
+          bankroll,
+          riskSettings,
+          semaphoreThresholds,
+          lastSyncedAt: now,
+        });
+
+        if (ok) {
+          return res.status(200).json({
+            success: true,
+            storage: 'firebase',
+            message: 'Configuración y aprendizaje guardados en Firebase Firestore con éxito.',
+            syncKey: key,
+            syncedAt: now,
+            totalLogs: (feedbackLogs || []).length,
+            weights,
+          });
+        }
+      } catch (err) {
+        console.warn('[Vercel Save] Error guardando en Firebase, recurriendo a local:', err);
+      }
+    }
+
+    // 2. Fallback to local serverless cache/storage
+    const db = getLocalDB();
     const existingRecord = db[key] || {};
     const existingLogs: any[] = Array.isArray(existingRecord.feedbackLogs) ? existingRecord.feedbackLogs : [];
     const incomingLogs: any[] = Array.isArray(feedbackLogs) ? feedbackLogs : [];
 
-    // Merge logs without losing any past history
     const logsMap = new Map<string, any>();
     existingLogs.forEach((l) => {
       const logId = l.id || `${l.matchId}_${l.timestamp}`;
@@ -92,7 +136,6 @@ export default async function handler(req: any, res: any) {
       ...(matchFeedbacks || {}),
     };
 
-    // Smart weights merging: NEVER overwrite a calibrated model with uncalibrated 0-iteration defaults
     const existingIter = typeof existingRecord.weights?.iterationsCount === 'number' ? existingRecord.weights.iterationsCount : 0;
     const incomingIter = typeof weights?.iterationsCount === 'number' ? weights.iterationsCount : 0;
 
@@ -111,15 +154,19 @@ export default async function handler(req: any, res: any) {
       feedbackLogs: mergedLogs,
       matchFeedbacks: mergedFeedbacks,
       pushSettings: pushSettings || existingRecord.pushSettings,
+      bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
+      riskSettings: riskSettings || existingRecord.riskSettings,
+      semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
       lastSyncedAt: now,
       createdAt: existingRecord.createdAt || now,
     };
 
-    saveDB(db);
+    saveLocalDB(db);
 
     return res.status(200).json({
       success: true,
-      message: 'Configuración y aprendizaje guardados con éxito.',
+      storage: 'local_file',
+      message: 'Configuración y aprendizaje guardados en archivo local con éxito.',
       syncKey: key,
       syncedAt: now,
       totalLogs: mergedLogs.length,
