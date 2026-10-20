@@ -84,6 +84,8 @@ export interface FinishedMatchResult {
   winnerName: string;
   isRetired: boolean;
   score: string;
+  matchId?: string;
+  tournamentName?: string;
 }
 
 export interface PlayerInjuryAlert {

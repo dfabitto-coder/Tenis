@@ -1,4 +1,4 @@
-import { fetchUpcomingMatchesFromEspnDirect } from '../../src/services/espnLiveService.js';
+import { fetchUpcomingAndFinishedFromEspnDirect } from '../../src/services/espnLiveService.js';
 import { DEFAULT_MODEL_WEIGHTS } from '../../src/utils/supervisedEngine.js';
 
 export default async function handler(req: any, res: any) {
@@ -10,7 +10,7 @@ export default async function handler(req: any, res: any) {
       } catch (e) {}
     }
 
-    const matches = await fetchUpcomingMatchesFromEspnDirect(weights);
+    const { matches, finishedResults } = await fetchUpcomingAndFinishedFromEspnDirect(weights);
 
     res.status(200).json({
       success: true,
@@ -19,8 +19,9 @@ export default async function handler(req: any, res: any) {
       onlyUpcoming: true,
       source: 'ESPN Live API (Vercel Serverless)',
       matches,
+      finishedResults: finishedResults || [],
     });
   } catch (err: any) {
-    res.status(500).json({ error: 'Failed to fetch matches', message: err?.message });
+    res.status(500).json({ error: 'Failed to fetch matches', message: err?.message, matches: [], finishedResults: [] });
   }
 }

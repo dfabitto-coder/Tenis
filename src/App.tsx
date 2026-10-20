@@ -55,6 +55,7 @@ const STORAGE_KEY_TOP10_VALIDATION = 'acepredict_top10_validation_v2';
 const STORAGE_KEY_THEME = 'acepredict_theme';
 const STORAGE_KEY_PUSH_SETTINGS = 'acepredict_push_settings_v3';
 const STORAGE_KEY_PUSH_FALLBACK = 'acepredict_push_settings';
+const STORAGE_KEY_TRACKED_PENDING = 'acepredict_tracked_pending_v2';
 
 // Strictly purges phantom matches and deduplicates fixtures & players
 function cleanAndDeduplicateMatches(matchesList: TennisMatch[]): TennisMatch[] {
@@ -332,6 +333,55 @@ export default function App() {
   const pushSettingsRef = useRef<PushNotificationSettings>(pushSettings);
   pushSettingsRef.current = pushSettings;
 
+  // Persistent tracked pending matches map (preserves matches even if they finish and drop off the live scoreboard)
+  const trackedPendingMatchesRef = useRef<Map<string, TennisMatch>>((() => {
+    const map = new Map<string, TennisMatch>();
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_TRACKED_PENDING);
+        if (saved) {
+          const list: TennisMatch[] = JSON.parse(saved);
+          if (Array.isArray(list)) {
+            list.forEach((m) => {
+              if (m && m.id && (!m.userFeedback || m.userFeedback === 'pending')) {
+                map.set(m.id, m);
+              }
+            });
+          }
+        }
+      } catch (e) {}
+    }
+    return map;
+  })());
+
+  const registerPendingMatches = useCallback((list: TennisMatch[]) => {
+    let changed = false;
+    list.forEach((m) => {
+      if (m && m.id && m.id !== 'espn-184959' && (!m.userFeedback || m.userFeedback === 'pending')) {
+        if (!trackedPendingMatchesRef.current.has(m.id)) {
+          trackedPendingMatchesRef.current.set(m.id, m);
+          changed = true;
+        }
+      }
+    });
+    if (changed && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY_TRACKED_PENDING,
+          JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()))
+        );
+      } catch (e) {}
+    }
+  }, []);
+
+  useEffect(() => {
+    registerPendingMatches(matches);
+  }, [matches, registerPendingMatches]);
+
+  useEffect(() => {
+    registerPendingMatches(validationTop10);
+  }, [validationTop10, registerPendingMatches]);
+
   useEffect(() => {
     registerServiceWorker();
     if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -448,13 +498,20 @@ export default function App() {
           .replace(/[\u0300-\u036f]/g, '')
           .replace(/[^a-z0-9]/g, '');
 
+      const getLastNameNorm = (fullName: string) => {
+        const parts = fullName.trim().split(/\s+/);
+        return norm(parts[parts.length - 1] || '');
+      };
+
       let count = 0;
       let top5Count = 0;
       let curWeights = weightsRef.current;
       let curLogs = feedbackLogsRef.current;
 
-      // 1. Gather all predicted matches across the app (both from general circuit matches and validationTop10)
+      // 1. Gather all predicted matches across the app:
+      // from tracked pending pool (matches that dropped off live feed), main matches, and validationTop10
       const allCandidatesMap = new Map<string, TennisMatch>();
+      trackedPendingMatchesRef.current.forEach((m) => allCandidatesMap.set(m.id, m));
       matchesRef.current.forEach((m) => allCandidatesMap.set(m.id, m));
       validationTop10Ref.current.forEach((m) => allCandidatesMap.set(m.id, m));
       const allCandidates = Array.from(allCandidatesMap.values());
@@ -468,52 +525,98 @@ export default function App() {
         // Skip already validated matches, phantom matches, or matches already recorded in feedback logs
         if (match.userFeedback && match.userFeedback !== 'pending') continue;
         if (match.id === 'espn-184959') continue;
-        if (curLogs.some((l) => l.matchId === match.id)) continue;
+        if (curLogs.some((l) => l.matchId === match.id)) {
+          trackedPendingMatchesRef.current.delete(match.id);
+          continue;
+        }
 
         const p1Norm = norm(match.player1.name);
         const p2Norm = norm(match.player2.name);
         const p1Short = norm(match.player1.shortName || '');
         const p2Short = norm(match.player2.shortName || '');
+        const p1Last = getLastNameNorm(match.player1.name);
+        const p2Last = getLastNameNorm(match.player2.name);
 
         const found = finishedList.find((f) => {
+          // Direct ID match
+          if (f.matchId && f.matchId === match.id) return true;
+
           const fp1 = norm(f.p1Name);
           const fp2 = norm(f.p2Name);
-          return (
+          const fp1Last = getLastNameNorm(f.p1Name);
+          const fp2Last = getLastNameNorm(f.p2Name);
+
+          // Substring / full name / short name match
+          const forwardMatch =
             (fp1.includes(p1Norm) || p1Norm.includes(fp1) || (p1Short && fp1.includes(p1Short))) &&
-            (fp2.includes(p2Norm) || p2Norm.includes(fp2) || (p2Short && fp2.includes(p2Short)))
-          ) || (
+            (fp2.includes(p2Norm) || p2Norm.includes(fp2) || (p2Short && fp2.includes(p2Short)));
+          const reverseMatch =
             (fp1.includes(p2Norm) || p2Norm.includes(fp1) || (p2Short && fp1.includes(p2Short))) &&
-            (fp2.includes(p1Norm) || p1Norm.includes(fp2) || (p1Short && fp2.includes(p1Short)))
-          );
+            (fp2.includes(p1Norm) || p1Norm.includes(fp2) || (p1Short && fp2.includes(p1Short)));
+
+          if (forwardMatch || reverseMatch) return true;
+
+          // Last name matching (at least 3 characters each to avoid short abbreviation collisions)
+          if (p1Last.length >= 3 && p2Last.length >= 3) {
+            if (
+              (p1Last === fp1Last || fp1.includes(p1Last)) &&
+              (p2Last === fp2Last || fp2.includes(p2Last))
+            ) {
+              return true;
+            }
+            if (
+              (p1Last === fp2Last || fp2.includes(p1Last)) &&
+              (p2Last === fp1Last || fp1.includes(p2Last))
+            ) {
+              return true;
+            }
+          }
+
+          return false;
         });
 
         if (found) {
           count++;
+          trackedPendingMatchesRef.current.delete(match.id);
+
           const isTop5 = validationTop10Ref.current.some((v) => v.id === match.id);
           if (isTop5) top5Count++;
 
           let outcome: 'hit' | 'miss' | 'void' = 'hit';
+          let actualWinnerId: string | undefined = undefined;
+
           if (found.isRetired) {
             outcome = 'void';
           } else {
             const winNorm = norm(found.winnerName);
-            const predWinnerName =
-              match.aiPrediction.predictedWinnerId === match.player1.id
-                ? match.player1.name
-                : match.player2.name;
-            const predNorm = norm(predWinnerName);
-            const wasPredicted = winNorm.includes(predNorm) || predNorm.includes(winNorm);
+            const winLast = getLastNameNorm(found.winnerName);
+
+            const p1Won =
+              winNorm.includes(p1Norm) ||
+              p1Norm.includes(winNorm) ||
+              (p1Short && (winNorm.includes(p1Short) || p1Short.includes(winNorm))) ||
+              (p1Last.length >= 3 && (winLast === p1Last || winNorm.includes(p1Last)));
+
+            const p2Won =
+              winNorm.includes(p2Norm) ||
+              p2Norm.includes(winNorm) ||
+              (p2Short && (winNorm.includes(p2Short) || p2Short.includes(winNorm))) ||
+              (p2Last.length >= 3 && (winLast === p2Last || winNorm.includes(p2Last)));
+
+            if (p1Won && !p2Won) {
+              actualWinnerId = match.player1.id;
+            } else if (p2Won && !p1Won) {
+              actualWinnerId = match.player2.id;
+            } else {
+              actualWinnerId = winNorm.includes(p1Norm) ? match.player1.id : match.player2.id;
+            }
+
+            const predWinnerId = match.aiPrediction.predictedWinnerId;
+            const wasPredicted = actualWinnerId === predWinnerId;
             outcome = wasPredicted ? 'hit' : 'miss';
           }
 
-          const actualWinnerId =
-            outcome === 'void'
-              ? undefined
-              : norm(found.winnerName).includes(p1Norm)
-              ? match.player1.id
-              : match.player2.id;
-
-          // Supervised gradient descent calibration
+          // Supervised gradient descent calibration with L2 shrinkage
           const { updatedWeights, logEntry } = updateWeightsWithFeedback(
             curWeights,
             match,
@@ -570,6 +673,13 @@ export default function App() {
         saveModelWeights(curWeights);
         saveFeedbackLogs(curLogs);
 
+        try {
+          localStorage.setItem(
+            STORAGE_KEY_TRACKED_PENDING,
+            JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()))
+          );
+        } catch (e) {}
+
         // Update main matches list with freshly calibrated weights
         setMatches((prev) => {
           const updated = prev.map((item) => {
@@ -625,7 +735,7 @@ export default function App() {
           return updated;
         });
 
-        // Auto cloud save for user's personal account
+        // Auto cloud save for user's personal account to Firebase Firestore
         const email = getSavedSyncKey();
         if (email) {
           saveToCloud(email, curWeights, curLogs).catch((e) =>
@@ -676,14 +786,22 @@ export default function App() {
       }
 
       // 2. Direct client-side fetch from ESPN API (CORS is open on site.api.espn.com)
-      if (incomingMatches.length === 0) {
+      // Supplement or fallback to direct client-side fetch
+      if (incomingMatches.length === 0 || incomingFinished.length === 0) {
         try {
           const direct = await fetchUpcomingAndFinishedFromEspnDirect(weights);
-          if (direct.matches && direct.matches.length > 0) {
+          if (incomingMatches.length === 0 && direct.matches && direct.matches.length > 0) {
             incomingMatches = direct.matches;
           }
           if (direct.finishedResults && direct.finishedResults.length > 0) {
-            incomingFinished = direct.finishedResults;
+            const seen = new Set(incomingFinished.map((f) => f.matchId || `${f.p1Name}_${f.p2Name}`));
+            for (const f of direct.finishedResults) {
+              const k = f.matchId || `${f.p1Name}_${f.p2Name}`;
+              if (!seen.has(k)) {
+                seen.add(k);
+                incomingFinished.push(f);
+              }
+            }
           }
         } catch (directErr) {
           console.warn('Client-side ESPN fetch failed, falling back to local dataset:', directErr);
@@ -704,12 +822,28 @@ export default function App() {
 
         setMatches((current) => {
           const feedbackMap = new Map(current.map((c) => [c.id, c.userFeedback]));
-          const merged = sortedIncoming.map((m: TennisMatch) => ({
-            ...m,
-            userFeedback: feedbackMap.get(m.id) || m.userFeedback || 'pending',
-            aiPrediction: computeMatchPrediction(m, weights),
-          }));
-          const cleaned = cleanAndDeduplicateMatches(merged);
+          const currentMap = new Map(current.map((c) => [c.id, c]));
+
+          const merged = sortedIncoming.map((m: TennisMatch) => {
+            const prev = currentMap.get(m.id);
+            return {
+              ...m,
+              userFeedback: feedbackMap.get(m.id) || m.userFeedback || 'pending',
+              status: prev?.status === 'finished' ? ('finished' as const) : m.status,
+              actualWinnerName: prev?.actualWinnerName || m.actualWinnerName,
+              finalScore: prev?.finalScore || m.finalScore,
+              aiPrediction: computeMatchPrediction(m, weights),
+            };
+          });
+
+          // Retain recently finished matches from current that might not be in sortedIncoming anymore
+          const recentlyFinished = current.filter(
+            (c) =>
+              (c.status === 'finished' || (c.userFeedback && c.userFeedback !== 'pending')) &&
+              !merged.some((m) => m.id === c.id)
+          );
+
+          const cleaned = cleanAndDeduplicateMatches([...merged, ...recentlyFinished]);
           const sorted = sortMatchesByProbability(cleaned);
           if (typeof window !== 'undefined') {
             localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
@@ -717,20 +851,49 @@ export default function App() {
           return sorted;
         });
 
-        // Refresh Top 5 pending matches in validation queue with fresh incoming live matches
+        // Refresh Top 5 pending matches in validation queue:
+        // Preserve all completed matches and existing pending matches, and top up to 5 from new incoming fixtures
         setValidationTop10((prev) => {
           const completed = prev.filter(
             (m) => m.userFeedback && m.userFeedback !== 'pending' && m.id !== 'espn-184959'
           );
-          const freshPending = sortedIncoming
-            .filter((m) => m.status !== 'finished' && m.id !== 'espn-184959')
-            .slice(0, 5)
+
+          const existingPending = prev.filter(
+            (m) => (!m.userFeedback || m.userFeedback === 'pending') && m.id !== 'espn-184959'
+          );
+
+          // Update existing pending with incoming live scores/status if active
+          const updatedExistingPending = existingPending.map((p) => {
+            const incoming = sortedIncoming.find((s) => s.id === p.id);
+            if (incoming) {
+              return {
+                ...incoming,
+                userFeedback: 'pending' as const,
+                aiPrediction: computeMatchPrediction(incoming, weights),
+              };
+            }
+            return p;
+          });
+
+          // Add new incoming fixtures to keep queue at 5 pending matches
+          const needed = Math.max(0, 5 - updatedExistingPending.length);
+          const newCandidates = sortedIncoming
+            .filter(
+              (m) =>
+                m.status !== 'finished' &&
+                m.id !== 'espn-184959' &&
+                !updatedExistingPending.some((e) => e.id === m.id) &&
+                !completed.some((c) => c.id === m.id)
+            )
+            .slice(0, needed)
             .map((m) => ({
               ...m,
               userFeedback: 'pending' as const,
               aiPrediction: computeMatchPrediction(m, weights),
             }));
-          const combined = [...freshPending, ...completed];
+
+          const combinedPending = [...updatedExistingPending, ...newCandidates].slice(0, 5);
+          const combined = [...combinedPending, ...completed];
           if (typeof window !== 'undefined') {
             localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
           }
@@ -902,17 +1065,18 @@ export default function App() {
   const handleRunAutoValidationNow = useCallback(async () => {
     setIsValidatingNow(true);
     try {
+      const prevLogCount = feedbackLogsRef.current.length;
       const finished = await fetchLiveMatches(true);
-      const matchedCount = autoValidateWithResults(finished || []);
-      if (!matchedCount || matchedCount === 0) {
-        showToast('Partidos pendientes en juego o programados. Cuando ESPN marque el final, se auto-validarán.');
+      const newLogCount = feedbackLogsRef.current.length;
+      if (newLogCount === prevLogCount) {
+        showToast('ESPN sincronizado. No hay nuevos partidos finalizados pendientes de registrar.');
       }
     } catch (e) {
       showToast('Error sincronizando resultados oficiales de ESPN.');
     } finally {
       setIsValidatingNow(false);
     }
-  }, [fetchLiveMatches, autoValidateWithResults, showToast]);
+  }, [fetchLiveMatches, showToast]);
 
   const handleClearCompletedValidation = useCallback(() => {
     setValidationTop10((prev) => {
@@ -1142,12 +1306,8 @@ export default function App() {
     const timerInterval = setInterval(() => {
       setCountdownSeconds((prev) => {
         if (prev <= 1) {
-          // Minute elapsed: trigger background synchronization
-          fetchLiveMatches(false).then((finished) => {
-            if (finished && finished.length > 0 && pushSettings.autoValidationEnabled) {
-              autoValidateWithResults(finished);
-            }
-          });
+          // Minute elapsed: trigger background synchronization & auto-calibration
+          fetchLiveMatches(false);
           return 60;
         }
         return prev - 1;

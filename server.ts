@@ -96,27 +96,44 @@ export interface FinishedMatchResult {
   winnerName: string;
   isRetired: boolean;
   score: string;
+  matchId?: string;
+  tournamentName?: string;
 }
 
 // Fetch STRICTLY UPCOMING or LIVE matches from now forward and collect finished results for auto-validation
 async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[]; finishedResults: FinishedMatchResult[] }> {
   try {
-    const [atpRes, wtaRes, rankingsMap] = await Promise.all([
-      fetch('https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard'),
-      fetch('https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard'),
-      getLiveEspnRankingsMap(),
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const now = new Date();
+    const d0 = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}`;
+    const y1 = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const d1 = `${y1.getUTCFullYear()}${pad2(y1.getUTCMonth() + 1)}${pad2(y1.getUTCDate())}`;
+
+    const [atpTodayRes, atpYestRes, atpDefRes, wtaTodayRes, wtaYestRes, wtaDefRes, rankingsMap] = await Promise.all([
+      fetch(`https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard?dates=${d0}`).catch(() => null),
+      fetch(`https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard?dates=${d1}`).catch(() => null),
+      fetch('https://site.api.espn.com/apis/site/v2/sports/tennis/atp/scoreboard').catch(() => null),
+      fetch(`https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard?dates=${d0}`).catch(() => null),
+      fetch(`https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard?dates=${d1}`).catch(() => null),
+      fetch('https://site.api.espn.com/apis/site/v2/sports/tennis/wta/scoreboard').catch(() => null),
+      getLiveEspnRankingsMap().catch(() => new Map()),
     ]);
 
-    const atpData = await atpRes.json();
-    const wtaData = await wtaRes.json();
+    const atpTodayData = atpTodayRes && atpTodayRes.ok ? await atpTodayRes.json() : null;
+    const atpYestData = atpYestRes && atpYestRes.ok ? await atpYestRes.json() : null;
+    const atpDefData = atpDefRes && atpDefRes.ok ? await atpDefRes.json() : null;
+    const wtaTodayData = wtaTodayRes && wtaTodayRes.ok ? await wtaTodayRes.json() : null;
+    const wtaYestData = wtaYestRes && wtaYestRes.ok ? await wtaYestRes.json() : null;
+    const wtaDefData = wtaDefRes && wtaDefRes.ok ? await wtaDefRes.json() : null;
 
     const rawCompetitions: any[] = [];
     const recentFinishedResults: FinishedMatchResult[] = [];
+    const seenFinishedCompetitionIds = new Set<string>();
     const tourneyLoadsMap = new Map<string, { matches: number; sets: number; hours: number }>();
     const nowTimestamp = Date.now();
 
     const processEvents = (events: any[], defaultTour: string) => {
-      events?.forEach((ev) => {
+      events?.forEach((ev: any) => {
         const tournamentName = ev.name || ev.shortName || 'ATP/WTA Tour';
         ev.groupings?.forEach((g: any) => {
           const gName = g.grouping?.displayName || '';
@@ -134,8 +151,8 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
           g.competitions?.forEach((c: any) => {
             const p1 = c.competitors?.[0];
             const p2 = c.competitors?.[1];
-            const n1 = p1?.athlete?.displayName;
-            const n2 = p2?.athlete?.displayName;
+            const n1 = p1?.athlete?.displayName || p1?.athlete?.fullName;
+            const n2 = p2?.athlete?.displayName || p2?.athlete?.fullName;
             if (!n1 || !n2 || n1 === 'TBD' || n2 === 'TBD') return;
 
             const state = c.status?.type?.state; // 'in' = live, 'pre' = scheduled, 'post' = finished
@@ -148,21 +165,54 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
 
             // If match is finished, record result for auto-validation and accumulate REAL court time
             if (isCompleted) {
-              const winnerComp = c.competitors?.find((comp: any) => comp.winner === true);
-              const isRet =
-                detailStr.toLowerCase().includes('ret') ||
-                detailStr.toLowerCase().includes('w/o') ||
-                detailStr.toLowerCase().includes('walkover') ||
-                detailStr.toLowerCase().includes('def.');
+              const compKey = c.id ? String(c.id) : `${n1}_vs_${n2}`;
+              if (!seenFinishedCompetitionIds.has(compKey)) {
+                seenFinishedCompetitionIds.add(compKey);
 
-              if (winnerComp?.athlete?.displayName) {
-                recentFinishedResults.push({
-                  p1Name: n1,
-                  p2Name: n2,
-                  winnerName: winnerComp.athlete.displayName,
-                  isRetired: isRet,
-                  score: detailStr || 'Final',
-                });
+                let winnerComp = c.competitors?.find((comp: any) => comp.winner === true);
+                let winnerName = winnerComp?.athlete?.displayName || winnerComp?.athlete?.fullName;
+
+                const isRet =
+                  detailStr.toLowerCase().includes('ret') ||
+                  detailStr.toLowerCase().includes('w/o') ||
+                  detailStr.toLowerCase().includes('walkover') ||
+                  detailStr.toLowerCase().includes('def.');
+
+                let resolvedScore = detailStr || 'Final';
+                const noteText = c.notes?.[0]?.text || '';
+                if (noteText) {
+                  const winnerMatch = noteText.match(/^(.+?)(?:\s*\([A-Z]{3}\))?\s+(?:bt|d\.|def\.|defeated)\s+/i);
+                  const scoreMatch = noteText.match(/([0-9]+-[0-9]+.*)$/);
+                  if (winnerMatch?.[1]) {
+                    const parsedWinner = winnerMatch[1].trim();
+                    if (!winnerName) winnerName = parsedWinner;
+                  }
+                  if (scoreMatch?.[1]) {
+                    resolvedScore = scoreMatch[1].trim();
+                  }
+                }
+
+                if (!winnerName && p1.linescores?.length) {
+                  const p1SetsWon = p1.linescores.filter((l: any) => l.winner).length;
+                  const p2SetsWon = p2.linescores?.filter((l: any) => l.winner).length || 0;
+                  if (p1SetsWon > p2SetsWon) {
+                    winnerName = n1;
+                  } else if (p2SetsWon > p1SetsWon) {
+                    winnerName = n2;
+                  }
+                }
+
+                if (winnerName || isRet) {
+                  recentFinishedResults.push({
+                    p1Name: n1,
+                    p2Name: n2,
+                    winnerName: winnerName || (isRet ? n1 : 'Finalizado'),
+                    isRetired: isRet,
+                    score: resolvedScore,
+                    matchId: c.id ? `espn-${c.id}` : undefined,
+                    tournamentName,
+                  });
+                }
               }
 
               const matchTime = new Date(c.date).getTime();
@@ -229,8 +279,12 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
       });
     };
 
-    processEvents(atpData.events, 'ATP');
-    processEvents(wtaData.events, 'WTA');
+    if (atpTodayData?.events) processEvents(atpTodayData.events, 'ATP');
+    if (atpDefData?.events) processEvents(atpDefData.events, 'ATP');
+    if (atpYestData?.events) processEvents(atpYestData.events, 'ATP');
+    if (wtaTodayData?.events) processEvents(wtaTodayData.events, 'WTA');
+    if (wtaDefData?.events) processEvents(wtaDefData.events, 'WTA');
+    if (wtaYestData?.events) processEvents(wtaYestData.events, 'WTA');
 
     if (rawCompetitions.length === 0) {
       return { matches: [], finishedResults: recentFinishedResults };
