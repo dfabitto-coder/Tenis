@@ -85,7 +85,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
       onUpdateSettings({ ...settings, enabled: true });
     }
 
-    let title = '🎾 AcePredict Pro: ¡Pronóstico Confirmado!';
+    let title = '🎾 Tenis: ¡Pronóstico Confirmado!';
     let body = 'Jannik Sinner vs Daniil Medvedev: 81.4% de probabilidad calculada para Sinner.';
 
     if (type === 'start') {

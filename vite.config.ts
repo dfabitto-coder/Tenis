@@ -14,8 +14,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'AcePredict AI - Tenis en Vivo',
-          short_name: 'AcePredict',
+          name: 'Tenis - Pronósticos y En Vivo',
+          short_name: 'Tenis',
           description: 'Análisis y predicciones de tenis en vivo con aprendizaje supervisado en tiempo real.',
           theme_color: '#0b0f17',
           background_color: '#0b0f17',

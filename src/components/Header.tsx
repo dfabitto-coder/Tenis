@@ -46,12 +46,12 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Brand */}
           <div className="flex items-center space-x-2 shrink-0">
             <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-600 dark:bg-emerald-500 flex items-center justify-center text-white font-black text-xs sm:text-sm shadow-xs shrink-0">
-              AP
+              T
             </div>
             <div>
               <div className="flex items-center space-x-1.5">
                 <span className="font-extrabold text-xs sm:text-base tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                  ACEPREDICT <span className="text-emerald-600 dark:text-emerald-400 font-medium text-[10px] sm:text-xs">PRO</span>
+                  TENIS
                 </span>
                 <span className="hidden md:inline-flex items-center text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/80">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1 animate-pulse" />
