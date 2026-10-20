@@ -1,5 +1,5 @@
-import { ModelWeights, FeedbackLogEntry, PushNotificationSettings } from '../types/tennis';
-import { DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine';
+import { ModelWeights, FeedbackLogEntry, PushNotificationSettings } from '../types/tennis.js';
+import { DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
   getSavedBankroll,
   saveBankroll,
@@ -7,7 +7,11 @@ import {
   saveRiskProfileSettings,
   loadSemaphoreThresholds,
   saveSemaphoreThresholds,
-} from './oddsService';
+} from './oddsService.js';
+import {
+  saveProfileToFirebase,
+  loadProfileFromFirebase,
+} from './firebaseService.js';
 
 export interface CloudSyncPayload {
   syncKey: string;
@@ -139,7 +143,7 @@ export async function saveToCloud(
       setLastSyncedTime(data.syncedAt || payload.syncedAt || new Date().toISOString());
       return {
         success: true,
-        message: 'Guardado correctamente en la nube.',
+        message: 'Guardado correctamente en Firebase Firestore.',
         syncedAt: data.syncedAt || payload.syncedAt,
       };
     } else {
@@ -148,7 +152,32 @@ export async function saveToCloud(
       throw new Error(msg);
     }
   } catch (e: any) {
-    // If backend route is temporarily unreachable, create a local cloud-ready snapshot in localStorage
+    // Intento directo en Firebase Firestore
+    try {
+      const directOk = await saveProfileToFirebase({
+        syncKey: normalizedKey,
+        weights: payload.weights,
+        feedbackLogs: payload.feedbackLogs,
+        matchFeedbacks: payload.matchFeedbacks,
+        pushSettings: payload.pushSettings,
+        bankroll: payload.bankroll,
+        riskSettings: payload.riskSettings,
+        semaphoreThresholds: payload.semaphoreThresholds,
+        lastSyncedAt: payload.syncedAt,
+      });
+      if (directOk) {
+        saveSyncKey(normalizedKey);
+        const now = new Date().toISOString();
+        setLastSyncedTime(now);
+        return {
+          success: true,
+          syncedAt: now,
+          message: 'Guardado directamente en Firebase Firestore.',
+        };
+      }
+    } catch (fbErr) {}
+
+    // Respaldo local
     saveSyncKey(normalizedKey);
     const now = new Date().toISOString();
     setLastSyncedTime(now);
@@ -209,8 +238,39 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     }
   }
 
-  // Fallback to local profile cache if network is down on mobile
+  // Fallback directo a Firebase Firestore
   if (!res || !res.ok) {
+    try {
+      const fbProfile = await loadProfileFromFirebase(normalizedKey);
+      if (fbProfile) {
+        const safeWeights: ModelWeights = {
+          ...DEFAULT_MODEL_WEIGHTS,
+          ...(fbProfile.weights || {}),
+        };
+        saveSyncKey(normalizedKey);
+        if (fbProfile.lastSyncedAt) setLastSyncedTime(fbProfile.lastSyncedAt);
+        if (typeof fbProfile.bankroll === 'number') saveBankroll(fbProfile.bankroll);
+        if (fbProfile.riskSettings) saveRiskProfileSettings(fbProfile.riskSettings);
+        if (fbProfile.semaphoreThresholds) saveSemaphoreThresholds(fbProfile.semaphoreThresholds);
+
+        return {
+          success: true,
+          isNewAccount: false,
+          message: `Perfil recuperado con éxito desde Firebase Firestore: ${(fbProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
+          weights: safeWeights,
+          feedbackLogs: fbProfile.feedbackLogs || [],
+          matchFeedbacks: fbProfile.matchFeedbacks || {},
+          pushSettings: fbProfile.pushSettings,
+          bankroll: fbProfile.bankroll,
+          riskSettings: fbProfile.riskSettings,
+          semaphoreThresholds: fbProfile.semaphoreThresholds,
+          syncedAt: fbProfile.lastSyncedAt || new Date().toISOString(),
+          storage: 'firebase',
+        };
+      }
+    } catch (fbErr) {}
+
+    // Fallback to local profile cache if network is down on mobile
     if (typeof window !== 'undefined') {
       try {
         const localCached = localStorage.getItem(`ace_cloud_profile_${normalizedKey}`);

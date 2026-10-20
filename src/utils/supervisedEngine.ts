@@ -1,4 +1,4 @@
-import { ModelWeights, TennisMatch, FeedbackLogEntry, AIPrediction } from '../types/tennis';
+import { ModelWeights, TennisMatch, FeedbackLogEntry, AIPrediction } from '../types/tennis.js';
 
 export const DEFAULT_MODEL_WEIGHTS: ModelWeights = {
   surfaceElo: 0.14,          // 1. Elo Rating específico en la superficie actual

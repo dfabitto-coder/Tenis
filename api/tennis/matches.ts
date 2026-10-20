@@ -1,5 +1,5 @@
-import { fetchUpcomingMatchesFromEspnDirect } from '../../src/services/espnLiveService';
-import { DEFAULT_MODEL_WEIGHTS } from '../../src/utils/supervisedEngine';
+import { fetchUpcomingMatchesFromEspnDirect } from '../../src/services/espnLiveService.js';
+import { DEFAULT_MODEL_WEIGHTS } from '../../src/utils/supervisedEngine.js';
 
 export default async function handler(req: any, res: any) {
   try {

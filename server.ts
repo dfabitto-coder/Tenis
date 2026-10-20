@@ -2,16 +2,16 @@ import express, { Request, Response } from 'express';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
-import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from './src/utils/supervisedEngine';
-import { fetchUpcomingMatchesFromEspnDirect } from './src/services/espnLiveService';
-import { ModelWeights, TennisMatch, PlayerProfile, CourtConditions } from './src/types/tennis';
-import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './src/services/playerStatsService';
+import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from './src/utils/supervisedEngine.js';
+import { fetchUpcomingMatchesFromEspnDirect } from './src/services/espnLiveService.js';
+import { ModelWeights, TennisMatch, PlayerProfile, CourtConditions } from './src/types/tennis.js';
+import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './src/services/playerStatsService.js';
 import {
   isFirebaseConfigured,
   saveProfileToFirebase,
   loadProfileFromFirebase,
   normalizeSyncKey,
-} from './src/services/firebaseService';
+} from './src/services/firebaseAdminService.js';
 
 dotenv.config();
 

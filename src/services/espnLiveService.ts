@@ -1,6 +1,6 @@
-import { TennisMatch, CourtConditions, ModelWeights, FinishedMatchResult } from '../types/tennis';
-import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine';
-import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './playerStatsService';
+import { TennisMatch, CourtConditions, ModelWeights, FinishedMatchResult } from '../types/tennis.js';
+import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
+import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './playerStatsService.js';
 
 // In-memory cache for ESPN live rankings
 let cachedRankingsMap: Map<string, { rank: number; points: number; country: string; countryCode: string; headshot?: string }> | null = null;

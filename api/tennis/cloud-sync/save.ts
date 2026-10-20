@@ -1,11 +1,11 @@
 import fs from 'fs';
 import path from 'path';
-import { DEFAULT_MODEL_WEIGHTS } from '../../../src/utils/supervisedEngine';
+import { DEFAULT_MODEL_WEIGHTS } from '../../../src/utils/supervisedEngine.js';
 import {
   isFirebaseConfigured,
   saveProfileToFirebase,
   normalizeSyncKey,
-} from '../../../src/services/firebaseService';
+} from '../../../src/services/firebaseAdminService.js';
 
 let globalMemoryDB: Record<string, any> = {};
 

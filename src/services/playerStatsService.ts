@@ -1,4 +1,4 @@
-import { PlayerProfile } from '../types/tennis';
+import { PlayerProfile } from '../types/tennis.js';
 
 // Known left-handed ATP and WTA tour players for accurate tactical matchup dynamics
 export const LEFT_HANDED_PLAYERS = new Set([
