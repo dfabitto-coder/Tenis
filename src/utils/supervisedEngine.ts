@@ -16,20 +16,78 @@ export const DEFAULT_MODEL_WEIGHTS: ModelWeights = {
   liveMomentum: 0.03,        // 5. Índice de inercia y momentum de juegos/sets recientes
   courtPace: 0.02,           // Velocidad de la pista (CPI)
   tournamentStakes: 0.02,    // Puntos a defender y carrera a las ATP Finals
-  learningRate: 0.05,
+  learningRate: 0.008,       // Tasa de aprendizaje conservadora (0.008) para máxima estabilidad
   iterationsCount: 0,
+  miniBatchCount: 0,
+  accumulatedGradients: {},
   lastUpdated: new Date().toISOString(),
 };
 
+export const MINI_BATCH_SIZE = 5;
+
 const STORAGE_KEY_WEIGHTS = 'acepredict_model_weights_v3';
 const STORAGE_KEY_LOGS = 'acepredict_feedback_logs_v3';
+
+const WEIGHT_FEATURE_KEYS: (keyof ModelWeights)[] = [
+  'surfaceElo',
+  'surfaceH2H',
+  'fatigueRest',
+  'breakPointClutch',
+  'returnPressure',
+  'serveMetrics',
+  'surfaceWinRate',
+  'ranking',
+  'restDays',
+  'recentForm',
+  'weatherSensitivity',
+  'handMatchup',
+  'liveMomentum',
+  'courtPace',
+  'tournamentStakes',
+];
+
+/**
+ * Ensures loaded weights stay within a conservative ±25% corridor around empirical baseline
+ * and caps the learningRate to <= 0.01 so legacy profiles are automatically stabilized.
+ */
+export function stabilizeModelWeights(raw: Partial<ModelWeights>): ModelWeights {
+  const merged: ModelWeights = {
+    ...DEFAULT_MODEL_WEIGHTS,
+    ...raw,
+    learningRate:
+      typeof raw.learningRate === 'number' && raw.learningRate > 0 && raw.learningRate <= 0.01
+        ? raw.learningRate
+        : DEFAULT_MODEL_WEIGHTS.learningRate,
+    miniBatchCount: typeof raw.miniBatchCount === 'number' ? raw.miniBatchCount % MINI_BATCH_SIZE : 0,
+    accumulatedGradients: raw.accumulatedGradients && typeof raw.accumulatedGradients === 'object' ? raw.accumulatedGradients : {},
+  };
+
+  let sum = 0;
+  for (const k of WEIGHT_FEATURE_KEYS) {
+    const defVal = (DEFAULT_MODEL_WEIGHTS[k] as number) ?? 0.06;
+    const curVal = typeof merged[k] === 'number' ? (merged[k] as number) : defVal;
+    const minCorridor = Math.max(0.015, defVal * 0.75);
+    const maxCorridor = Math.min(0.18, defVal * 1.25);
+    const clamped = Math.max(minCorridor, Math.min(maxCorridor, curVal));
+    (merged as any)[k] = clamped;
+    sum += clamped;
+  }
+
+  if (sum > 0) {
+    for (const k of WEIGHT_FEATURE_KEYS) {
+      (merged as any)[k] = Math.round((((merged[k] as number) ?? 0.05) / sum) * 1000) / 1000;
+    }
+  }
+
+  return merged;
+}
 
 export function loadModelWeights(): ModelWeights {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_WEIGHTS);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_MODEL_WEIGHTS, ...parsed };
+      return stabilizeModelWeights(parsed);
     }
   } catch (e) {
     console.error('Error loading weights from storage:', e);
@@ -396,7 +454,13 @@ export function updateWeightsWithFeedback(
   actualWinnerId?: string
 ): { updatedWeights: ModelWeights; logEntry: FeedbackLogEntry } {
   const adv = calculateMatchFeatureAdvantage(match);
-  const lr = currentWeights.learningRate;
+  // 1. Tasa de Aprendizaje Conservadora: acotada estrictamente a <= 0.01 (por defecto 0.008)
+  const lr =
+    typeof currentWeights.learningRate === 'number' &&
+    currentWeights.learningRate > 0 &&
+    currentWeights.learningRate <= 0.01
+      ? currentWeights.learningRate
+      : DEFAULT_MODEL_WEIGHTS.learningRate;
 
   const p1WasPredicted = match.aiPrediction.predictedWinnerId === match.player1.id;
   const sign = p1WasPredicted ? 1 : -1;
@@ -419,7 +483,10 @@ export function updateWeightsWithFeedback(
     tournamentStakes: sign * adv.tournamentStakesAdv,
   };
 
-  const newWeights: ModelWeights = { ...currentWeights };
+  const newWeights: ModelWeights = {
+    ...currentWeights,
+    learningRate: lr,
+  };
   let primaryMisleadingFeature = 'Ranking';
   let primarySupportedFeature = 'Elo en Superficie';
 
@@ -444,66 +511,72 @@ export function updateWeightsWithFeedback(
   // Predicted probability in [0.50, 0.95]
   const predictedProb = Math.max(0.50, Math.min(0.95, (match.aiPrediction.winProbability || 65) / 100));
 
-  // TAREA 4: Regularización Bayesiana - Weight Shrinkage (L2 Drift Penalty)
-  // Añade una fuerza de retorno constante hacia DEFAULT_MODEL_WEIGHTS para evitar
-  // que rachas anómalas lleven y congelen los pesos en extremos (0.02 o 0.18).
-  const lambdaShrinkage = 0.08; // Fuerza de atracción hacia el conocimiento base empírico
+  // 2. Regularización Bayesiana Reforzada - Weight Shrinkage (L2 Drift Penalty)
+  // Fuerza de retorno firme hacia DEFAULT_MODEL_WEIGHTS (lambda = 0.22) + tope de paso máximo (±0.003)
+  const lambdaShrinkage = 0.22;
+  const maxStepDelta = 0.003;
 
-  if (feedback === 'hit') {
-    // Ground truth y = 1.0. Prediction error e = (1.0 - predictedProb) > 0
-    const error = 1.0 - predictedProb; // e.g. 0.30 if predicted at 70%
+  const prevGradients: Record<string, number> = { ...(currentWeights.accumulatedGradients || {}) };
+  let nextBatchCount = currentWeights.miniBatchCount || 0;
+  let batchApplied = false;
+
+  if (feedback === 'hit' || feedback === 'miss') {
+    const error = feedback === 'hit' ? 1.0 - predictedProb : 0.0 - predictedProb;
     let maxVal = -1;
+
     for (const key of keys) {
       const featVal = featuresForPredicted[key];
-      const defaultVal = DEFAULT_MODEL_WEIGHTS[key] ?? 0.06;
-      const currentVal = currentWeights[key] ?? defaultVal;
-
-      // 1. Data gradient step (SGD)
-      const dataDelta = lr * error * featVal;
-      // 2. Bayesian shrinkage prior drift penalty towards default base knowledge
-      const driftPenalty = -lambdaShrinkage * (currentVal - defaultVal);
-
-      // 3. Combined update with bounded clamping
-      const updatedVal = currentVal + dataDelta + driftPenalty;
-      newWeights[key] = Math.max(0.025, Math.min(0.22, updatedVal));
+      prevGradients[key] = (prevGradients[key] || 0) + error * featVal;
 
       if (featVal > maxVal) {
         maxVal = featVal;
-        primarySupportedFeature = key;
+        if (feedback === 'hit') {
+          primarySupportedFeature = key;
+        } else {
+          primaryMisleadingFeature = key;
+        }
       }
     }
-  } else if (feedback === 'miss') {
-    // Ground truth y = 0.0. Prediction error e = (0.0 - predictedProb) < 0
-    const error = 0.0 - predictedProb; // e.g. -0.70 if predicted at 70%
-    let maxMislead = -1;
-    for (const key of keys) {
-      const featVal = featuresForPredicted[key];
-      const defaultVal = DEFAULT_MODEL_WEIGHTS[key] ?? 0.06;
-      const currentVal = currentWeights[key] ?? defaultVal;
 
-      // 1. Data gradient step with correction factor
-      const dataDelta = lr * error * featVal * 1.25;
-      // 2. Bayesian shrinkage prior drift penalty towards default base knowledge
-      const driftPenalty = -lambdaShrinkage * (currentVal - defaultVal);
+    nextBatchCount += 1;
 
-      // 3. Combined update with bounded clamping
-      const updatedVal = currentVal + dataDelta + driftPenalty;
-      newWeights[key] = Math.max(0.025, Math.min(0.22, updatedVal));
+    // 3. Mini-Batch Gradient Descent: Solo recalibrar los pesos cada MINI_BATCH_SIZE (5) partidos
+    if (nextBatchCount >= MINI_BATCH_SIZE) {
+      batchApplied = true;
+      for (const key of keys) {
+        const defaultVal = DEFAULT_MODEL_WEIGHTS[key] ?? 0.06;
+        const currentVal = currentWeights[key] ?? defaultVal;
 
-      if (featVal > maxMislead) {
-        maxMislead = featVal;
-        primaryMisleadingFeature = key;
+        // Promedio del gradiente en los 5 partidos del Mini-Batch
+        const meanGrad = (prevGradients[key] || 0) / MINI_BATCH_SIZE;
+        // Paso de gradiente conservador con tope estricto
+        const rawDelta = lr * meanGrad;
+        const dataDelta = Math.max(-maxStepDelta, Math.min(maxStepDelta, rawDelta));
+        // Penalización L2 (Weight Shrinkage) hacia el conocimiento base empírico
+        const driftPenalty = -lambdaShrinkage * (currentVal - defaultVal);
+
+        // Corredor conservador (±25% respecto al peso base a priori)
+        const minCorridor = Math.max(0.015, defaultVal * 0.75);
+        const maxCorridor = Math.min(0.18, defaultVal * 1.25);
+        const updatedVal = currentVal + dataDelta + driftPenalty;
+        newWeights[key] = Math.max(minCorridor, Math.min(maxCorridor, updatedVal));
       }
-    }
-  }
 
-  // If hit or miss, normalize all 15 weights so their sum equals exactly 1.000 (100%)
-  if (feedback !== 'void') {
-    const sum = keys.reduce((acc, k) => acc + (newWeights[k] ?? 0.05), 0);
-    keys.forEach((k) => {
-      newWeights[k] = Math.round(((newWeights[k] ?? 0.05) / sum) * 1000) / 1000;
-    });
-    newWeights.iterationsCount = currentWeights.iterationsCount + 1;
+      // Normalizar para que los 15 pesos sumen exactamente 1.000 (100%)
+      const sum = keys.reduce((acc, k) => acc + (newWeights[k] ?? 0.05), 0);
+      keys.forEach((k) => {
+        newWeights[k] = Math.round(((newWeights[k] ?? 0.05) / sum) * 1000) / 1000;
+      });
+
+      newWeights.miniBatchCount = 0;
+      newWeights.accumulatedGradients = {};
+    } else {
+      // Conservar los pesos intactos mientras se completa el Mini-Batch de 5 partidos
+      newWeights.miniBatchCount = nextBatchCount;
+      newWeights.accumulatedGradients = prevGradients;
+    }
+
+    newWeights.iterationsCount = (currentWeights.iterationsCount || 0) + 1;
     newWeights.lastUpdated = new Date().toISOString();
   }
 
@@ -549,12 +622,19 @@ export function updateWeightsWithFeedback(
     }
   };
 
+  const batchStatusTag =
+    feedback === 'void'
+      ? ''
+      : batchApplied
+      ? ` [Mini-Batch 5/5 Completado: Pesos actualizados con promedio de 5 partidos, LR=${lr} y L2 Shrinkage=${lambdaShrinkage}]`
+      : ` [Mini-Batch ${nextBatchCount}/${MINI_BATCH_SIZE} en acumulación: Gradiente guardado, pesos estables hasta completar 5 partidos]`;
+
   const diagnosis =
     feedback === 'hit'
-      ? `Acierto confirmado (+Refuerzo). La variable "${friendlyName(primarySupportedFeature)}" validó la ventaja proyectada.`
+      ? `Acierto confirmado (+Refuerzo). La variable "${friendlyName(primarySupportedFeature)}" validó la ventaja proyectada.${batchStatusTag}`
       : feedback === 'void'
       ? `Partido finalizado en empate, retiro por lesión o walkover. Se conserva la calibración sin penalizar al modelo.`
-      : `Diagnóstico del error: El modelo sobreponderó "${friendlyName(primaryMisleadingFeature)}", pero ${rivalName} desequilibró el partido en variables complementarias (Elo/fatiga/resto). Corrección: se redujo el peso de "${friendlyName(primaryMisleadingFeature)}" y se calibraron las variables.`;
+      : `Diagnóstico del error: El modelo apoyó "${friendlyName(primaryMisleadingFeature)}", pero ${rivalName} desequilibró el encuentro en variables complementarias.${batchStatusTag}`;
 
   const logEntry: FeedbackLogEntry = {
     id: `log_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,

@@ -107,7 +107,7 @@ export const StatisticsSection: React.FC<StatisticsSectionProps> = ({
             #{weights.iterationsCount}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Ajustes de gradiente en tiempo real
+            Mini-Batch: {weights.miniBatchCount || 0}/5 • LR: {weights.learningRate || 0.008}
           </div>
         </div>
       </div>
@@ -118,10 +118,10 @@ export const StatisticsSection: React.FC<StatisticsSectionProps> = ({
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center">
               <Sliders className="w-5 h-5 mr-2 text-lime-500" />
-              Estado Actual del Modelo Supervisado
+              Estado Actual del Modelo Supervisado (Modo Conservador)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Ponderación adaptativa de variables resultante de tu retroalimentación en tiempo real.
+              Actualización por Mini-Batch (cada 5 partidos), tasa de aprendizaje suave (LR={weights.learningRate || 0.008}) y penalización L2 Shrinkage (λ=0.22).
             </p>
           </div>
           {weights.iterationsCount > 0 && (

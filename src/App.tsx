@@ -17,6 +17,7 @@ import {
   updateWeightsWithFeedback,
   computeMatchPrediction,
   sortMatchesByProbability,
+  stabilizeModelWeights,
   DEFAULT_MODEL_WEIGHTS,
 } from './utils/supervisedEngine';
 import { exportCalibrationJSON } from './utils/calibrationBackup';
@@ -406,7 +407,7 @@ export default function App() {
         .then((res) => {
           if (res.success) {
             if (res.weights) {
-              const safeWeights = { ...DEFAULT_MODEL_WEIGHTS, ...res.weights };
+              const safeWeights = stabilizeModelWeights(res.weights);
               setWeights(safeWeights);
               saveModelWeights(safeWeights);
 
@@ -1534,9 +1535,10 @@ export default function App() {
       restoredMatchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
       restoredPushSettings?: PushNotificationSettings
     ) => {
-      setWeights(restoredWeights);
+      const safeRestored = stabilizeModelWeights(restoredWeights);
+      setWeights(safeRestored);
       setFeedbackLogs(restoredLogs);
-      saveModelWeights(restoredWeights);
+      saveModelWeights(safeRestored);
       saveFeedbackLogs(restoredLogs);
 
       if (restoredPushSettings) {

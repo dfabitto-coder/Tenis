@@ -158,6 +158,8 @@ export interface ModelWeights {
 
   learningRate: number;
   iterationsCount: number;
+  miniBatchCount?: number;
+  accumulatedGradients?: Record<string, number>;
   lastUpdated: string;
 }
 
