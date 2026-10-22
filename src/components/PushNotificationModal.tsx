@@ -97,33 +97,46 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     setBgCountdown(5);
     setNotificationState({
       status: 'in-app',
-      message: '⏱️ ¡Sal de la app o bloquea la pantalla de tu celular AHORA! El servidor enviará un Web Push real en 5 segundos...',
+      message: '⏱️ ¡Sal de la app o bloquea la pantalla de tu celular AHORA! Recibirás la notificación de 🟢 APOSTAR en 5 segundos...',
     });
 
+    let currentSeconds = 5;
     const interval = setInterval(() => {
-      setBgCountdown((prev) => (prev && prev > 1 ? prev - 1 : prev));
+      currentSeconds -= 1;
+      if (currentSeconds <= 0) {
+        clearInterval(interval);
+        setBgCountdown(null);
+        setIsTestingBgPush(false);
+        setNotificationState({
+          status: 'success',
+          message: '✅ Notificación enviada al dispositivo. Si no la viste, revisa la barra superior de notificaciones.',
+        });
+      } else {
+        setBgCountdown(currentSeconds);
+      }
     }, 1000);
 
     try {
       const res = await sendDelayedBackgroundPushTest(5000);
-      clearInterval(interval);
-      setBgCountdown(null);
       if (res.success) {
         setHasWebPushSub(true);
-        setNotificationState({
-          status: 'success',
-          message: `✅ ${res.message}`,
-        });
       } else {
+        clearInterval(interval);
+        setBgCountdown(null);
+        setIsTestingBgPush(false);
         setNotificationState({
           status: 'blocked',
           message: res.message,
         });
       }
-    } finally {
+    } catch (err: any) {
       clearInterval(interval);
       setBgCountdown(null);
       setIsTestingBgPush(false);
+      setNotificationState({
+        status: 'blocked',
+        message: err?.message || 'Error en la prueba de notificación.',
+      });
     }
   };
 
@@ -131,7 +144,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     setIsRunningCron(true);
     setNotificationState({
       status: 'in-app',
-      message: '🔍 Ejecutando /api/cron/check-odds y comparando partidos con tu Perfil de Riesgo activo...',
+      message: '🔍 Evaluando partidos contra tu Perfil de Riesgo activo...',
     });
     try {
       const res = await triggerManualCronOddsCheck();
@@ -139,10 +152,31 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
         status: res.success ? 'success' : 'blocked',
         message: res.message,
       });
+    } catch (err: any) {
+      setNotificationState({
+        status: 'blocked',
+        message: err?.message || 'Error al evaluar partidos.',
+      });
     } finally {
       setIsRunningCron(false);
     }
   };
+
+  const isFavoritos = activeRisk?.activeMode === 'favoritos_seguros';
+  const displayMinOdd = (
+    isFavoritos
+      ? Number(activeRisk?.favoritosSeguros?.minOdd ?? 1.3)
+      : Number(activeRisk?.valuePuro?.minOdd ?? 1.01)
+  ).toFixed(2);
+  const displayMaxOdd = (
+    isFavoritos
+      ? Number(activeRisk?.favoritosSeguros?.maxOdd ?? 1.65)
+      : Number(activeRisk?.valuePuro?.maxOdd ?? 15.0)
+  ).toFixed(2);
+  const displayMinEdge = isFavoritos
+    ? Number(activeRisk?.favoritosSeguros?.minEdge ?? 1.0)
+    : Number(activeRisk?.valuePuro?.minEdge ?? 4.2);
+  const displayMinProb = Number(activeRisk?.favoritosSeguros?.minModelProb ?? 65);
 
   const handleImmediateApostarTest = async () => {
     setIsSendingImmediate(true);
@@ -150,7 +184,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
       onUpdateSettings({ ...settings, enabled: true });
     }
 
-    const mode = activeRisk.activeMode === 'favoritos_seguros' ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
+    const mode = isFavoritos ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
     const title = `🟢 APOSTAR: Carlos Alcaraz @1.85 (${mode})`;
     const body = `C. Alcaraz vs D. Medvedev • Ventaja: +7.2% en Pinnacle • Prob Modelo: 62% • Stake 1/4 Kelly: +2.3 u.`;
 
@@ -159,8 +193,8 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
         {
           title,
           body,
-          icon: '/pwa-icon.svg',
-          badge: '/pwa-icon.svg',
+          icon: '/pwa-192x192.png',
+          badge: '/favicon.ico',
         },
         { soundEnabled: settings.soundEnabled }
       );
@@ -254,15 +288,15 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
                     <Zap className="w-3 h-3" /> PUSH EN SEGUNDO PLANO (PWA)
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono text-[10px]">
-                    CRON VERCEL / GITHUB
+                    GITHUB + VERCEL
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pt-0.5">
                   Filtro activo aplicado:{' '}
                   <strong className="text-emerald-400">
-                    {activeRisk.activeMode === 'favoritos_seguros'
-                      ? `🛡️ Favoritos Seguros (Prob ≥${activeRisk.favoritosSeguros.minModelProb}%, Cuota @${activeRisk.favoritosSeguros.minOdd.toFixed(2)}-@${activeRisk.favoritosSeguros.maxOdd.toFixed(2)}, Ventaja +${activeRisk.favoritosSeguros.minEdge}%)`
-                      : `⚡ Value Puro (Ventaja ≥+${activeRisk.valuePuro.minEdge}%, Cuota @${activeRisk.valuePuro.minOdd.toFixed(2)}-@${activeRisk.valuePuro.maxOdd.toFixed(2)})`}
+                    {isFavoritos
+                      ? `🛡️ Favoritos Seguros (Prob ≥${displayMinProb}%, Cuota @${displayMinOdd}-@${displayMaxOdd}, Ventaja +${displayMinEdge}%)`
+                      : `⚡ Value Puro (Ventaja ≥+${displayMinEdge}%, Cuota @${displayMinOdd}-@${displayMaxOdd})`}
                   </strong>
                 </p>
               </div>
