@@ -59,7 +59,7 @@ export default async function handler(req: any, res: any) {
           sendWebPushNotification(
             { endpoint: stored.endpoint, keys: stored.keys },
             {
-              title: '✅ Alertas Push Activadas • AcePredict Pro',
+              title: '✅ Alertas Push Activadas • Tenis',
               body: `Tu celular recibirá alertas automáticas cuando aparezca un partido en 🟢 APOSTAR bajo tu perfil ${modeLabel}.`,
               icon: '/pwa-192x192.png',
               badge: '/favicon.ico',

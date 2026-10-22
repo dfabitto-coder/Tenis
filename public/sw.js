@@ -1,5 +1,5 @@
-// AcePredict Pro - Service Worker for PWA and Background Web Push Notifications
-// Dedicated exclusively to background push delivery without interfering with app asset fetches
+// Tenis - Service Worker para PWA y Notificaciones Push en Segundo Plano
+// Dedicado exclusivamente al despacho de notificaciones sin interferir en los recursos de la app
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -12,7 +12,7 @@ self.addEventListener('activate', (event) => {
 // 1. Handle real background Web Push events (works even when browser/PWA is closed)
 self.addEventListener('push', (event) => {
   let payload = {
-    title: '🟢 APOSTAR Detectado • AcePredict Pro',
+    title: '🟢 APOSTAR Detectado • Tenis',
     body: 'Nuevo partido cumple con todos los filtros de tu Perfil de Riesgo activo.',
     icon: '/pwa-192x192.png',
     badge: '/favicon.ico',

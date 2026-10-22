@@ -37,7 +37,7 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle className="w-8 h-8" />
             </div>
             <h2 className="text-lg font-extrabold text-white">
-              AcePredict Pro • Recuperación Rápida
+              Tenis • Recuperación Rápida
             </h2>
             <p className="text-xs text-slate-400 leading-relaxed">
               Ocurrió un error temporal al reanudar la aplicación. Presiona el botón para continuar normalmente.

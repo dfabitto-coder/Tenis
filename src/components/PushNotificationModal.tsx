@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { PushNotificationSettings } from '../types/tennis';
 import {
   Bell,
@@ -7,24 +7,19 @@ import {
   VolumeX,
   CheckCircle,
   AlertTriangle,
-  Smartphone,
   RefreshCw,
-  Clock,
   Check,
   Play,
-  Zap,
-  HelpCircle,
   Send,
 } from 'lucide-react';
-import {
-  triggerNotification,
-  requestNotificationPermission,
-  getExistingPushSubscription,
-  subscribeDeviceToWebPush,
-  sendDelayedBackgroundPushTest,
-  triggerManualCronOddsCheck,
-} from '../utils/notifications';
+import { triggerManualCronOddsCheck } from '../utils/notifications';
 import { loadRiskProfileSettings } from '../services/oddsService';
+import {
+  loadTelegramConfig,
+  saveTelegramConfig,
+  sendTelegramTestAlert,
+  TelegramConfig,
+} from '../services/telegramService';
 
 interface PushNotificationModalProps {
   isOpen: boolean;
@@ -39,104 +34,45 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
   settings,
   onUpdateSettings,
 }) => {
-  const [isSendingImmediate, setIsSendingImmediate] = useState(false);
-  const [isSubscribingPush, setIsSubscribingPush] = useState(false);
-  const [isTestingBgPush, setIsTestingBgPush] = useState(false);
-  const [bgCountdown, setBgCountdown] = useState<number | null>(null);
+  const [telegramConfig, setTelegramConfig] = useState<TelegramConfig>(() => loadTelegramConfig());
+  const [isSendingTelegramTest, setIsSendingTelegramTest] = useState(false);
+  const [showTelegramSettings, setShowTelegramSettings] = useState(false);
   const [isRunningCron, setIsRunningCron] = useState(false);
-  const [hasWebPushSub, setHasWebPushSub] = useState(false);
-  const [showMobileGuide, setShowMobileGuide] = useState(false);
   const [notificationState, setNotificationState] = useState<{
     status: 'idle' | 'success' | 'blocked' | 'in-app';
     message: string;
   }>({ status: 'idle', message: '' });
 
-  const [currentPermission, setCurrentPermission] = useState<string>('default');
   const activeRisk = loadRiskProfileSettings();
-
-  useEffect(() => {
-    if (isOpen && typeof window !== 'undefined') {
-      if ('Notification' in window) {
-        setCurrentPermission(Notification.permission);
-      }
-      getExistingPushSubscription().then((sub) => {
-        setHasWebPushSub(Boolean(sub));
-      });
-    }
-  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleRequestPermission = async () => {
-    setIsSubscribingPush(true);
-    try {
-      const subRes = await subscribeDeviceToWebPush({ sendWelcome: true });
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        setCurrentPermission(Notification.permission);
-      }
-      if (subRes.success) {
-        setHasWebPushSub(true);
-        onUpdateSettings({ ...settings, enabled: true });
-        setNotificationState({
-          status: 'success',
-          message: subRes.message,
-        });
-      } else {
-        setNotificationState({
-          status: 'blocked',
-          message: subRes.message,
-        });
-      }
-    } finally {
-      setIsSubscribingPush(false);
-    }
-  };
-
-  const handleDelayedBackgroundTest = async () => {
-    setIsTestingBgPush(true);
-    setBgCountdown(5);
+  const handleSendTelegramTest = async () => {
+    setIsSendingTelegramTest(true);
     setNotificationState({
       status: 'in-app',
-      message: '⏱️ ¡Sal de la app o bloquea la pantalla de tu celular AHORA! Recibirás la notificación de 🟢 APOSTAR en 5 segundos...',
+      message: '🚀 Enviando alerta de prueba a tu bot de Telegram (@Pre_diction_bot)...',
     });
-
-    let currentSeconds = 5;
-    const interval = setInterval(() => {
-      currentSeconds -= 1;
-      if (currentSeconds <= 0) {
-        clearInterval(interval);
-        setBgCountdown(null);
-        setIsTestingBgPush(false);
+    try {
+      const res = await sendTelegramTestAlert(telegramConfig);
+      if (res.success) {
         setNotificationState({
           status: 'success',
-          message: '✅ Notificación enviada al dispositivo. Si no la viste, revisa la barra superior de notificaciones.',
+          message: '✅ ¡Alerta 🟢 APOSTAR entregada a tu Telegram! Revisa la notificación en tu celular.',
         });
       } else {
-        setBgCountdown(currentSeconds);
-      }
-    }, 1000);
-
-    try {
-      const res = await sendDelayedBackgroundPushTest(5000);
-      if (res.success) {
-        setHasWebPushSub(true);
-      } else {
-        clearInterval(interval);
-        setBgCountdown(null);
-        setIsTestingBgPush(false);
         setNotificationState({
           status: 'blocked',
-          message: res.message,
+          message: `Error al enviar a Telegram: ${res.error}`,
         });
       }
     } catch (err: any) {
-      clearInterval(interval);
-      setBgCountdown(null);
-      setIsTestingBgPush(false);
       setNotificationState({
         status: 'blocked',
-        message: err?.message || 'Error en la prueba de notificación.',
+        message: err?.message || 'Error de conexión con Telegram.',
       });
+    } finally {
+      setIsSendingTelegramTest(false);
     }
   };
 
@@ -144,7 +80,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     setIsRunningCron(true);
     setNotificationState({
       status: 'in-app',
-      message: '🔍 Evaluando partidos contra tu Perfil de Riesgo activo...',
+      message: '🔍 Evaluando partidos reales contra tu Perfil de Riesgo activo...',
     });
     try {
       const res = await triggerManualCronOddsCheck();
@@ -178,53 +114,6 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     : Number(activeRisk?.valuePuro?.minEdge ?? 4.2);
   const displayMinProb = Number(activeRisk?.favoritosSeguros?.minModelProb ?? 65);
 
-  const handleImmediateApostarTest = async () => {
-    setIsSendingImmediate(true);
-    if (!settings.enabled) {
-      onUpdateSettings({ ...settings, enabled: true });
-    }
-
-    const mode = isFavoritos ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
-    const title = `🟢 APOSTAR: Carlos Alcaraz @1.85 (${mode})`;
-    const body = `C. Alcaraz vs D. Medvedev • Ventaja: +7.2% en Pinnacle • Prob Modelo: 62% • Stake 1/4 Kelly: +2.3 u.`;
-
-    try {
-      const result = await triggerNotification(
-        {
-          title,
-          body,
-          icon: '/pwa-192x192.png',
-          badge: '/favicon.ico',
-        },
-        { soundEnabled: settings.soundEnabled }
-      );
-
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        setCurrentPermission(Notification.permission);
-      }
-
-      if (result.permission === 'denied') {
-        setNotificationState({
-          status: 'blocked',
-          message:
-            'Tu dispositivo o navegador bloqueó la notificación. Toca el candado 🔒 en la barra de tu navegador > "Permisos" > "Permitir notificaciones".',
-        });
-      } else if (result.success) {
-        setNotificationState({
-          status: 'success',
-          message: '¡Notificación 🟢 APOSTAR emitida correctamente con sonido acústico y aviso en el dispositivo!',
-        });
-      } else {
-        setNotificationState({
-          status: 'in-app',
-          message: 'Alerta de prueba emitida en la aplicación.',
-        });
-      }
-    } finally {
-      setIsSendingImmediate(false);
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200">
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
@@ -236,16 +125,16 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             </div>
             <div>
               <h3 className="font-extrabold text-base text-white">
-                Notificaciones Push 🟢 APOSTAR
+                Notificaciones y Alertas 🟢 APOSTAR
               </h3>
               <p className="text-xs text-slate-400">
-                Alertas automáticas en segundo plano (App Cerrada) para tu perfil de riesgo
+                Alertas automáticas vía Telegram para partidos que cumplen tu perfil de riesgo
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -258,14 +147,14 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             <div className="space-y-0.5">
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-white text-xs">
-                  Alertas Push Automáticas 🟢 APOSTAR
+                  Alertas Automáticas 🟢 APOSTAR
                 </span>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${settings.enabled ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-800 text-slate-400'}`}>
                   {settings.enabled ? 'ACTIVADAS' : 'DESACTIVADAS'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Te avisa al celular cuando aparezca un partido en 🟢 APOSTAR según tu perfil activo.
+                Te avisa inmediatamente a Telegram cuando aparezca un partido en 🟢 APOSTAR.
               </p>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
@@ -279,20 +168,23 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             </label>
           </div>
 
-          {/* TARJETA PRINCIPAL: WEB PUSH EN SEGUNDO PLANO (APP CERRADA) */}
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-950 text-white border border-emerald-500/40 space-y-3.5 shadow-md">
+          {/* TARJETA: BOT DE TELEGRAM */}
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-950/90 via-slate-900 to-slate-950 text-white border border-sky-500/40 space-y-3.5 shadow-lg">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[10px]">
-                    <Zap className="w-3 h-3" /> PUSH EN SEGUNDO PLANO (PWA)
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono font-bold text-[10px]">
+                    <Send className="w-3 h-3" /> BOT DE TELEGRAM
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono text-[10px]">
-                    GITHUB + VERCEL
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono text-[10px]">
+                    ● ENTREGA 100% CON CELULAR BLOQUEADO
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 leading-relaxed pt-0.5">
-                  Filtro activo aplicado:{' '}
+                  Bot vinculado: <strong className="text-sky-300 font-mono">@{telegramConfig.botUsername || 'Pre_diction_bot'}</strong> • Chat ID: <span className="font-mono text-emerald-400 font-bold">{telegramConfig.chatId}</span>
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  Filtro activo:{' '}
                   <strong className="text-emerald-400">
                     {isFavoritos
                       ? `🛡️ Favoritos Seguros (Prob ≥${displayMinProb}%, Cuota @${displayMinOdd}-@${displayMaxOdd}, Ventaja +${displayMinEdge}%)`
@@ -300,118 +192,85 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
                   </strong>
                 </p>
               </div>
-              <span
-                className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0 ${
-                  hasWebPushSub && currentPermission === 'granted'
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                }`}
-              >
-                {hasWebPushSub && currentPermission === 'granted' ? '● SUSCRITO' : '○ SIN SUSCRIBIR'}
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                ● ACTIVO
               </span>
             </div>
 
+            {/* Acciones principales */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                onClick={handleRequestPermission}
-                disabled={isSubscribingPush}
-                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition active:scale-98 disabled:opacity-50"
+                onClick={handleSendTelegramTest}
+                disabled={isSendingTelegramTest}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs transition active:scale-98 shadow-md shadow-sky-500/20 disabled:opacity-50 cursor-pointer"
               >
-                {isSubscribingPush ? (
+                {isSendingTelegramTest ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Smartphone className="w-3.5 h-3.5" />
+                  <Send className="w-3.5 h-3.5" />
                 )}
-                <span>
-                  {hasWebPushSub && currentPermission === 'granted'
-                    ? 'Sincronizar Suscripción Push'
-                    : '1. Activar Push en este Celular'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDelayedBackgroundTest}
-                disabled={isTestingBgPush}
-                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs transition active:scale-98 disabled:opacity-50"
-              >
-                {isTestingBgPush ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>¡Cierra la app! ({bgCountdown ?? 5}s)...</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="w-3.5 h-3.5" />
-                    <span>2. Probar con App Cerrada (5s)</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Test inmediato en primer plano */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleImmediateApostarTest}
-                disabled={isSendingImmediate}
-                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-700 transition active:scale-98 disabled:opacity-50"
-              >
-                {isSendingImmediate ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Send className="w-3.5 h-3.5 text-emerald-400" />
-                )}
-                <span>Probar Notificación 🟢 APOSTAR Ahora</span>
+                <span>🚀 Probar Alerta en Telegram Ahora</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleManualCronCheck}
                 disabled={isRunningCron}
-                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] border border-slate-700 transition active:scale-98 disabled:opacity-50"
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition active:scale-98 shadow-md shadow-emerald-500/20 disabled:opacity-50 cursor-pointer"
               >
                 {isRunningCron ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Play className="w-3.5 h-3.5 text-sky-400" />
+                  <Play className="w-3.5 h-3.5" />
                 )}
-                <span>Ejecutar /api/cron/check-odds</span>
+                <span>🔍 Comprobar Partidos Reales Ahora</span>
               </button>
             </div>
 
-            {/* Guía desplegable */}
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
-              <span className="text-[10px] text-slate-400 font-mono">
-                Cuota API: 500 req/mes protegidas
+            <div className="flex items-center justify-between pt-1 border-t border-slate-800">
+              <span className="text-[10px] text-slate-400">
+                Evalúa cuotas en vivo y te notifica si hay 🟢 APOSTAR
               </span>
               <button
                 type="button"
-                onClick={() => setShowMobileGuide(!showMobileGuide)}
-                className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white transition"
+                onClick={() => setShowTelegramSettings(!showTelegramSettings)}
+                className="text-[11px] text-slate-300 hover:text-white font-medium cursor-pointer transition"
               >
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span>{showMobileGuide ? 'Ocultar guía' : '¿Cómo recibir con navegador cerrado?'}</span>
+                {showTelegramSettings ? 'Ocultar ajustes' : '⚙️ Ver / Cambiar Token'}
               </button>
             </div>
 
-            {showMobileGuide && (
-              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] text-slate-300 space-y-2">
-                <p className="font-bold text-emerald-400">📱 Guía paso a paso para recibir alertas con la app cerrada:</p>
-                <p>
-                  <strong>• En Android (Chrome):</strong> Pulsa el menú ⋮ arriba a la derecha &rarr;{' '}
-                  <em>"Instalar aplicación"</em> o <em>"Agregar a la pantalla principal"</em>. Luego toca{' '}
-                  <strong>"1. Activar Push en este Celular"</strong> y acepta el permiso.
-                </p>
-                <p>
-                  <strong>• En iPhone / iPad (iOS 16.4+ en Safari):</strong> En Safari toca el botón{' '}
-                  <strong>Compartir (cuadrado con flecha ↑)</strong> &rarr; <strong>"Agregar a inicio"</strong>. Abre la app desde el icono instalado en tu pantalla de inicio y pulsa{' '}
-                  <strong>"1. Activar Push en este Celular"</strong>.
-                </p>
-                <p>
-                  <strong>• Cómo probar con la app cerrada:</strong> Pulsa el botón azul{' '}
-                  <strong>"2. Probar con App Cerrada (5s)"</strong> e inmediatamente sal a la pantalla principal o bloquea tu teléfono. En 5 segundos el servidor te enviará un Push real de un partido en 🟢 APOSTAR.
+            {showTelegramSettings && (
+              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 space-y-2 text-[11px] animate-in fade-in duration-150">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Token del Bot (Telegram):</label>
+                  <input
+                    type="text"
+                    value={telegramConfig.botToken}
+                    onChange={(e) => {
+                      const updated = { ...telegramConfig, botToken: e.target.value.trim() };
+                      setTelegramConfig(updated);
+                      saveTelegramConfig(updated);
+                    }}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono text-[10px] focus:outline-hidden focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1">Chat ID de Telegram:</label>
+                  <input
+                    type="text"
+                    value={telegramConfig.chatId}
+                    onChange={(e) => {
+                      const updated = { ...telegramConfig, chatId: e.target.value.trim() };
+                      setTelegramConfig(updated);
+                      saveTelegramConfig(updated);
+                    }}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 font-mono text-[10px] focus:outline-hidden focus:border-sky-500"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Las alertas automáticas del cron programado viajarán directamente a este chat con sonido y vibración prioritarios.
                 </p>
               </div>
             )}
@@ -437,7 +296,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             </div>
           )}
 
-          {/* Toggle de Sonido y Vibración para alertas 🟢 APOSTAR */}
+          {/* Toggle de Sonido y Vibración para alertas */}
           <label className="flex items-start justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 cursor-pointer hover:border-emerald-500/50 transition">
             <div className="flex items-center space-x-2.5">
               {settings.soundEnabled ? (
@@ -450,7 +309,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
                   Sonido Acústico y Vibración Háptica
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Emite sonido y vibración en tu celular al detectar un partido en 🟢 APOSTAR.
+                  Activa sonido y vibración en el dispositivo para las alertas.
                 </span>
               </div>
             </div>
@@ -487,7 +346,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
               onUpdateSettings(settings);
               onClose();
             }}
-            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 shadow-md transition active:scale-95 shrink-0"
+            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 shadow-md transition active:scale-95 shrink-0 cursor-pointer"
           >
             Guardar y Cerrar
           </button>
@@ -496,4 +355,3 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     </div>
   );
 };
-

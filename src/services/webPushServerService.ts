@@ -625,6 +625,44 @@ export async function runCronCheckOddsAndNotify(options?: {
     }
   }
 
+  // 5. Automatically dispatch alerts to Telegram bot so user receives it with screen off
+  if (globalApostarPicks.length > 0) {
+    const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
+    const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
+    if (token && chatId) {
+      for (const pick of globalApostarPicks.slice(0, 3)) {
+        const text = `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n\n` +
+          `🎾 <b>Partido:</b> ${pick.playerName} vs ${pick.opponentName}\n` +
+          `🏆 <b>Torneo:</b> ${pick.tournament || 'ATP / WTA Tour'}\n` +
+          `🛡️ <b>Perfil de Riesgo:</b> ${pick.riskMode || 'Value Puro'}\n\n` +
+          `━━━━━━━━━━━━━━━━━━━━━\n` +
+          `🎯 <b>Selección:</b> <b>${pick.playerName}</b>\n` +
+          `📈 <b>Cuota:</b> @<b>${Number(pick.odd).toFixed(2)}</b> (en <b>${pick.bookmaker || 'Pinnacle'}</b>)\n` +
+          `📊 <b>Prob. Modelo Estadístico:</b> <b>${Number(pick.appProb).toFixed(1)}%</b>\n` +
+          `⚡ <b>Ventaja (Edge):</b> <b>+${Number(pick.edge).toFixed(1)}%</b>\n` +
+          `💰 <b>Stake 1/4 Kelly:</b> <b>+${Number(pick.kellyUnits).toFixed(1)} u.</b>\n` +
+          `━━━━━━━━━━━━━━━━━━━━━\n\n` +
+          `⏰ <i>Evaluado automáticamente según tu perfil de riesgo activo.</i>`;
+
+        try {
+          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text,
+              parse_mode: 'HTML',
+              disable_web_page_preview: true,
+            }),
+          });
+          notificationsSent++;
+        } catch (e) {
+          console.warn('[Telegram] Error sending cron alert:', e);
+        }
+      }
+    }
+  }
+
   return {
     success: true,
     timestamp: nowIso,
