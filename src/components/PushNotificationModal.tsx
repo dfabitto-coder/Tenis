@@ -21,12 +21,19 @@ import {
   Flame,
   Radio,
   Activity,
+  Zap,
+  HelpCircle,
 } from 'lucide-react';
 import {
   triggerNotification,
   requestNotificationPermission,
   isNotificationSupported,
+  getExistingPushSubscription,
+  subscribeDeviceToWebPush,
+  sendDelayedBackgroundPushTest,
+  triggerManualCronOddsCheck,
 } from '../utils/notifications';
+import { loadRiskProfileSettings } from '../services/oddsService';
 
 interface PushNotificationModalProps {
   isOpen: boolean;
@@ -42,6 +49,12 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
   onUpdateSettings,
 }) => {
   const [isSending, setIsSending] = useState(false);
+  const [isSubscribingPush, setIsSubscribingPush] = useState(false);
+  const [isTestingBgPush, setIsTestingBgPush] = useState(false);
+  const [bgCountdown, setBgCountdown] = useState<number | null>(null);
+  const [isRunningCron, setIsRunningCron] = useState(false);
+  const [hasWebPushSub, setHasWebPushSub] = useState(false);
+  const [showMobileGuide, setShowMobileGuide] = useState(false);
   const [testType, setTestType] = useState<'finish' | 'start' | 'cancel' | 'high_conf' | 'injury' | 'live'>('finish');
   const [notificationState, setNotificationState] = useState<{
     status: 'idle' | 'success' | 'blocked' | 'in-app';
@@ -49,30 +62,95 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
   }>({ status: 'idle', message: '' });
 
   const [currentPermission, setCurrentPermission] = useState<string>('default');
+  const activeRisk = loadRiskProfileSettings();
 
   useEffect(() => {
-    if (isOpen && typeof window !== 'undefined' && 'Notification' in window) {
-      setCurrentPermission(Notification.permission);
+    if (isOpen && typeof window !== 'undefined') {
+      if ('Notification' in window) {
+        setCurrentPermission(Notification.permission);
+      }
+      getExistingPushSubscription().then((sub) => {
+        setHasWebPushSub(Boolean(sub));
+      });
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleRequestPermission = async () => {
-    const perm = await requestNotificationPermission();
-    setCurrentPermission(perm);
-    if (perm === 'granted') {
-      onUpdateSettings({ ...settings, enabled: true });
+    setIsSubscribingPush(true);
+    try {
+      const subRes = await subscribeDeviceToWebPush({ sendWelcome: true });
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        setCurrentPermission(Notification.permission);
+      }
+      if (subRes.success) {
+        setHasWebPushSub(true);
+        onUpdateSettings({ ...settings, enabled: true });
+        setNotificationState({
+          status: 'success',
+          message: subRes.message,
+        });
+      } else {
+        setNotificationState({
+          status: 'blocked',
+          message: subRes.message,
+        });
+      }
+    } finally {
+      setIsSubscribingPush(false);
+    }
+  };
+
+  const handleDelayedBackgroundTest = async () => {
+    setIsTestingBgPush(true);
+    setBgCountdown(5);
+    setNotificationState({
+      status: 'in-app',
+      message: '⏱️ ¡Sal de la app o bloquea la pantalla de tu celular AHORA! El servidor enviará un Web Push real en 5 segundos...',
+    });
+
+    const interval = setInterval(() => {
+      setBgCountdown((prev) => (prev && prev > 1 ? prev - 1 : prev));
+    }, 1000);
+
+    try {
+      const res = await sendDelayedBackgroundPushTest(5000);
+      clearInterval(interval);
+      setBgCountdown(null);
+      if (res.success) {
+        setHasWebPushSub(true);
+        setNotificationState({
+          status: 'success',
+          message: `✅ ${res.message}`,
+        });
+      } else {
+        setNotificationState({
+          status: 'blocked',
+          message: res.message,
+        });
+      }
+    } finally {
+      clearInterval(interval);
+      setBgCountdown(null);
+      setIsTestingBgPush(false);
+    }
+  };
+
+  const handleManualCronCheck = async () => {
+    setIsRunningCron(true);
+    setNotificationState({
+      status: 'in-app',
+      message: '🔍 Ejecutando /api/cron/check-odds y comparando partidos con tu Perfil de Riesgo activo...',
+    });
+    try {
+      const res = await triggerManualCronOddsCheck();
       setNotificationState({
-        status: 'success',
-        message: '¡Permiso concedido en tu celular! Notificaciones del sistema activadas con éxito.',
+        status: res.success ? 'success' : 'blocked',
+        message: res.message,
       });
-    } else if (perm === 'denied') {
-      setNotificationState({
-        status: 'blocked',
-        message:
-          'Las notificaciones fueron bloqueadas. En tu móvil o navegador, toca el candado 🔒 en la barra superior > "Permisos del sitio" > selecciona "Permitir" en Notificaciones.',
-      });
+    } finally {
+      setIsRunningCron(false);
     }
   };
 
@@ -113,8 +191,8 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
         {
           title,
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/favicon.ico',
+          icon: '/pwa-icon.svg',
+          badge: '/pwa-icon.svg',
         },
         { soundEnabled: settings.soundEnabled }
       );
@@ -180,10 +258,10 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             </div>
             <div>
               <h3 className="font-extrabold text-base text-white">
-                Personalizar Notificaciones Push
+                Notificaciones Push PWA & Cron 🟢 APOSTAR
               </h3>
               <p className="text-xs text-slate-400">
-                Ajusta qué eventos, con qué confianza y con cuánta anticipación recibir en tu celular
+                Alertas en segundo plano (App Cerrada) 3 veces al día y avisos en vivo
               </p>
             </div>
           </div>
@@ -209,7 +287,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Envía alertas automáticas en tiempo real a tu móvil cada minuto según tus filtros.
+                Envía alertas automáticas a tu móvil cuando aparezca un partido 🟢 APOSTAR.
               </p>
             </div>
             <label className="relative inline-flex items-center cursor-pointer">
@@ -223,27 +301,120 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             </label>
           </div>
 
-          {/* Browser / Mobile Permission Status Card */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-            <div className="space-y-0.5">
-              <span className="font-bold text-slate-900 dark:text-white block text-xs">
-                Permiso del Navegador en el Celular
-              </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                {currentPermission === 'granted'
-                  ? '✅ Concedido para alertas en barra de estado y sonido'
-                  : currentPermission === 'denied'
-                  ? '❌ Bloqueado en el navegador (toca el candado 🔒 en la barra superior para permitir)'
-                  : '⏳ Pendiente de activación en este celular'}
+          {/* NUEVO: WEB PUSH EN SEGUNDO PLANO + VERCEL CRON 3X/DÍA */}
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/90 via-slate-900 to-slate-950 text-white border border-emerald-500/40 space-y-3 shadow-md">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono font-bold text-[10px]">
+                    <Zap className="w-3 h-3" /> WEB PUSH PWA (APP CERRADA)
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 font-mono text-[10px]">
+                    CRON: 10:00, 16:00 y 22:00
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Perfil activo sincronizado:{' '}
+                  <strong className="text-emerald-400">
+                    {activeRisk.activeMode === 'favoritos_seguros'
+                      ? `🛡️ Favoritos Seguros (Prob ≥${activeRisk.favoritosSeguros.minModelProb}%, Cuota ${activeRisk.favoritosSeguros.minOdd}-${activeRisk.favoritosSeguros.maxOdd}, Edge +${activeRisk.favoritosSeguros.minEdge}%)`
+                      : `⚡ Value Puro (Edge ≥+${activeRisk.valuePuro.minEdge}%, Cuota ${activeRisk.valuePuro.minOdd}-${activeRisk.valuePuro.maxOdd})`}
+                  </strong>
+                </p>
+              </div>
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold shrink-0 ${
+                  hasWebPushSub && currentPermission === 'granted'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                }`}
+              >
+                {hasWebPushSub && currentPermission === 'granted' ? '● SUSCRITO' : '○ SIN SUSCRIBIR'}
               </span>
             </div>
-            {currentPermission !== 'granted' && (
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
               <button
+                type="button"
                 onClick={handleRequestPermission}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition active:scale-95"
+                disabled={isSubscribingPush}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition active:scale-98 disabled:opacity-50"
               >
-                Permitir en Celular
+                {isSubscribingPush ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Smartphone className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {hasWebPushSub && currentPermission === 'granted'
+                    ? 'Sincronizar Suscripción Push'
+                    : '1. Activar Push en este Celular'}
+                </span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleDelayedBackgroundTest}
+                disabled={isTestingBgPush}
+                className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs transition active:scale-98 disabled:opacity-50"
+              >
+                {isTestingBgPush ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>¡Cierra la app! ({bgCountdown ?? 5}s)...</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>2. Probar con App Cerrada (5s)</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={handleManualCronCheck}
+                disabled={isRunningCron}
+                className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 transition"
+              >
+                {isRunningCron ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                <span>Ejecutar /api/cron/check-odds ahora mismo</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowMobileGuide(!showMobileGuide)}
+                className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white transition"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>{showMobileGuide ? 'Ocultar guía móvil' : '¿Cómo activar en Android / iPhone?'}</span>
+              </button>
+            </div>
+
+            {showMobileGuide && (
+              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] text-slate-300 space-y-2">
+                <p className="font-bold text-emerald-400">📱 Guía rápida para recibir alertas con el navegador cerrado:</p>
+                <p>
+                  <strong>• En Android (Chrome):</strong> Pulsa el menú ⋮ arriba a la derecha &rarr;{' '}
+                  <em>"Instalar aplicación"</em> o <em>"Agregar a la pantalla principal"</em>. Luego toca{' '}
+                  <strong>"1. Activar Push en este Celular"</strong> y acepta el permiso.
+                </p>
+                <p>
+                  <strong>• En iPhone / iPad (iOS 16.4+ en Safari):</strong> Apple exige instalar la PWA primero. En Safari toca el botón{' '}
+                  <strong>Compartir (cuadrado con flecha ↑)</strong> &rarr; <strong>"Agregar a inicio"</strong>. Abre la app desde el icono creado en tu pantalla de inicio y pulsa{' '}
+                  <strong>"1. Activar Push en este Celular"</strong>.
+                </p>
+                <p>
+                  <strong>• ¿Cómo probar con la app cerrada?:</strong> Pulsa el botón azul{' '}
+                  <strong>"2. Probar con App Cerrada (5s)"</strong> e inmediatamente sal a la pantalla de inicio o bloquea tu teléfono. En 5 segundos el servidor enviará un Push real de un partido en 🟢 APOSTAR.
+                </p>
+              </div>
             )}
           </div>
 

@@ -101,6 +101,9 @@ export function saveRiskProfileSettings(settings: RiskProfileSettings): void {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(RISK_PROFILE_STORAGE_KEY, JSON.stringify(settings));
+      import('../utils/notifications.js')
+        .then((mod) => mod.syncWebPushProfileToServer({ riskSettings: settings }))
+        .catch(() => {});
     } catch {}
   }
 }
@@ -125,6 +128,9 @@ export function saveSemaphoreThresholds(thresholds: SemaphoreThresholds): void {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(SEMAPHORE_STORAGE_KEY, JSON.stringify(thresholds));
+      import('../utils/notifications.js')
+        .then((mod) => mod.syncWebPushProfileToServer({ semaphoreThresholds: thresholds }))
+        .catch(() => {});
     } catch {}
   }
 }

@@ -12,6 +12,8 @@ import {
   loadProfileFromFirebase,
   normalizeSyncKey,
 } from './src/services/firebaseAdminService.js';
+import checkOddsCronHandler from './api/cron/check-odds.js';
+import pushSubscribeHandler from './api/push/subscribe.js';
 
 dotenv.config();
 
@@ -1078,6 +1080,10 @@ const handleCloudLoad = async (req: Request, res: Response) => {
 
 app.get('/api/tennis/cloud-sync/load', handleCloudLoad);
 app.post('/api/tennis/cloud-sync/load', handleCloudLoad);
+
+// Web Push Subscriptions & Vercel Cron Check-Odds Endpoints
+app.all('/api/cron/check-odds', (req: Request, res: Response) => checkOddsCronHandler(req, res));
+app.all('/api/push/subscribe', (req: Request, res: Response) => pushSubscribeHandler(req, res));
 
 // Start Express + Vite
 async function startServer() {
