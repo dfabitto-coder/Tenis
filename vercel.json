@@ -8,6 +8,14 @@
   ],
   "rewrites": [
     {
+      "source": "/api/tenis/partidos",
+      "destination": "/api/tennis/matches"
+    },
+    {
+      "source": "/api/tenis/odds",
+      "destination": "/api/tennis/odds"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },
@@ -17,4 +25,3 @@
     }
   ]
 }
-

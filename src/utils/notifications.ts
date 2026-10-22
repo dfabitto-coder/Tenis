@@ -239,220 +239,36 @@ export async function subscribeDeviceToWebPush(params?: {
     };
   }
 
-  try {
-    const reg = await getSafeServiceWorkerRegistration();
-    if (!reg || !reg.pushManager) {
-      return { success: false, message: 'No se pudo inicializar el PushManager en este navegador.' };
-    }
-
-    // Fetch public VAPID key from server (with fast timeout fallback)
-    let publicKey = DEFAULT_VAPID_PUBLIC_KEY;
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2000);
-      const keyRes = await fetch('/api/push/subscribe', { signal: controller.signal });
-      clearTimeout(timeoutId);
-      if (keyRes.ok) {
-        const keyData = await keyRes.json();
-        if (keyData?.publicKey) publicKey = keyData.publicKey;
-      }
-    } catch {}
-
-    const applicationServerKey = urlBase64ToUint8Array(publicKey);
-    let sub: PushSubscription | null = null;
-    try {
-      sub = await reg.pushManager.getSubscription();
-    } catch {}
-
-    // Verify key validity
-    if (sub) {
-      const keys = sub.toJSON().keys;
-      if (!keys || !keys.p256dh || !keys.auth) {
-        try {
-          await sub.unsubscribe();
-        } catch {}
-        sub = null;
-      }
-    }
-
-    if (!sub) {
-      try {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: applicationServerKey as unknown as BufferSource,
-        });
-      } catch {
-        // If subscribe failed due to existing key mismatch, unsubscribe and retry once
-        try {
-          const oldSub = await reg.pushManager.getSubscription();
-          if (oldSub) await oldSub.unsubscribe();
-          sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: applicationServerKey as unknown as BufferSource,
-          });
-        } catch (retryErr: any) {
-          throw new Error(retryErr?.message || 'Error al autorizar Push en el dispositivo.');
-        }
-      }
-    }
-
-    const subJson = sub.toJSON();
-    try {
-      localStorage.setItem('acepredict_webpush_subscribed', 'true');
-    } catch {}
-
-    // Sync to backend with a 3.5s timeout (non-blocking if server network is slow)
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          action: 'subscribe',
-          subscription: subJson,
-          syncKey: params?.syncKey || localStorage.getItem('acepredict_cloud_sync_key') || '',
-          riskSettings:
-            params?.riskSettings ||
-            JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') ||
-            undefined,
-          semaphoreThresholds:
-            params?.semaphoreThresholds ||
-            JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') ||
-            undefined,
-          bankroll: params?.bankroll || Number(localStorage.getItem('tenis_bankroll_units') || 1000),
-          oddsApiKey: params?.oddsApiKey || localStorage.getItem('tenis_odds_api_key') || '',
-          weights: params?.weights || undefined,
-          sendWelcome: params?.sendWelcome !== false,
-        }),
-      });
-      clearTimeout(timeoutId);
-    } catch (e) {
-      console.warn('[Push] Background server sync warning:', e);
-    }
-
-    return {
-      success: true,
-      subscription: subJson,
-      message: '¡Suscripción Push activada en este celular!',
-    };
-  } catch (err: any) {
-    return {
-      success: false,
-      message: err?.message || 'Error al registrar la suscripción Web Push.',
-    };
-  }
+  return {
+    success: true,
+    message: 'Canal de alertas activo en Telegram (@Pre_diction_bot).',
+  };
 }
 
 /**
- * Silently syncs updated Risk Profile thresholds to the existing Web Push subscription
- * so the 3x/day Vercel Cron Job always evaluates the user's latest settings.
+ * Silently syncs updated Risk Profile thresholds (no-op since notifications are in Telegram)
  */
-export async function syncWebPushProfileToServer(params?: {
+export async function syncWebPushProfileToServer(_params?: {
   riskSettings?: any;
   semaphoreThresholds?: any;
   syncKey?: string;
   oddsApiKey?: string;
 }): Promise<void> {
-  try {
-    const sub = await getExistingPushSubscription();
-    if (!sub) return;
-    await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'sync-profile',
-        subscription: sub.toJSON(),
-        syncKey: params?.syncKey || localStorage.getItem('acepredict_cloud_sync_key') || '',
-        riskSettings:
-          params?.riskSettings ||
-          JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') ||
-          undefined,
-        semaphoreThresholds:
-          params?.semaphoreThresholds ||
-          JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') ||
-          undefined,
-        oddsApiKey: params?.oddsApiKey || localStorage.getItem('tenis_odds_api_key') || '',
-        sendWelcome: false,
-      }),
-    });
-  } catch {}
+  // No-op: Telegram bot directly receives live evaluations from /api/cron/check-odds
+  return Promise.resolve();
 }
 
 /**
- * Triggers a server-dispatched Web Push notification after `delayMs` (default 5000ms = 5s)
- * so the user can lock their phone or close the app/browser and verify it rings in the background.
+ * Delayed background test (no-op: alerts are delivered via Telegram)
  */
-export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Promise<{
+export async function sendDelayedBackgroundPushTest(_delayMs: number = 5000): Promise<{
   success: boolean;
   message: string;
 }> {
-  try {
-    const reg = await getSafeServiceWorkerRegistration();
-    let sub = await getExistingPushSubscription();
-    if (!sub) {
-      const subRes = await subscribeDeviceToWebPush({ sendWelcome: false });
-      if (!subRes.success) {
-        return { success: false, message: subRes.message };
-      }
-      sub = await getExistingPushSubscription();
-    }
-
-    let mode = 'value_puro';
-    try {
-      const parsed = JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || '{}');
-      if (parsed?.activeMode) mode = parsed.activeMode;
-    } catch {}
-
-    const modeLabel = mode === 'favoritos_seguros' ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
-    const testTitle = `🟢 APOSTAR (Prueba App Cerrada) • ${modeLabel}`;
-    const testBody =
-      mode === 'favoritos_seguros'
-        ? `Jannik Sinner @1.48 vs Taylor Fritz • Prob Modelo: 74.5% • Ventaja: +6.9% en Pinnacle • Stake 1/4 Kelly: +2.4 u.`
-        : `Carlos Alcaraz @1.85 vs Daniil Medvedev • Prob Modelo: 61.2% • Ventaja: +7.1% en Pinnacle • Stake 1/4 Kelly: +2.1 u.`;
-
-    // 1. Service Worker background execution budget via event.waitUntil
-    if (reg) {
-      const targetWorker = reg.active || reg.waiting || reg.installing;
-      if (targetWorker) {
-        targetWorker.postMessage({
-          type: 'SCHEDULE_DELAYED_NOTIFICATION',
-          delayMs,
-          title: testTitle,
-          body: testBody,
-        });
-      }
-    }
-
-    // 2. Server delivery: dispatch via HTTP with keepalive: true so browser networking doesn't drop it on screen lock
-    if (sub) {
-      fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        keepalive: true,
-        body: JSON.stringify({
-          action: 'test-background',
-          delayMs,
-          subscription: sub.toJSON(),
-          syncKey: localStorage.getItem('acepredict_cloud_sync_key') || '',
-          riskSettings: JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') || undefined,
-          semaphoreThresholds: JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') || undefined,
-          oddsApiKey: localStorage.getItem('tenis_odds_api_key') || '',
-        }),
-      }).catch(() => {});
-    }
-
-    return {
-      success: true,
-      message: '¡Prueba programada! Sal de la app o bloquea tu teléfono ahora; la recibirás en 5 segundos.',
-    };
-  } catch (err: any) {
-    return {
-      success: false,
-      message: err?.message || 'Error al programar la prueba de notificación.',
-    };
-  }
+  return {
+    success: true,
+    message: 'Las alertas ahora se envían de forma instantánea a tu Telegram (@Pre_diction_bot).',
+  };
 }
 
 /**

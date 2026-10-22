@@ -595,6 +595,16 @@ app.get('/api/tennis/odds', async (req: Request, res: Response) => {
   }
 });
 
+// Alias routes in Spanish for full backwards-compatibility
+app.get('/api/tenis/partidos', (req: Request, res: Response, next) => {
+  req.url = '/api/tennis/matches';
+  app._router.handle(req, res, next);
+});
+app.get('/api/tenis/odds', (req: Request, res: Response, next) => {
+  req.url = '/api/tennis/odds';
+  app._router.handle(req, res, next);
+});
+
 // POST /api/tennis/ai-deep-analysis
 // 100% Pure Quantitative & Statistical Analysis (Bradley-Terry, Surface Elo & 15 Weighted Features)
 app.post('/api/tennis/ai-deep-analysis', (req: Request, res: Response) => {
