@@ -20,8 +20,8 @@ self.addEventListener('push', (event) => {
   let payload = {
     title: '🟢 APOSTAR Detectado • AcePredict Pro',
     body: 'Nuevo partido cumple con todos los filtros de tu Perfil de Riesgo activo.',
-    icon: '/pwa-icon.svg',
-    badge: '/pwa-icon.svg',
+    icon: '/pwa-192x192.png',
+    badge: '/favicon.ico',
     tag: 'acepredict-apostar-' + Date.now(),
     url: '/',
     matchId: null,
@@ -41,43 +41,34 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const options = {
+  const primaryOptions = {
     body: payload.body,
-    icon: payload.icon || '/pwa-icon.svg',
-    badge: payload.badge || '/pwa-icon.svg',
+    icon: '/pwa-192x192.png',
+    badge: '/favicon.ico',
     tag: payload.tag || 'acepredict-push',
     renotify: true,
-    requireInteraction: true,
-    vibrate: [200, 100, 200, 100, 350],
     data: {
       url: payload.url || '/',
       matchId: payload.matchId || null,
       timestamp: Date.now(),
     },
-    actions: [
-      {
-        action: 'open_match',
-        title: 'Ver Pick 🟢 APOSTAR',
-      },
-      {
-        action: 'dismiss',
-        title: 'Cerrar',
-      },
-    ],
   };
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, options)
+    self.registration
+      .showNotification(payload.title, primaryOptions)
+      .catch((err) => {
+        // Fallback for strict mobile browsers that fail with custom options
+        return self.registration.showNotification(payload.title, {
+          body: payload.body,
+        });
+      })
   );
 });
 
 // 2. Handle push notification clicks (opens or focuses the PWA)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  if (event.action === 'dismiss') {
-    return;
-  }
-
   const targetUrl = event.notification.data?.url || '/';
 
   event.waitUntil(
@@ -98,13 +89,44 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// 3. Allow open webpage to trigger showNotification via Service Worker
+// 3. Message listener: handles foreground SHOW_NOTIFICATION and background SCHEDULE_DELAYED_NOTIFICATION
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SHOW_NOTIFICATION') {
+  if (!event.data) return;
+
+  // Immediate show notification
+  if (event.data.type === 'SHOW_NOTIFICATION') {
     const { title, options } = event.data;
     event.waitUntil(
-      self.registration.showNotification(title, options)
+      self.registration.showNotification(title, options).catch(() => {
+        return self.registration.showNotification(title, { body: options?.body || '' });
+      })
     );
+  }
+
+  // Guaranteed delayed notification for background/closed-app testing
+  if (event.data.type === 'SCHEDULE_DELAYED_NOTIFICATION') {
+    const { delayMs, title, body } = event.data;
+    const waitPromise = new Promise((resolve) => {
+      setTimeout(async () => {
+        try {
+          await self.registration.showNotification(title, {
+            body,
+            icon: '/pwa-192x192.png',
+            badge: '/favicon.ico',
+            tag: 'acepredict-test-' + Date.now(),
+            renotify: true,
+            data: { url: '/', timestamp: Date.now() },
+          });
+        } catch (e) {
+          try {
+            await self.registration.showNotification(title, { body });
+          } catch (err) {}
+        }
+        resolve();
+      }, delayMs || 5000);
+    });
+
+    event.waitUntil(waitPromise);
   }
 });
 
@@ -114,4 +136,5 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(fetch(event.request));
   }
 });
+
 

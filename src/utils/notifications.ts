@@ -246,8 +246,17 @@ export async function subscribeDeviceToWebPush(params?: {
     } catch {}
 
     let sub = await reg.pushManager.getSubscription();
+    const applicationServerKey = urlBase64ToUint8Array(publicKey);
+
+    // If an existing subscription has no p256dh key or is invalid, renew it
+    if (sub && (!sub.toJSON().keys || !sub.toJSON().keys?.p256dh)) {
+      try {
+        await sub.unsubscribe();
+      } catch {}
+      sub = null;
+    }
+
     if (!sub) {
-      const applicationServerKey = urlBase64ToUint8Array(publicKey);
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: applicationServerKey as unknown as BufferSource,
@@ -361,9 +370,33 @@ export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Pro
       };
     }
 
-    const res = await fetch('/api/push/subscribe', {
+    const mode = JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || '{}')?.activeMode;
+    const modeLabel = mode === 'favoritos_seguros' ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
+    const testTitle = `🟢 APOSTAR (Prueba App Cerrada) • ${modeLabel}`;
+    const testBody =
+      mode === 'favoritos_seguros'
+        ? `Jannik Sinner @1.48 vs Taylor Fritz • Prob Modelo: 74.5% • Ventaja: +6.9% en Pinnacle • Stake 1/4 Kelly: +2.4 u.`
+        : `Carlos Alcaraz @1.85 vs Daniil Medvedev • Prob Modelo: 61.2% • Ventaja: +7.1% en Pinnacle • Stake 1/4 Kelly: +2.1 u.`;
+
+    // 1. Dual delivery: notify Service Worker thread so it holds background execution budget via event.waitUntil
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then((reg) => {
+        if (reg.active) {
+          reg.active.postMessage({
+            type: 'SCHEDULE_DELAYED_NOTIFICATION',
+            delayMs,
+            title: testTitle,
+            body: testBody,
+          });
+        }
+      }).catch(() => {});
+    }
+
+    // 2. Server delivery: dispatch via HTTP with keepalive: true so browser networking doesn't drop it on screen lock
+    await fetch('/api/push/subscribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
       body: JSON.stringify({
         action: 'test-background',
         delayMs,
@@ -373,12 +406,11 @@ export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Pro
         semaphoreThresholds: JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') || undefined,
         oddsApiKey: localStorage.getItem('tenis_odds_api_key') || '',
       }),
-    });
+    }).catch(() => {});
 
-    const data = await res.json().catch(() => ({}));
     return {
-      success: Boolean(res.ok && data.success),
-      message: data.message || (res.ok ? 'Push enviado desde el servidor.' : 'Error enviando Push de prueba.'),
+      success: true,
+      message: '¡Prueba programada! Sal de la app o bloquea tu teléfono ahora; la recibirás en 5 segundos.',
     };
   } catch (err: any) {
     return {

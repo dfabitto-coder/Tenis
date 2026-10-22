@@ -95,44 +95,24 @@ export default async function handler(req: any, res: any) {
           userAgent: req.headers?.['user-agent'] || '',
         });
 
-        const delayMs = Math.min(8000, Math.max(0, Number(body.delayMs ?? 5000)));
-        if (delayMs > 0) {
-          await new Promise((resolve) => setTimeout(resolve, delayMs));
-        }
-
-        // Check if there are real 🟢 APOSTAR matches right now
-        const cronResult = await runCronCheckOddsAndNotify({
-          forceResendAlreadyNotified: true,
-          targetEndpoint: stored.endpoint,
-          overrideRiskSettings: body.riskSettings,
-          overrideSemaphoreThresholds: body.semaphoreThresholds,
-          overrideApiKey: body.oddsApiKey,
-        });
-
-        if (cronResult.notificationsSent > 0 && cronResult.apostarPicks.length > 0) {
-          const pick = cronResult.apostarPicks[0];
-          return res.status(200).json({
-            success: true,
-            sentRealPick: true,
-            pick,
-            message: `Notificación Web Push real enviada: 🟢 APOSTAR ${pick.playerName} @${pick.odd.toFixed(2)} (+${pick.edge}% Edge).`,
-          });
-        }
-
-        // If no live match currently passes the filter, send a realistic test 🟢 APOSTAR notification
         const mode = stored.riskSettings?.activeMode || 'value_puro';
         const modeLabel = mode === 'favoritos_seguros' ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
+        const notificationPayload = {
+          title: `🟢 APOSTAR (Prueba App Cerrada) • ${modeLabel}`,
+          body:
+            mode === 'favoritos_seguros'
+              ? `Jannik Sinner @1.48 vs Taylor Fritz • Prob Modelo: 74.5% • Ventaja: +6.9% en Pinnacle • Stake 1/4 Kelly: +2.4 u.`
+              : `Carlos Alcaraz @1.85 vs Daniil Medvedev • Prob Modelo: 61.2% • Ventaja: +7.1% en Pinnacle • Stake 1/4 Kelly: +2.1 u.`,
+          icon: '/pwa-192x192.png',
+          badge: '/favicon.ico',
+          tag: `acepredict-bg-test-${Date.now()}`,
+          url: '/',
+        };
+
+        // Send real Web Push directly to the device subscription via FCM / APNs
         const pushRes = await sendWebPushNotification(
           { endpoint: stored.endpoint, keys: stored.keys },
-          {
-            title: `🟢 APOSTAR (Prueba App Cerrada) • ${modeLabel}`,
-            body:
-              mode === 'favoritos_seguros'
-                ? `Jannik Sinner @1.48 vs Taylor Fritz • Prob Modelo: 74.5% • Ventaja: +6.9% en Pinnacle • Stake 1/4 Kelly: +2.4 u.`
-                : `Carlos Alcaraz @1.85 vs Daniil Medvedev • Prob Modelo: 61.2% • Ventaja: +7.1% en Pinnacle • Stake 1/4 Kelly: +2.1 u.`,
-            tag: `acepredict-bg-test-${Date.now()}`,
-            url: '/',
-          },
+          notificationPayload,
           stored.id
         );
 
@@ -141,8 +121,8 @@ export default async function handler(req: any, res: any) {
           sentRealPick: false,
           error: pushRes.error,
           message: pushRes.sent
-            ? 'Notificación Push en segundo plano enviada al celular con éxito.'
-            : `Error al enviar Push: ${pushRes.error}`,
+            ? 'Notificación Web Push enviada con éxito desde el servidor.'
+            : `Error al enviar Web Push: ${pushRes.error}`,
         });
       }
 
