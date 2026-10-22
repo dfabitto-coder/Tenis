@@ -11,6 +11,7 @@ import {
   Check,
   Play,
   Send,
+  Clock,
 } from 'lucide-react';
 import { triggerManualCronOddsCheck } from '../utils/notifications';
 import { loadRiskProfileSettings } from '../services/oddsService';
@@ -44,6 +45,45 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
   }>({ status: 'idle', message: '' });
 
   const activeRisk = loadRiskProfileSettings();
+
+  const currentFrequency = settings.checkFrequency || 3;
+  const currentHours =
+    settings.checkHours && settings.checkHours.length > 0
+      ? settings.checkHours
+      : ['10:00', '16:00', '22:00'];
+
+  const defaultHoursForFrequency = (freq: number): string[] => {
+    switch (freq) {
+      case 1:
+        return ['10:00'];
+      case 2:
+        return ['10:00', '18:00'];
+      case 3:
+        return ['10:00', '16:00', '22:00'];
+      case 4:
+        return ['08:00', '12:00', '16:00', '20:00'];
+      default:
+        return ['10:00', '16:00', '22:00'];
+    }
+  };
+
+  const handleFrequencyChange = (freq: number) => {
+    const newHours = defaultHoursForFrequency(freq);
+    onUpdateSettings({
+      ...settings,
+      checkFrequency: freq,
+      checkHours: newHours,
+    });
+  };
+
+  const handleHourChange = (index: number, newTime: string) => {
+    const updated = [...currentHours];
+    updated[index] = newTime;
+    onUpdateSettings({
+      ...settings,
+      checkHours: updated,
+    });
+  };
 
   if (!isOpen) return null;
 
@@ -276,6 +316,86 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             )}
           </div>
 
+          {/* NUEVA SECCIÓN: FRECUENCIA Y HORARIOS DE REVISIÓN AUTOMÁTICA */}
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3.5 shadow-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                  <Clock className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-slate-900 dark:text-white text-xs">
+                    Programación de Revisiones Automáticas
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Define cuántas veces al día y a qué hora evaluar las cuotas en vivo
+                  </p>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
+                {currentFrequency} {currentFrequency === 1 ? 'vez/día' : 'veces/día'}
+              </span>
+            </div>
+
+            {/* 1. Selector de Frecuencia */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                1. ¿Cuántas veces al día deseas que revise el mercado?
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[1, 2, 3, 4].map((freq) => (
+                  <button
+                    key={freq}
+                    type="button"
+                    onClick={() => handleFrequencyChange(freq)}
+                    className={`py-2 px-2 rounded-xl text-center font-bold text-xs transition cursor-pointer border ${
+                      currentFrequency === freq
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-xs'
+                        : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-500/50'
+                    }`}
+                  >
+                    <span>{freq} {freq === 1 ? 'vez' : 'veces'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 2. Selector de Horas Programadas */}
+            <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                2. ¿A qué hora(s) deseas ejecutar la búsqueda?
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                {Array.from({ length: currentFrequency }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
+                  >
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      Revisión #{idx + 1}:
+                    </span>
+                    <input
+                      type="time"
+                      value={currentHours[idx] || '10:00'}
+                      onChange={(e) => handleHourChange(idx, e.target.value)}
+                      className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-2 py-1 text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Resumen de cuota de API */}
+            <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+              <span>
+                📡 Consumo estimado: <strong className="text-slate-800 dark:text-slate-200">~{currentFrequency * 30} peticiones/mes</strong>
+              </span>
+              <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">
+                (Máx 500 permitidas)
+              </span>
+            </div>
+          </div>
+
           {/* Feedback de estado */}
           {notificationState.status !== 'idle' && (
             <div
@@ -332,7 +452,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
               <span>Exclusivo: Solo alertas 🟢 APOSTAR ({activeRisk?.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro'})</span>
             </span>
             <p className="text-[10px] text-slate-400">
-              Cero spam. Solo recibirás avisos cuando un partido cumpla el 100% de tus filtros.
+              {currentFrequency} {currentFrequency === 1 ? 'revisión diaria programada' : 'revisiones diarias programadas'} ({currentHours.slice(0, currentFrequency).join(', ')}).
             </p>
           </div>
           <button

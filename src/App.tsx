@@ -302,6 +302,8 @@ export default function App() {
       requestFeedbackOnFinish: true,
       soundEnabled: true,
       autoValidationEnabled: true,
+      checkFrequency: 3,
+      checkHours: ['10:00', '16:00', '22:00'],
     };
 
     if (typeof window !== 'undefined') {
