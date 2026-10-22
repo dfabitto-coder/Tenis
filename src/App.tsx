@@ -229,11 +229,15 @@ export default function App() {
   const handleUpdateRiskSettings = useCallback((newSettings: RiskProfileSettings) => {
     setRiskSettings(newSettings);
     saveRiskProfileSettings(newSettings);
+    const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
+    saveToCloud(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
   }, []);
 
   const handleUpdateSemaphoreThresholds = useCallback((newThresholds: SemaphoreThresholds) => {
     setSemaphoreThresholds(newThresholds);
     saveSemaphoreThresholds(newThresholds);
+    const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
+    saveToCloud(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
   }, []);
 
   const [oddsMap, setOddsMap] = useState<Map<string, MatchOddsComparison>>(new Map());
@@ -469,10 +473,8 @@ export default function App() {
         localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(newSettings));
       } catch (e) {}
     }
-    const email = getSavedSyncKey();
-    if (email) {
-      saveToCloud(email, weights, feedbackLogs, undefined, newSettings).catch(() => {});
-    }
+    const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
+    saveToCloud(email, weights, feedbackLogs, undefined, newSettings).catch(() => {});
   }, [weights, feedbackLogs]);
 
   useEffect(() => {

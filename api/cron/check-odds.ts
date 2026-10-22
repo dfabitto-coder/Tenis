@@ -16,6 +16,11 @@ export default async function handler(req: any, res: any) {
       req.query?.force === 'true' ||
       req.body?.force === true;
 
+    const checkScheduleWindow =
+      req.query?.automated === '1' ||
+      req.query?.automated === 'true' ||
+      req.body?.automated === true;
+
     const targetEndpoint = req.body?.endpoint || (req.query?.endpoint as string) || undefined;
     const overrideRiskSettings = req.body?.riskSettings || undefined;
     const overrideSemaphoreThresholds = req.body?.semaphoreThresholds || undefined;
@@ -23,6 +28,7 @@ export default async function handler(req: any, res: any) {
 
     const result = await runCronCheckOddsAndNotify({
       forceResendAlreadyNotified: forceResend,
+      checkScheduleWindow,
       targetEndpoint,
       overrideRiskSettings,
       overrideSemaphoreThresholds,
@@ -31,14 +37,14 @@ export default async function handler(req: any, res: any) {
 
     return res.status(200).json({
       ...result,
-      cronSchedule: '0 10,16,22 * * * (3 veces al día: 10:00, 16:00 y 22:00 UTC)',
-      quotaProtection: 'Máx ~6 peticiones/día (~180/mes de 500 permitidas en The Odds API)',
+      cronSchedule: 'Sincronizado con los horarios elegidos en la aplicación (Firebase Firestore)',
+      quotaProtection: 'Solo consume API en las horas exactas seleccionadas por el usuario',
     });
   } catch (err: any) {
     console.error('[/api/cron/check-odds] Error:', err);
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Error ejecutando revisión de cuotas y notificaciones Push',
+      error: err?.message || 'Error ejecutando revisión de cuotas y notificaciones en Telegram',
     });
   }
 }

@@ -46,6 +46,11 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
 
   const activeRisk = loadRiskProfileSettings();
 
+  const detectedTimeZone =
+    typeof Intl !== 'undefined'
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Bogota'
+      : 'America/Bogota';
+
   const currentFrequency = settings.checkFrequency || 3;
   const currentHours =
     settings.checkHours && settings.checkHours.length > 0
@@ -62,6 +67,8 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
         return ['10:00', '16:00', '22:00'];
       case 4:
         return ['08:00', '12:00', '16:00', '20:00'];
+      case 5:
+        return ['08:00', '11:00', '14:00', '17:00', '20:00'];
       default:
         return ['10:00', '16:00', '22:00'];
     }
@@ -73,6 +80,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
       ...settings,
       checkFrequency: freq,
       checkHours: newHours,
+      userTimeZone: detectedTimeZone,
     });
   };
 
@@ -82,6 +90,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     onUpdateSettings({
       ...settings,
       checkHours: updated,
+      userTimeZone: detectedTimeZone,
     });
   };
 
@@ -342,13 +351,13 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
                 1. ¿Cuántas veces al día deseas que revise el mercado?
               </label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[1, 2, 3, 4].map((freq) => (
+              <div className="grid grid-cols-5 gap-1.5">
+                {[1, 2, 3, 4, 5].map((freq) => (
                   <button
                     key={freq}
                     type="button"
                     onClick={() => handleFrequencyChange(freq)}
-                    className={`py-2 px-2 rounded-xl text-center font-bold text-xs transition cursor-pointer border ${
+                    className={`py-2 px-1.5 rounded-xl text-center font-bold text-xs transition cursor-pointer border ${
                       currentFrequency === freq
                         ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-xs'
                         : 'bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-500/50'
@@ -363,7 +372,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             {/* 2. Selector de Horas Programadas */}
             <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                2. ¿A qué hora(s) deseas ejecutar la búsqueda?
+                2. ¿A qué hora(s) deseas ejecutar la búsqueda? ({detectedTimeZone})
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
                 {Array.from({ length: currentFrequency }).map((_, idx) => (
@@ -388,7 +397,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             {/* Resumen de cuota de API */}
             <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
               <span>
-                📡 Consumo estimado: <strong className="text-slate-800 dark:text-slate-200">~{currentFrequency * 30} peticiones/mes</strong>
+                📡 Consumo estimado: <strong className="text-slate-800 dark:text-slate-200">~{currentFrequency * 30} peticiones/mes</strong> • Sincronizado en la nube 24/7
               </span>
               <span className="font-mono text-emerald-600 dark:text-emerald-400 font-bold">
                 (Máx 500 permitidas)
@@ -457,13 +466,19 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
           </div>
           <button
             onClick={() => {
+              const updatedSettings = {
+                ...settings,
+                checkFrequency: currentFrequency,
+                checkHours: currentHours.slice(0, currentFrequency),
+                userTimeZone: detectedTimeZone,
+              };
               if (typeof window !== 'undefined') {
                 try {
-                  localStorage.setItem('acepredict_push_settings_v3', JSON.stringify(settings));
-                  localStorage.setItem('acepredict_push_settings', JSON.stringify(settings));
+                  localStorage.setItem('acepredict_push_settings_v3', JSON.stringify(updatedSettings));
+                  localStorage.setItem('acepredict_push_settings', JSON.stringify(updatedSettings));
                 } catch (e) {}
               }
-              onUpdateSettings(settings);
+              onUpdateSettings(updatedSettings);
               onClose();
             }}
             className="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-900 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 shadow-md transition active:scale-95 shrink-0 cursor-pointer"

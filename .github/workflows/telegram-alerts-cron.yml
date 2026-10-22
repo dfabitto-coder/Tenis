@@ -1,0 +1,44 @@
+name: Alertas Automáticas Tenis (Telegram 24/7)
+
+on:
+  schedule:
+    # Se despierta cada hora en punto y verifica en Firebase Firestore si la hora actual
+    # coincide con las horas que elegiste en la aplicación (1, 2, 3, 4 o 5 veces al día).
+    # Si no coincide con tus horas elegidas, termina en 1 segundo consumiendo 0 peticiones de API.
+    - cron: '0 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Forzar revisión inmediata ignorando el filtro de horario'
+        required: false
+        default: 'true'
+
+jobs:
+  check-tennis-odds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Ejecutar evaluación según horario guardado en Firebase y enviar a Telegram
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force }}" = "true" ]; then
+            npx tsx scripts/run-scheduled-check.ts --force
+          else
+            npx tsx scripts/run-scheduled-check.ts
+          fi

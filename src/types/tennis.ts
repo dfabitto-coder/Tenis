@@ -197,8 +197,9 @@ export interface PushNotificationSettings {
   soundEnabled: boolean;
   autoValidationEnabled: boolean;  // Auto-calibrar y validar modelo automáticamente al terminar
   // Frecuencia y horarios de revisión automática
-  checkFrequency?: number;         // Veces al día a revisar cuotas (ej: 1, 2, 3, 4)
+  checkFrequency?: number;         // Veces al día a revisar cuotas (ej: 1, 2, 3, 4, 5)
   checkHours?: string[];           // Horas del día programadas en formato HH:mm (ej: ["10:00", "16:00", "22:00"])
+  userTimeZone?: string;           // Zona horaria del dispositivo del usuario (ej: "America/Bogota")
 }
 
 export interface ApiConfigSettings {

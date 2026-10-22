@@ -1,7 +1,7 @@
 import webpush from 'web-push';
 import fs from 'fs';
 import path from 'path';
-import { getAdminFirestore, isFirebaseConfigured, syncKeyToDocId } from './firebaseAdminService.js';
+import { getAdminFirestore, isFirebaseConfigured, syncKeyToDocId, loadProfileFromFirebase } from './firebaseAdminService.js';
 import { fetchUpcomingMatchesFromEspnDirect } from './espnLiveService.js';
 import { computeMatchPrediction, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
@@ -434,14 +434,40 @@ export interface ApostarPickSummary {
   riskMode: string;
 }
 
+async function loadActiveUserScheduleAndProfile(): Promise<any | null> {
+  if (!isFirebaseConfigured()) return null;
+  try {
+    const primary = await loadProfileFromFirebase('d.fabitto@gmail.com');
+    if (primary) return primary;
+
+    const db = getAdminFirestore();
+    const snap = await db.collection('user_sync_profiles').limit(5).get();
+    if (!snap.empty) {
+      let latest: any = null;
+      snap.forEach((doc: any) => {
+        const d = doc.data();
+        if (!latest || (d.updatedAt && d.updatedAt > (latest.updatedAt || ''))) {
+          latest = d;
+        }
+      });
+      return latest;
+    }
+  } catch (e) {
+    console.warn('[Cron] Error loading cloud profile from Firestore:', e);
+  }
+  return null;
+}
+
 export async function runCronCheckOddsAndNotify(options?: {
   forceResendAlreadyNotified?: boolean;
+  checkScheduleWindow?: boolean;
   targetEndpoint?: string;
   overrideRiskSettings?: RiskProfileSettings;
   overrideSemaphoreThresholds?: SemaphoreThresholds;
   overrideApiKey?: string;
 }): Promise<{
   success: boolean;
+  skippedBySchedule?: boolean;
   timestamp: string;
   matchesScanned: number;
   subscribersCount: number;
@@ -455,31 +481,109 @@ export async function runCronCheckOddsAndNotify(options?: {
 }> {
   const nowIso = new Date().toISOString();
 
-  // 1. Load all subscribed devices from Firestore + local storage
+  // 1. Load active user profile and schedule from Firebase Firestore
+  const cloudProfile = await loadActiveUserScheduleAndProfile();
+  const pushSettings = cloudProfile?.pushSettings || {};
+
+  // 2. If invoked by automated hourly tick, verify if current hour matches user's chosen schedule
+  if (options?.checkScheduleWindow && !options?.forceResendAlreadyNotified) {
+    if (pushSettings.enabled === false) {
+      return {
+        success: true,
+        skippedBySchedule: true,
+        timestamp: nowIso,
+        matchesScanned: 0,
+        subscribersCount: 1,
+        apostarCount: 0,
+        apostarPicks: [],
+        notificationsSent: 0,
+        requestsRemaining: null,
+        requestsUsed: null,
+        fromOddsCache: true,
+        message: 'Alertas automáticas desactivadas por el usuario en la configuración.',
+      };
+    }
+
+    const freq = Number(pushSettings.checkFrequency || 3);
+    const rawHours: string[] =
+      Array.isArray(pushSettings.checkHours) && pushSettings.checkHours.length > 0
+        ? pushSettings.checkHours
+        : ['10:00', '16:00', '22:00'];
+    const activeHours = rawHours.slice(0, freq);
+    const userTz = pushSettings.userTimeZone || 'America/Bogota';
+
+    let currentHourInUserTz = new Date().getUTCHours();
+    try {
+      const formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: userTz,
+        hour: '2-digit',
+        hour12: false,
+      });
+      const parts = formatter.formatToParts(new Date());
+      const hourPart = parts.find((p) => p.type === 'hour')?.value;
+      if (hourPart !== undefined) {
+        currentHourInUserTz = parseInt(hourPart, 10) % 24;
+      }
+    } catch {}
+
+    const matchesScheduledHour = activeHours.some((hStr) => {
+      const parsedH = parseInt(String(hStr).split(':')[0], 10);
+      return !isNaN(parsedH) && parsedH === currentHourInUserTz;
+    });
+
+    if (!matchesScheduledHour) {
+      return {
+        success: true,
+        skippedBySchedule: true,
+        timestamp: nowIso,
+        matchesScanned: 0,
+        subscribersCount: 1,
+        apostarCount: 0,
+        apostarPicks: [],
+        notificationsSent: 0,
+        requestsRemaining: null,
+        requestsUsed: null,
+        fromOddsCache: true,
+        message: `Hora actual (${String(currentHourInUserTz).padStart(2, '0')}:00 en ${userTz}) fuera de tus ${freq} horarios programados (${activeHours.join(', ')}). Cero peticiones de API consumidas.`,
+      };
+    }
+  }
+
+  // 3. Load any legacy subscriptions as fallback
   let subscriptions = await getAllPushSubscriptions();
   if (options?.targetEndpoint) {
     subscriptions = subscriptions.filter((s) => s.endpoint === options.targetEndpoint);
   }
 
-  // 2. Determine API key (from options, env, or any subscribed user profile)
+  // 4. Fetch live odds from The Odds API (only runs when schedule matches or manual force check!)
   const firstUserApiKey = subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
   const { events: externalEvents, remaining, used, fromCache } =
     await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey);
 
-  // 3. Fetch upcoming/live matches from ESPN
-  const rawMatches = await fetchUpcomingMatchesFromEspnDirect();
+  // 5. Fetch upcoming matches from ESPN and strictly filter pre-match (not already started/live)
+  const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
+  const rawMatches = allRawMatches.filter((m) => m.status !== 'live');
 
-  // Evaluate global summary using either overrideRiskSettings, first subscriber's settings, or default
-  const referenceRisk =
+  // 6. Resolve user's Risk Profile, Semaphore Thresholds, Weights & Bankroll from Firestore
+  const referenceRisk: RiskProfileSettings =
     options?.overrideRiskSettings ||
-    subscriptions[0]?.riskSettings ||
-    DEFAULT_RISK_PROFILE_SETTINGS;
-  const referenceSemaphore =
+    (cloudProfile?.riskSettings && cloudProfile.riskSettings.activeMode
+      ? cloudProfile.riskSettings
+      : subscriptions[0]?.riskSettings || DEFAULT_RISK_PROFILE_SETTINGS);
+
+  const referenceSemaphore: SemaphoreThresholds =
     options?.overrideSemaphoreThresholds ||
-    subscriptions[0]?.semaphoreThresholds ||
-    DEFAULT_SEMAPHORE_THRESHOLDS;
-  const referenceWeights = subscriptions[0]?.weights || DEFAULT_MODEL_WEIGHTS;
-  const referenceBankroll = subscriptions[0]?.bankroll || DEFAULT_BANKROLL;
+    (cloudProfile?.semaphoreThresholds && cloudProfile.semaphoreThresholds.greenMinEdge !== undefined
+      ? cloudProfile.semaphoreThresholds
+      : subscriptions[0]?.semaphoreThresholds || DEFAULT_SEMAPHORE_THRESHOLDS);
+
+  const referenceWeights: ModelWeights =
+    cloudProfile?.weights || subscriptions[0]?.weights || DEFAULT_MODEL_WEIGHTS;
+
+  const referenceBankroll: number =
+    typeof cloudProfile?.bankroll === 'number'
+      ? cloudProfile.bankroll
+      : subscriptions[0]?.bankroll || DEFAULT_BANKROLL;
 
   const evaluateMatchesForUser = (
     userWeights: ModelWeights,
@@ -578,60 +682,14 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   let notificationsSent = 0;
 
-  // 4. For each subscribed device, evaluate with their own active Risk Profile and send Web Push
-  for (const sub of subscriptions) {
-    const userRisk = options?.overrideRiskSettings || sub.riskSettings || DEFAULT_RISK_PROFILE_SETTINGS;
-    const userSemaphore = options?.overrideSemaphoreThresholds || sub.semaphoreThresholds || DEFAULT_SEMAPHORE_THRESHOLDS;
-    const userWeights = sub.weights || DEFAULT_MODEL_WEIGHTS;
-    const userBankroll = sub.bankroll || DEFAULT_BANKROLL;
-
-    const userPicks = evaluateMatchesForUser(userWeights, userRisk, userSemaphore, userBankroll);
-    const alreadyNotified = new Set(options?.forceResendAlreadyNotified ? [] : (sub.notifiedMatchIds || []));
-    const newPicks = userPicks.filter((p) => !alreadyNotified.has(p.matchId));
-
-    if (newPicks.length > 0) {
-      const topPick = newPicks[0];
-      const modeLabel = userRisk.activeMode === 'favoritos_seguros' ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
-      const title =
-        newPicks.length === 1
-          ? `🟢 APOSTAR: ${topPick.playerName} @${topPick.odd.toFixed(2)}`
-          : `🟢 ${newPicks.length} Partidos en APOSTAR (${modeLabel})`;
-
-      const body =
-        newPicks.length === 1
-          ? `${topPick.playerName} vs ${topPick.opponentName} (${topPick.tournament}) • Ventaja: +${topPick.edge}% en ${topPick.bookmaker} • Prob: ${topPick.appProb}% • Stake Kelly: +${topPick.kellyUnits} u.`
-          : `Destacado: ${topPick.playerName} @${topPick.odd.toFixed(2)} (+${topPick.edge}% Edge en ${topPick.bookmaker}) y ${newPicks.length - 1} oportunidad(es) más en ${modeLabel}.`;
-
-      const res = await sendWebPushNotification(
-        { endpoint: sub.endpoint, keys: sub.keys },
-        {
-          title,
-          body,
-          tag: `acepredict-cron-${topPick.matchId}`,
-          matchId: topPick.matchId,
-          url: '/',
-        },
-        sub.id
-      );
-
-      if (res.sent) {
-        notificationsSent++;
-        const updatedIds = [
-          ...(sub.notifiedMatchIds || []),
-          ...newPicks.map((p) => p.matchId),
-        ];
-        await updateSubscriptionNotifiedMatches(sub.id, updatedIds);
-      }
-    }
-  }
-
-  // 5. Automatically dispatch alerts to Telegram bot so user receives it with screen off
+  // 7. Dispatch ALL pre-match 🟢 APOSTAR alerts directly to Telegram bot
   if (globalApostarPicks.length > 0) {
     const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
     const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
     if (token && chatId) {
-      for (const pick of globalApostarPicks.slice(0, 3)) {
-        const text = `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n\n` +
+      for (const pick of globalApostarPicks) {
+        const text =
+          `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n\n` +
           `🎾 <b>Partido:</b> ${pick.playerName} vs ${pick.opponentName}\n` +
           `🏆 <b>Torneo:</b> ${pick.tournament || 'ATP / WTA Tour'}\n` +
           `🛡️ <b>Perfil de Riesgo:</b> ${pick.riskMode || 'Value Puro'}\n\n` +
@@ -642,7 +700,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           `⚡ <b>Ventaja (Edge):</b> <b>+${Number(pick.edge).toFixed(1)}%</b>\n` +
           `💰 <b>Stake 1/4 Kelly:</b> <b>+${Number(pick.kellyUnits).toFixed(1)} u.</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━━\n\n` +
-          `⏰ <i>Evaluado automáticamente según tu perfil de riesgo activo.</i>`;
+          `⏰ <i>Evaluado automáticamente según tu perfil y horario programado.</i>`;
 
         try {
           await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -667,7 +725,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     success: true,
     timestamp: nowIso,
     matchesScanned: rawMatches.length,
-    subscribersCount: subscriptions.length,
+    subscribersCount: 1,
     apostarCount: globalApostarPicks.length,
     apostarPicks: globalApostarPicks,
     notificationsSent,
@@ -676,7 +734,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     fromOddsCache: fromCache,
     message:
       globalApostarPicks.length > 0
-        ? `Escaneo completado: ${globalApostarPicks.length} partido(s) en 🟢 APOSTAR detectados y ${notificationsSent} notificación(es) Push enviadas.`
-        : `Escaneo completado (${rawMatches.length} partidos revisados). Ningún partido nuevo superó los filtros del perfil activo en este corte.`,
+        ? `✅ Escaneo completado: ${globalApostarPicks.length} partido(s) pre-partido en 🟢 APOSTAR enviados a tu Telegram.`
+        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados). Ningún partido superó los filtros del perfil activo en este corte.`,
   };
 }
