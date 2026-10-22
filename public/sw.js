@@ -1,18 +1,12 @@
 // AcePredict Pro - Service Worker for PWA and Background Web Push Notifications
-const CACHE_NAME = 'acepredict-v3';
+// Dedicated exclusively to background push delivery without interfering with app asset fetches
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      );
-    }).then(() => self.clients.claim())
-  );
+  event.waitUntil(self.clients.claim());
 });
 
 // 1. Handle real background Web Push events (works even when browser/PWA is closed)
@@ -34,10 +28,10 @@ self.addEventListener('push', (event) => {
         ...payload,
         ...parsed,
       };
-    } catch (err) {
+    } catch {
       try {
         payload.body = event.data.text() || payload.body;
-      } catch (e) {}
+      } catch {}
     }
   }
 
@@ -57,7 +51,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration
       .showNotification(payload.title, primaryOptions)
-      .catch((err) => {
+      .catch(() => {
         // Fallback for strict mobile browsers that fail with custom options
         return self.registration.showNotification(payload.title, {
           body: payload.body,
@@ -75,10 +69,12 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
-          client.postMessage({
-            type: 'NOTIFICATION_CLICKED',
-            matchId: event.notification.data?.matchId || null,
-          });
+          try {
+            client.postMessage({
+              type: 'NOTIFICATION_CLICKED',
+              matchId: event.notification.data?.matchId || null,
+            });
+          } catch {}
           return client.focus();
         }
       }
@@ -117,24 +113,15 @@ self.addEventListener('message', (event) => {
             renotify: true,
             data: { url: '/', timestamp: Date.now() },
           });
-        } catch (e) {
+        } catch {
           try {
             await self.registration.showNotification(title, { body });
-          } catch (err) {}
+          } catch {}
         }
-        resolve();
+        resolve(null);
       }, delayMs || 5000);
     });
 
     event.waitUntil(waitPromise);
   }
 });
-
-// 4. Always pass /api/ network requests through directly to the live server
-self.addEventListener('fetch', (event) => {
-  if (event.request.url.includes('/api/')) {
-    event.respondWith(fetch(event.request));
-  }
-});
-
-

@@ -470,7 +470,7 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
           <div className="space-y-0.5">
             <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center space-x-1">
               <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>Exclusivo: Solo alertas 🟢 APOSTAR ({activeRisk.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro'})</span>
+              <span>Exclusivo: Solo alertas 🟢 APOSTAR ({activeRisk?.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro'})</span>
             </span>
             <p className="text-[10px] text-slate-400">
               Cero spam. Solo recibirás avisos cuando un partido cumpla el 100% de tus filtros.

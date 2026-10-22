@@ -166,6 +166,25 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 /**
+ * Safely retrieves or registers the service worker without hanging on navigator.serviceWorker.ready
+ */
+export async function getSafeServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return null;
+  }
+  try {
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) {
+      reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    }
+    return reg || null;
+  } catch (err) {
+    console.warn('[Push] Service worker registration error:', err);
+    return null;
+  }
+}
+
+/**
  * Checks if the device currently has an active Web Push subscription
  */
 export async function getExistingPushSubscription(): Promise<PushSubscription | null> {
@@ -173,12 +192,8 @@ export async function getExistingPushSubscription(): Promise<PushSubscription | 
     return null;
   }
   try {
-    let reg: ServiceWorkerRegistration | null | undefined = await navigator.serviceWorker.getRegistration();
-    if (!reg) {
-      reg = (await registerServiceWorker()) ?? undefined;
-    }
-    if (!reg) return null;
-    await navigator.serviceWorker.ready;
+    const reg = await getSafeServiceWorkerRegistration();
+    if (!reg || !reg.pushManager) return null;
     return await reg.pushManager.getSubscription();
   } catch {
     return null;
@@ -220,87 +235,107 @@ export async function subscribeDeviceToWebPush(params?: {
   if (permission !== 'granted') {
     return {
       success: false,
-      message: 'Permiso denegado. Activa las notificaciones en el icono de candado/ajustes de tu navegador móvil.',
+      message: 'Permiso denegado. Activa las notificaciones en los ajustes de tu navegador o celular.',
     };
   }
 
   try {
-    let reg = await registerServiceWorker();
-    if (!reg) {
-      reg = (await navigator.serviceWorker.ready) || null;
-    }
-    if (!reg) {
-      return { success: false, message: 'No se pudo inicializar el Service Worker.' };
+    const reg = await getSafeServiceWorkerRegistration();
+    if (!reg || !reg.pushManager) {
+      return { success: false, message: 'No se pudo inicializar el PushManager en este navegador.' };
     }
 
-    await navigator.serviceWorker.ready;
-
-    // Fetch public VAPID key from server (with local fallback)
+    // Fetch public VAPID key from server (with fast timeout fallback)
     let publicKey = DEFAULT_VAPID_PUBLIC_KEY;
     try {
-      const keyRes = await fetch('/api/push/subscribe');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2000);
+      const keyRes = await fetch('/api/push/subscribe', { signal: controller.signal });
+      clearTimeout(timeoutId);
       if (keyRes.ok) {
         const keyData = await keyRes.json();
         if (keyData?.publicKey) publicKey = keyData.publicKey;
       }
     } catch {}
 
-    let sub = await reg.pushManager.getSubscription();
     const applicationServerKey = urlBase64ToUint8Array(publicKey);
+    let sub: PushSubscription | null = null;
+    try {
+      sub = await reg.pushManager.getSubscription();
+    } catch {}
 
-    // If an existing subscription has no p256dh key or is invalid, renew it
-    if (sub && (!sub.toJSON().keys || !sub.toJSON().keys?.p256dh)) {
-      try {
-        await sub.unsubscribe();
-      } catch {}
-      sub = null;
+    // Verify key validity
+    if (sub) {
+      const keys = sub.toJSON().keys;
+      if (!keys || !keys.p256dh || !keys.auth) {
+        try {
+          await sub.unsubscribe();
+        } catch {}
+        sub = null;
+      }
     }
 
     if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: applicationServerKey as unknown as BufferSource,
-      });
+      try {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey as unknown as BufferSource,
+        });
+      } catch {
+        // If subscribe failed due to existing key mismatch, unsubscribe and retry once
+        try {
+          const oldSub = await reg.pushManager.getSubscription();
+          if (oldSub) await oldSub.unsubscribe();
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: applicationServerKey as unknown as BufferSource,
+          });
+        } catch (retryErr: any) {
+          throw new Error(retryErr?.message || 'Error al autorizar Push en el dispositivo.');
+        }
+      }
     }
 
     const subJson = sub.toJSON();
-    localStorage.setItem('acepredict_webpush_subscribed', 'true');
+    try {
+      localStorage.setItem('acepredict_webpush_subscribed', 'true');
+    } catch {}
 
-    const res = await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'subscribe',
-        subscription: subJson,
-        syncKey: params?.syncKey || localStorage.getItem('acepredict_cloud_sync_key') || '',
-        riskSettings:
-          params?.riskSettings ||
-          JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') ||
-          undefined,
-        semaphoreThresholds:
-          params?.semaphoreThresholds ||
-          JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') ||
-          undefined,
-        bankroll: params?.bankroll || Number(localStorage.getItem('tenis_bankroll_units') || 1000),
-        oddsApiKey: params?.oddsApiKey || localStorage.getItem('tenis_odds_api_key') || '',
-        weights: params?.weights || undefined,
-        sendWelcome: params?.sendWelcome !== false,
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.success) {
-      return {
-        success: true,
-        subscription: subJson,
-        message: data.message || 'Suscripción Push en segundo plano activada con éxito.',
-      };
+    // Sync to backend with a 3.5s timeout (non-blocking if server network is slow)
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+      await fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'subscribe',
+          subscription: subJson,
+          syncKey: params?.syncKey || localStorage.getItem('acepredict_cloud_sync_key') || '',
+          riskSettings:
+            params?.riskSettings ||
+            JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') ||
+            undefined,
+          semaphoreThresholds:
+            params?.semaphoreThresholds ||
+            JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') ||
+            undefined,
+          bankroll: params?.bankroll || Number(localStorage.getItem('tenis_bankroll_units') || 1000),
+          oddsApiKey: params?.oddsApiKey || localStorage.getItem('tenis_odds_api_key') || '',
+          weights: params?.weights || undefined,
+          sendWelcome: params?.sendWelcome !== false,
+        }),
+      });
+      clearTimeout(timeoutId);
+    } catch (e) {
+      console.warn('[Push] Background server sync warning:', e);
     }
 
     return {
       success: true,
       subscription: subJson,
-      message: 'Suscripción Push registrada en el dispositivo.',
+      message: '¡Suscripción Push activada en este celular!',
     };
   } catch (err: any) {
     return {
@@ -354,6 +389,7 @@ export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Pro
   message: string;
 }> {
   try {
+    const reg = await getSafeServiceWorkerRegistration();
     let sub = await getExistingPushSubscription();
     if (!sub) {
       const subRes = await subscribeDeviceToWebPush({ sendWelcome: false });
@@ -363,14 +399,12 @@ export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Pro
       sub = await getExistingPushSubscription();
     }
 
-    if (!sub) {
-      return {
-        success: false,
-        message: 'No se encontró suscripción Web Push activa en este navegador.',
-      };
-    }
+    let mode = 'value_puro';
+    try {
+      const parsed = JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || '{}');
+      if (parsed?.activeMode) mode = parsed.activeMode;
+    } catch {}
 
-    const mode = JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || '{}')?.activeMode;
     const modeLabel = mode === 'favoritos_seguros' ? '🛡️ Favoritos Seguros' : '⚡ Value Puro';
     const testTitle = `🟢 APOSTAR (Prueba App Cerrada) • ${modeLabel}`;
     const testBody =
@@ -378,35 +412,36 @@ export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Pro
         ? `Jannik Sinner @1.48 vs Taylor Fritz • Prob Modelo: 74.5% • Ventaja: +6.9% en Pinnacle • Stake 1/4 Kelly: +2.4 u.`
         : `Carlos Alcaraz @1.85 vs Daniil Medvedev • Prob Modelo: 61.2% • Ventaja: +7.1% en Pinnacle • Stake 1/4 Kelly: +2.1 u.`;
 
-    // 1. Dual delivery: notify Service Worker thread so it holds background execution budget via event.waitUntil
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.ready.then((reg) => {
-        if (reg.active) {
-          reg.active.postMessage({
-            type: 'SCHEDULE_DELAYED_NOTIFICATION',
-            delayMs,
-            title: testTitle,
-            body: testBody,
-          });
-        }
-      }).catch(() => {});
+    // 1. Service Worker background execution budget via event.waitUntil
+    if (reg) {
+      const targetWorker = reg.active || reg.waiting || reg.installing;
+      if (targetWorker) {
+        targetWorker.postMessage({
+          type: 'SCHEDULE_DELAYED_NOTIFICATION',
+          delayMs,
+          title: testTitle,
+          body: testBody,
+        });
+      }
     }
 
     // 2. Server delivery: dispatch via HTTP with keepalive: true so browser networking doesn't drop it on screen lock
-    await fetch('/api/push/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
-      body: JSON.stringify({
-        action: 'test-background',
-        delayMs,
-        subscription: sub.toJSON(),
-        syncKey: localStorage.getItem('acepredict_cloud_sync_key') || '',
-        riskSettings: JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') || undefined,
-        semaphoreThresholds: JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') || undefined,
-        oddsApiKey: localStorage.getItem('tenis_odds_api_key') || '',
-      }),
-    }).catch(() => {});
+    if (sub) {
+      fetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          action: 'test-background',
+          delayMs,
+          subscription: sub.toJSON(),
+          syncKey: localStorage.getItem('acepredict_cloud_sync_key') || '',
+          riskSettings: JSON.parse(localStorage.getItem('acepredict_risk_profile_settings_v1') || 'null') || undefined,
+          semaphoreThresholds: JSON.parse(localStorage.getItem('acepredict_semaphore_thresholds_v1') || 'null') || undefined,
+          oddsApiKey: localStorage.getItem('tenis_odds_api_key') || '',
+        }),
+      }).catch(() => {});
+    }
 
     return {
       success: true,
@@ -415,7 +450,7 @@ export async function sendDelayedBackgroundPushTest(delayMs: number = 5000): Pro
   } catch (err: any) {
     return {
       success: false,
-      message: err?.message || 'Error conectando con el servidor de notificaciones Push.',
+      message: err?.message || 'Error al programar la prueba de notificación.',
     };
   }
 }

@@ -56,22 +56,24 @@ export default async function handler(req: any, res: any) {
             stored.riskSettings?.activeMode === 'favoritos_seguros'
               ? '🛡️ Favoritos Seguros'
               : '⚡ Value Puro';
-          await sendWebPushNotification(
+          sendWebPushNotification(
             { endpoint: stored.endpoint, keys: stored.keys },
             {
               title: '✅ Alertas Push Activadas • AcePredict Pro',
-              body: `Tu celular recibirá alertas automáticas (10:00, 16:00 y 22:00) cuando aparezca un partido en 🟢 APOSTAR bajo tu perfil ${modeLabel}.`,
+              body: `Tu celular recibirá alertas automáticas cuando aparezca un partido en 🟢 APOSTAR bajo tu perfil ${modeLabel}.`,
+              icon: '/pwa-192x192.png',
+              badge: '/favicon.ico',
               tag: 'acepredict-welcome',
             },
             stored.id
-          );
+          ).catch((e) => console.warn('[WebPush] Error enviando bienvenida:', e));
         }
 
         return res.status(200).json({
           success: true,
           subscriptionId: stored.id,
           activeMode: stored.riskSettings?.activeMode || 'value_puro',
-          message: 'Suscripción Web Push guardada y sincronizada en la nube.',
+          message: 'Suscripción Web Push guardada y sincronizada.',
         });
       }
 

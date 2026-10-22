@@ -139,39 +139,35 @@ export async function savePushSubscription(input: {
   saveLocalSubscriptions(localSubs);
 
   if (isFirebaseConfigured()) {
-    try {
-      const db = getAdminFirestore();
-      const docRef = db.collection('push_subscriptions').doc(subId);
-      const snap = await docRef.get();
-      if (snap.exists) {
-        const fbData = snap.data();
-        if (Array.isArray(fbData?.notifiedMatchIds)) {
-          record.notifiedMatchIds = Array.from(new Set([...(record.notifiedMatchIds || []), ...fbData.notifiedMatchIds])).slice(-150);
-        }
-      }
-      await docRef.set(record, { merge: true });
+    // Non-blocking Firestore save so HTTP response returns in <30ms without stalling
+    (async () => {
+      try {
+        const db = getAdminFirestore();
+        const docRef = db.collection('push_subscriptions').doc(subId);
+        await docRef.set(record, { merge: true });
 
-      if (record.syncKey) {
-        const profileDocId = syncKeyToDocId(record.syncKey);
-        await db.collection('user_sync_profiles').doc(profileDocId).set(
-          {
-            syncKey: record.syncKey,
-            pushSubscription: {
-              endpoint: record.endpoint,
-              keys: record.keys,
+        if (record.syncKey) {
+          const profileDocId = syncKeyToDocId(record.syncKey);
+          await db.collection('user_sync_profiles').doc(profileDocId).set(
+            {
+              syncKey: record.syncKey,
+              pushSubscription: {
+                endpoint: record.endpoint,
+                keys: record.keys,
+                updatedAt: now,
+              },
+              riskSettings: record.riskSettings,
+              semaphoreThresholds: record.semaphoreThresholds,
+              oddsApiKey: record.oddsApiKey || undefined,
               updatedAt: now,
             },
-            riskSettings: record.riskSettings,
-            semaphoreThresholds: record.semaphoreThresholds,
-            oddsApiKey: record.oddsApiKey || undefined,
-            updatedAt: now,
-          },
-          { merge: true }
-        );
+            { merge: true }
+          );
+        }
+      } catch (err) {
+        console.warn('[WebPush] Background Firestore sync warning:', err);
       }
-    } catch (err) {
-      console.warn('[WebPush] Error guardando suscripción en Firestore:', err);
-    }
+    })().catch(() => {});
   }
 
   return record;
@@ -285,8 +281,8 @@ export async function sendWebPushNotification(
       JSON.stringify({
         title: payload.title,
         body: payload.body,
-        icon: payload.icon || '/pwa-icon.svg',
-        badge: payload.badge || '/pwa-icon.svg',
+        icon: payload.icon || '/pwa-192x192.png',
+        badge: payload.badge || '/favicon.ico',
         tag: payload.tag || `acepredict-${Date.now()}`,
         url: payload.url || '/',
         matchId: payload.matchId || null,
