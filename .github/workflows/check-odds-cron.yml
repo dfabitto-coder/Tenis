@@ -1,0 +1,18 @@
+name: Tennis Odds & Push Check Cron (3x al día)
+
+on:
+  schedule:
+    # Ejecuta a las 10:00, 16:00 y 22:00 UTC (100% gratuito en GitHub Actions)
+    - cron: '0 10,16,22 * * *'
+  workflow_dispatch: # Permite ejecución manual desde la pestaña Actions
+
+jobs:
+  check-odds:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Vercel /api/cron/check-odds
+        env:
+          APP_URL: ${{ secrets.VERCEL_APP_URL || 'https://tu-app.vercel.app' }}
+        run: |
+          echo "Ejecutando revisión de cuotas en $APP_URL/api/cron/check-odds"
+          curl -f -s -S -X GET "$APP_URL/api/cron/check-odds" || echo "Completado o esperando despliegue"
