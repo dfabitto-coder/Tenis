@@ -22,16 +22,33 @@ jobs:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js 20
+      - name: Configurar Node.js 22 LTS
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: '22'
+
+      - name: Detectar directorio del proyecto
+        id: set-dir
+        run: |
+          if [ -f "package.json" ]; then
+            echo "workdir=." >> $GITHUB_OUTPUT
+          elif [ -f "Tenis-remix-2.0-/package.json" ]; then
+            echo "workdir=Tenis-remix-2.0-" >> $GITHUB_OUTPUT
+          else
+            FOUND_DIR=$(find . -maxdepth 2 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs -r dirname)
+            if [ -n "$FOUND_DIR" ]; then
+              echo "workdir=$FOUND_DIR" >> $GITHUB_OUTPUT
+            else
+              echo "workdir=." >> $GITHUB_OUTPUT
+            fi
+          fi
 
       - name: Instalar dependencias
-        run: npm install --no-audit --no-fund
+        working-directory: ${{ steps.set-dir.outputs.workdir }}
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Ejecutar evaluación según horario guardado en Firebase y enviar a Telegram
+        working-directory: ${{ steps.set-dir.outputs.workdir }}
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
