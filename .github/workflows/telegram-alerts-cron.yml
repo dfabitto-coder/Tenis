@@ -12,7 +12,7 @@ on:
       email:
         description: 'Tu correo registrado en la app'
         required: true
-        default: 'd.fabitto@gmail.com' # <--- CAMBIA ESTO POR TU CORREO REAL
+        default: 'jifb@live.com' # <--- CAMBIA ESTO POR TU CORREO REAL
 
 jobs:
   check-tennis-odds:
