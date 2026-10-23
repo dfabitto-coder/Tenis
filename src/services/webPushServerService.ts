@@ -423,6 +423,7 @@ export async function fetchOddsEventsWithQuotaProtection(customApiKey?: string):
 export interface ApostarPickSummary {
   matchId: string;
   tournament: string;
+  matchTime: string;
   playerName: string;
   opponentName: string;
   bookmaker: string;
@@ -433,6 +434,101 @@ export interface ApostarPickSummary {
   kellyPercent: number;
   isDoubleSignal: boolean;
   riskMode: string;
+}
+
+function formatMatchTimeForApp(
+  isoDate?: string,
+  scheduledFallback: string = 'Hoy',
+  timeZone: string = 'America/Bogota'
+): string {
+  if (scheduledFallback.includes('Pospuesto') || scheduledFallback.includes('Lluvia')) {
+    return 'Pospuesto • Pospuesto / Lluvia (A la espera de reanudación)';
+  }
+
+  if (!isoDate) {
+    return `Hoy • ${scheduledFallback} (Tu hora local)`;
+  }
+
+  try {
+    const matchDate = new Date(isoDate);
+    if (isNaN(matchDate.getTime())) {
+      return `Hoy • ${scheduledFallback} (Tu hora local)`;
+    }
+
+    const now = new Date();
+    const diffMs = matchDate.getTime() - now.getTime();
+    const diffMins = Math.round(diffMs / (1000 * 60));
+    const diffHours = Math.round(diffMs / (1000 * 60 * 60));
+
+    let localTime = scheduledFallback;
+    try {
+      localTime = matchDate.toLocaleTimeString('es-CO', {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      localTime = matchDate.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    const dateKeyInTz = (d: Date) => {
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone,
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(d);
+      } catch {
+        return d.toDateString();
+      }
+    };
+
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const matchDayKey = dateKeyInTz(matchDate);
+    const isToday = matchDayKey === dateKeyInTz(now);
+    const isTomorrow = matchDayKey === dateKeyInTz(tomorrow);
+
+    let day = 'Hoy';
+    if (isToday) {
+      day = 'Hoy';
+    } else if (isTomorrow) {
+      day = 'Mañana';
+    } else {
+      try {
+        day = matchDate.toLocaleDateString('es-ES', {
+          timeZone,
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+        });
+      } catch {
+        day = matchDate.toLocaleDateString('es-ES', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+        });
+      }
+    }
+    day = day.charAt(0).toUpperCase() + day.slice(1);
+
+    let countdown: string | null = null;
+    if (diffMs > 0) {
+      if (diffMins < 60) {
+        countdown = `Comienza en ${diffMins} min`;
+      } else if (diffHours < 24) {
+        countdown = `En ${diffHours} ${diffHours === 1 ? 'hora' : 'horas'}`;
+      }
+    }
+
+    const baseDisplay = `${day} • ${localTime} (Tu hora local)`;
+    return countdown ? `${baseDisplay} • ${countdown}` : baseDisplay;
+  } catch {
+    return `Hoy • ${scheduledFallback} (Tu hora local)`;
+  }
 }
 
 async function loadActiveUserScheduleAndProfile(): Promise<any | null> {
@@ -698,10 +794,10 @@ export async function runCronCheckOddsAndNotify(options?: {
   const { events: externalEvents, remaining, used, fromCache } =
     await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey);
 
-  // 5. Fetch active matches from ESPN (including scheduled and live matches, matching the app's Semáforo table)
+  // 5. Fetch upcoming matches from ESPN and strictly filter pre-match (exclude live and finished matches)
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
   const basePool = allRawMatches.length > 0 ? allRawMatches : INITIAL_REAL_MATCHES;
-  const rawMatches = basePool.filter((m) => m.status !== 'finished');
+  const rawMatches = basePool.filter((m) => m.status !== 'live' && m.status !== 'finished');
 
   // 6. Resolve user's Risk Profile, Semaphore Thresholds, Weights & Bankroll from Firestore
   const referenceRisk: RiskProfileSettings =
@@ -792,9 +888,16 @@ export async function runCronCheckOddsAndNotify(options?: {
 
       const rec = comparison.recommendedPick;
       if (rec && rec.status === 'APOSTAR' && rec.satisfiesActiveProfile !== false) {
+        const userTz = pushSettings.userTimeZone || 'America/Bogota';
+        const matchTime = formatMatchTimeForApp(
+          match.isoDate,
+          match.scheduledTime || 'Hoy',
+          userTz
+        );
         picks.push({
           matchId: match.id,
           tournament: match.tournament,
+          matchTime,
           playerName: rec.playerName,
           opponentName: rec.opponentName,
           bookmaker: rec.bookmaker,
@@ -831,6 +934,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n\n` +
           `🎾 <b>Partido:</b> ${pick.playerName} vs ${pick.opponentName}\n` +
           `🏆 <b>Torneo:</b> ${pick.tournament || 'ATP / WTA Tour'}\n` +
+          `🕒 <b>Hora:</b> ${pick.matchTime || 'Hoy • Próximamente (Tu hora local)'}\n` +
           `🛡️ <b>Perfil de Riesgo:</b> ${pick.riskMode || 'Value Puro'}\n\n` +
           `━━━━━━━━━━━━━━━━━━━━━\n` +
           `🎯 <b>Selección:</b> <b>${pick.playerName}</b>\n` +

@@ -46,6 +46,7 @@ export interface TelegramApostarPick {
   playerName: string;
   opponentName: string;
   tournament: string;
+  matchTime?: string;
   bookmaker: string;
   odd: number;
   appProb: number;
@@ -65,10 +66,12 @@ export function formatTelegramApostarMessage(
     : `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n`;
 
   const mode = pick.riskMode || 'Value Puro';
+  const matchTimeDisplay = pick.matchTime || 'Hoy • Próximamente (Tu hora local)';
 
   return `${header}
 🎾 <b>Partido:</b> ${pick.playerName} vs ${pick.opponentName}
 🏆 <b>Torneo:</b> ${pick.tournament || 'ATP / WTA Tour'}
+🕒 <b>Hora:</b> ${matchTimeDisplay}
 🛡️ <b>Perfil de Riesgo:</b> ${mode}
 
 ━━━━━━━━━━━━━━━━━━━━━
@@ -140,10 +143,16 @@ export async function sendTelegramTestAlert(config?: TelegramConfig): Promise<{
   error?: string;
 }> {
   const activeCfg = config || loadTelegramConfig();
+  const sampleDate = new Date(Date.now() + 2 * 60 * 60 * 1000);
+  const sampleLocalTime = sampleDate.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   const testPick: TelegramApostarPick = {
     playerName: 'Carlos Alcaraz',
     opponentName: 'Daniil Medvedev',
     tournament: 'ATP Masters 1000',
+    matchTime: `Hoy • ${sampleLocalTime} (Tu hora local) • En 2 horas`,
     bookmaker: 'Pinnacle',
     odd: 1.85,
     appProb: 61.2,
