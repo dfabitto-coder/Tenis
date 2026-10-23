@@ -2,9 +2,6 @@ name: Alertas Automáticas Tenis (Telegram 24/7)
 
 on:
   schedule:
-    # Se despierta cada 5 minutos y verifica en Firebase Firestore si la hora y minuto actual (HH:MM)
-    # alcanzó alguno de los horarios que elegiste en la aplicación y aún no fue enviado hoy.
-    # Si no coincide o ya se envió en ese horario, termina en 1 segundo consumiendo 0 peticiones de API.
     - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
@@ -12,6 +9,10 @@ on:
         description: 'Forzar revisión inmediata ignorando el filtro de horario'
         required: false
         default: 'true'
+      email:
+        description: 'Tu correo registrado en la app'
+        required: true
+        default: 'd.fabitto@gmail.com' # <--- CAMBIA ESTO POR TU CORREO REAL
 
 jobs:
   check-tennis-odds:
@@ -41,21 +42,24 @@ jobs:
             else
               echo "workdir=." >> $GITHUB_OUTPUT
             fi
-          fi
 
       - name: Instalar dependencias
         working-directory: ${{ steps.set-dir.outputs.workdir }}
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Ejecutar evaluación según horario guardado en Firebase y enviar a Telegram
+      - name: Ejecutar evaluación y enviar a Telegram
         working-directory: ${{ steps.set-dir.outputs.workdir }}
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # AÑADIMOS LAS LLAVES DE FIREBASE AQUÍ PARA QUE EL SCRIPT PUEDA LEER TUS DATOS
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
+          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force }}" = "true" ]; then
-            npx tsx scripts/run-scheduled-check.ts --force
+            npx tsx scripts/run-scheduled-check.ts --force --email="${{ github.event.inputs.email }}"
           else
-            npx tsx scripts/run-scheduled-check.ts
+            npx tsx scripts/run-scheduled-check.ts --email="${{ github.event.inputs.email }}"
           fi
