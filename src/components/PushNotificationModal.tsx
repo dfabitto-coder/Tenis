@@ -76,13 +76,15 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
 
   const handleFrequencyChange = (freq: number) => {
     const newHours = defaultHoursForFrequency(freq);
+    const nowMs = Date.now();
     onUpdateSettings({
       ...settings,
       enabled: true,
       checkFrequency: freq,
       checkHours: newHours,
       userTimeZone: detectedTimeZone,
-      scheduleUpdatedAt: new Date().toISOString(),
+      scheduleUpdatedAt: new Date(nowMs).toISOString(),
+      clientUpdatedAtMs: nowMs,
       lastExecutedSlots: {},
     });
   };
@@ -90,12 +92,14 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
   const handleHourChange = (index: number, newTime: string) => {
     const updated = [...currentHours];
     updated[index] = newTime;
+    const nowMs = Date.now();
     onUpdateSettings({
       ...settings,
       enabled: true,
       checkHours: updated,
       userTimeZone: detectedTimeZone,
-      scheduleUpdatedAt: new Date().toISOString(),
+      scheduleUpdatedAt: new Date(nowMs).toISOString(),
+      clientUpdatedAtMs: nowMs,
       lastExecutedSlots: {},
     });
   };
@@ -472,13 +476,15 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
           </div>
           <button
             onClick={() => {
+              const nowMs = Date.now();
               const updatedSettings = {
                 ...settings,
                 enabled: true,
                 checkFrequency: currentFrequency,
                 checkHours: currentHours.slice(0, currentFrequency),
                 userTimeZone: detectedTimeZone,
-                scheduleUpdatedAt: new Date().toISOString(),
+                scheduleUpdatedAt: new Date(nowMs).toISOString(),
+                clientUpdatedAtMs: nowMs,
                 lastExecutedSlots: {},
               };
               if (typeof window !== 'undefined') {

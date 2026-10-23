@@ -3,7 +3,12 @@ import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from './src/utils/supervisedEngine.js';
-import { fetchUpcomingMatchesFromEspnDirect } from './src/services/espnLiveService.js';
+import {
+  fetchUpcomingMatchesFromEspnDirect,
+  getRealNowMs,
+  updateRealClockFromClient,
+  updateRealClockFromHeader,
+} from './src/services/espnLiveService.js';
 import { ModelWeights, TennisMatch, PlayerProfile, CourtConditions } from './src/types/tennis.js';
 import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './src/services/playerStatsService.js';
 import {
@@ -107,7 +112,7 @@ export interface FinishedMatchResult {
 async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[]; finishedResults: FinishedMatchResult[] }> {
   try {
     const pad2 = (n: number) => String(n).padStart(2, '0');
-    const now = new Date();
+    const now = new Date(getRealNowMs());
     const d0 = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}`;
     const y1 = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const d1 = `${y1.getUTCFullYear()}${pad2(y1.getUTCMonth() + 1)}${pad2(y1.getUTCDate())}`;
@@ -122,6 +127,13 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
       getLiveEspnRankingsMap().catch(() => new Map()),
     ]);
 
+    updateRealClockFromHeader(
+      atpDefRes?.headers?.get('date') ||
+        wtaDefRes?.headers?.get('date') ||
+        atpTodayRes?.headers?.get('date') ||
+        wtaTodayRes?.headers?.get('date')
+    );
+
     const atpTodayData = atpTodayRes && atpTodayRes.ok ? await atpTodayRes.json() : null;
     const atpYestData = atpYestRes && atpYestRes.ok ? await atpYestRes.json() : null;
     const atpDefData = atpDefRes && atpDefRes.ok ? await atpDefRes.json() : null;
@@ -133,7 +145,7 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
     const recentFinishedResults: FinishedMatchResult[] = [];
     const seenFinishedCompetitionIds = new Set<string>();
     const tourneyLoadsMap = new Map<string, { matches: number; sets: number; hours: number }>();
-    const nowTimestamp = Date.now();
+    const nowTimestamp = getRealNowMs();
 
     const processEvents = (events: any[], defaultTour: string) => {
       events?.forEach((ev: any) => {
@@ -849,39 +861,22 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
 
     const key = normalizeSyncKey(syncKey);
     const now = new Date().toISOString();
+    const serverSavedAtMs = Date.now();
 
-    // 1. Try Firebase Firestore persistent database first
-    if (isFirebaseConfigured()) {
-      try {
-        const ok = await saveProfileToFirebase({
-          syncKey: key,
-          weights,
-          feedbackLogs,
-          matchFeedbacks,
-          pushSettings,
-          bankroll,
-          riskSettings,
-          semaphoreThresholds,
-          lastSyncedAt: now,
-        });
-
-        if (ok) {
-          return res.json({
-            success: true,
-            storage: 'firebase',
-            message: 'Configuración y aprendizaje guardados en Firebase Firestore con éxito.',
-            syncKey: key,
-            syncedAt: now,
-            totalLogs: (feedbackLogs || []).length,
-            weights,
-          });
-        }
-      } catch (err) {
-        console.warn('[Server Save] Error guardando en Firebase, recurriendo a archivo local:', err);
-      }
+    if (pushSettings?.clientUpdatedAtMs) {
+      updateRealClockFromClient(pushSettings.clientUpdatedAtMs);
     }
 
-    // 2. Fallback to local server JSON database
+    const enrichedPushSettings = pushSettings
+      ? {
+          ...pushSettings,
+          serverSavedAtMs,
+          scheduleUpdatedAt: now,
+          lastExecutedSlots: pushSettings.lastExecutedSlots ?? {},
+        }
+      : undefined;
+
+    // 1. Update local server JSON database first so local cache is always in sync
     const db = getCloudSyncDB();
     const existingRecord = db[key] || {};
     const existingLogs: any[] = Array.isArray(existingRecord.feedbackLogs) ? existingRecord.feedbackLogs : [];
@@ -926,20 +921,43 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
       weights: safeWeights,
       feedbackLogs: mergedLogs,
       matchFeedbacks: mergedFeedbacks,
-      pushSettings: pushSettings || existingRecord.pushSettings,
+      pushSettings: enrichedPushSettings || existingRecord.pushSettings,
       bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
       riskSettings: riskSettings || existingRecord.riskSettings,
       semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
       lastSyncedAt: now,
+      updatedAt: now,
       createdAt: existingRecord.createdAt || now,
     };
 
     saveCloudSyncDB(db);
 
+    // 2. Also save to Firebase Firestore persistent database
+    let savedToFirebase = false;
+    if (isFirebaseConfigured()) {
+      try {
+        savedToFirebase = await saveProfileToFirebase({
+          syncKey: key,
+          weights: safeWeights,
+          feedbackLogs: mergedLogs,
+          matchFeedbacks: mergedFeedbacks,
+          pushSettings: enrichedPushSettings,
+          bankroll,
+          riskSettings,
+          semaphoreThresholds,
+          lastSyncedAt: now,
+        });
+      } catch (err) {
+        console.warn('[Server Save] Error guardando en Firebase, conservando respaldo local:', err);
+      }
+    }
+
     res.json({
       success: true,
-      storage: 'local_file',
-      message: 'Configuración y aprendizaje guardados en archivo con éxito.',
+      storage: savedToFirebase ? 'firebase' : 'local_file',
+      message: savedToFirebase
+        ? 'Configuración y aprendizaje guardados en Firebase Firestore con éxito.'
+        : 'Configuración y aprendizaje guardados en archivo con éxito.',
       syncKey: key,
       syncedAt: now,
       totalLogs: mergedLogs.length,
@@ -1120,7 +1138,7 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
 
-    // Background 1-minute scheduler to trigger Telegram alerts at any exact HH:MM configured in Firebase
+    // Background 15-second scheduler to trigger Telegram alerts at any exact HH:MM configured in Firebase
     setInterval(() => {
       runCronCheckOddsAndNotify({
         forceResendAlreadyNotified: false,
@@ -1128,7 +1146,7 @@ async function startServer() {
       }).catch((err) => {
         console.warn('[Background Scheduler] Warning:', err?.message || err);
       });
-    }, 60 * 1000);
+    }, 15 * 1000);
   });
 }
 

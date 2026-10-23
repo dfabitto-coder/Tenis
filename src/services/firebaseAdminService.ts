@@ -130,13 +130,21 @@ export async function saveProfileToFirebase(profile: UserSyncProfile): Promise<b
       }
     }
 
+    const incomingPush = profile.pushSettings
+      ? {
+          ...(existing?.pushSettings || {}),
+          ...profile.pushSettings,
+          lastExecutedSlots: profile.pushSettings.lastExecutedSlots ?? {},
+        }
+      : existing?.pushSettings || {};
+
     const payload = {
       syncKey,
       docId,
       weights: finalWeights,
       feedbackLogs: finalLogs,
       matchFeedbacks: finalFeedbacks,
-      pushSettings: profile.pushSettings || existing?.pushSettings || {},
+      pushSettings: incomingPush,
       bankroll: typeof profile.bankroll === 'number' ? profile.bankroll : (existing?.bankroll ?? 1000),
       riskSettings: profile.riskSettings || existing?.riskSettings || {},
       semaphoreThresholds: profile.semaphoreThresholds || existing?.semaphoreThresholds || {},
@@ -145,7 +153,7 @@ export async function saveProfileToFirebase(profile: UserSyncProfile): Promise<b
       createdAt: existing?.createdAt || now,
     };
 
-    await docRef.set(payload, { merge: true });
+    await docRef.set(payload);
     return true;
   } catch (err: any) {
     console.error('[Firebase Admin] Error guardando documento:', err?.message || err);

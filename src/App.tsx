@@ -447,18 +447,23 @@ export default function App() {
             }
             if (res.pushSettings) {
               setPushSettings((prev) => {
+                const localClientMs = Number(prev.clientUpdatedAtMs || 0);
+                const cloudClientMs = Number(res.pushSettings?.clientUpdatedAtMs || 0);
                 const localTs = prev.scheduleUpdatedAt ? Date.parse(prev.scheduleUpdatedAt) : 0;
                 const cloudTs = res.pushSettings?.scheduleUpdatedAt
                   ? Date.parse(res.pushSettings.scheduleUpdatedAt)
                   : 0;
-                const merged =
-                  localTs > cloudTs
-                    ? prev
-                    : {
-                        ...prev,
-                        ...res.pushSettings,
-                        enabled: res.pushSettings?.enabled !== undefined ? Boolean(res.pushSettings.enabled) : true,
-                      };
+                const keepLocal =
+                  localClientMs > 0 || cloudClientMs > 0
+                    ? localClientMs > cloudClientMs
+                    : localTs > cloudTs;
+                const merged = keepLocal
+                  ? prev
+                  : {
+                      ...prev,
+                      ...res.pushSettings,
+                      enabled: res.pushSettings?.enabled !== undefined ? Boolean(res.pushSettings.enabled) : true,
+                    };
                 try {
                   localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(merged));
                   localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(merged));
@@ -478,10 +483,14 @@ export default function App() {
   }, []);
 
   const handleUpdatePushSettings = useCallback((newSettings: PushNotificationSettings) => {
+    const nowMs = newSettings.clientUpdatedAtMs || Date.now();
     const stampedSettings: PushNotificationSettings = {
       ...newSettings,
-      scheduleUpdatedAt: newSettings.scheduleUpdatedAt || new Date().toISOString(),
+      clientUpdatedAtMs: nowMs,
+      scheduleUpdatedAt: newSettings.scheduleUpdatedAt || new Date(nowMs).toISOString(),
+      lastExecutedSlots: newSettings.lastExecutedSlots ?? {},
     };
+    pushSettingsRef.current = stampedSettings;
     setPushSettings(stampedSettings);
     if (typeof window !== 'undefined') {
       try {
@@ -510,11 +519,14 @@ export default function App() {
     }
   }, [pushSettings]);
 
-  // Precision minute-by-minute schedule watcher while app is open
+  const isRunningScheduledCheckRef = useRef<boolean>(false);
+
+  // Precision schedule watcher while app is open
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
     const checkScheduledMinute = async () => {
+      if (isRunningScheduledCheckRef.current) return;
       const curPush = pushSettingsRef.current;
       if (curPush.enabled === false) return;
 
@@ -523,7 +535,7 @@ export default function App() {
       const now = new Date();
       const curMinutes = now.getHours() * 60 + now.getMinutes();
       const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const scheduleVer = curPush.scheduleUpdatedAt || 'v1';
+      const scheduleVer = String(curPush.clientUpdatedAtMs || curPush.scheduleUpdatedAt || 'v1');
 
       for (const slot of activeHours) {
         const [hStr, mStr] = String(slot || '').trim().split(':');
@@ -536,14 +548,36 @@ export default function App() {
         if (diff >= 0 && diff <= 30) {
           const clientSlotKey = `acepredict_slot_exec_${todayStr}_${slot}_${scheduleVer}`;
           if (!localStorage.getItem(clientSlotKey)) {
-            localStorage.setItem(clientSlotKey, '1');
+            isRunningScheduledCheckRef.current = true;
             try {
-              await fetch('/api/cron/check-odds?automated=1', {
+              const res = await fetch('/api/cron/check-odds?automated=1', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ automated: true }),
+                body: JSON.stringify({
+                  automated: true,
+                  clientNowMs: Date.now(),
+                  pushSettings: curPush,
+                  riskSettings,
+                  semaphoreThresholds,
+                  weights: weightsRef.current,
+                  bankroll,
+                }),
               });
-            } catch {}
+              if (res.ok) {
+                const data = await res.json().catch(() => null);
+                if (data && data.success && !data.skippedBySchedule) {
+                  localStorage.setItem(clientSlotKey, '1');
+                  if (data.notificationsSent > 0) {
+                    showToast(
+                      `📲 Alerta programada (${slot}) enviada a Telegram (${data.notificationsSent} partido(s) 🟢 APOSTAR)`
+                    );
+                  }
+                }
+              }
+            } catch {
+            } finally {
+              isRunningScheduledCheckRef.current = false;
+            }
           }
           break;
         }
@@ -551,9 +585,9 @@ export default function App() {
     };
 
     checkScheduledMinute();
-    const timer = setInterval(checkScheduledMinute, 20 * 1000);
+    const timer = setInterval(checkScheduledMinute, 10 * 1000);
     return () => clearInterval(timer);
-  }, [pushSettings]);
+  }, [pushSettings, riskSettings, semaphoreThresholds, bankroll, showToast]);
 
   // Automatic Machine-Learning Validation from finished official results across ALL predicted matches
   const autoValidateWithResults = useCallback(

@@ -2,7 +2,7 @@ import webpush from 'web-push';
 import fs from 'fs';
 import path from 'path';
 import { getAdminFirestore, isFirebaseConfigured, syncKeyToDocId, loadProfileFromFirebase } from './firebaseAdminService.js';
-import { fetchUpcomingMatchesFromEspnDirect } from './espnLiveService.js';
+import { fetchUpcomingMatchesFromEspnDirect, getRealNowMs, updateRealClockFromClient } from './espnLiveService.js';
 import { computeMatchPrediction, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
   buildMatchOddsComparison,
@@ -439,7 +439,8 @@ export interface ApostarPickSummary {
 function formatMatchTimeForApp(
   isoDate?: string,
   scheduledFallback: string = 'Hoy',
-  timeZone: string = 'America/Bogota'
+  timeZone: string = 'America/Bogota',
+  referenceNowMs?: number
 ): string {
   if (scheduledFallback.includes('Pospuesto') || scheduledFallback.includes('Lluvia')) {
     return 'Pospuesto • Pospuesto / Lluvia (A la espera de reanudación)';
@@ -455,7 +456,7 @@ function formatMatchTimeForApp(
       return `Hoy • ${scheduledFallback} (Tu hora local)`;
     }
 
-    const now = new Date();
+    const now = new Date(referenceNowMs ?? getRealNowMs());
     const diffMs = matchDate.getTime() - now.getTime();
     const diffMins = Math.round(diffMs / (1000 * 60));
     const diffHours = Math.round(diffMs / (1000 * 60 * 60));
@@ -573,7 +574,12 @@ async function loadActiveUserScheduleAndProfile(): Promise<any | null> {
 
   if (candidates.length === 0) return null;
 
-  // Prefer profiles that have pushSettings.checkHours configured, sorted by newest scheduleUpdatedAt / updatedAt / lastSyncedAt
+  // Prefer profiles that have pushSettings.checkHours configured, sorted by newest clientUpdatedAtMs / serverSavedAtMs / scheduleUpdatedAt
+  const getProfileClientMs = (p: any): number => {
+    const cMs = Number(p?.pushSettings?.clientUpdatedAtMs || 0);
+    return !isNaN(cMs) && cMs > 0 ? cMs : 0;
+  };
+
   const getProfileTimestamp = (p: any): number => {
     const tStr =
       p?.pushSettings?.scheduleUpdatedAt ||
@@ -590,7 +596,11 @@ async function loadActiveUserScheduleAndProfile(): Promise<any | null> {
   );
 
   const pool = withSchedule.length > 0 ? withSchedule : candidates;
-  pool.sort((a, b) => getProfileTimestamp(b) - getProfileTimestamp(a));
+  pool.sort((a, b) => {
+    const clientDiff = getProfileClientMs(b) - getProfileClientMs(a);
+    if (clientDiff !== 0) return clientDiff;
+    return getProfileTimestamp(b) - getProfileTimestamp(a);
+  });
   return pool[0];
 }
 
@@ -623,11 +633,15 @@ async function markScheduleSlotExecuted(
           db[key].pushSettings = updatedPush;
           fs.writeFileSync(p, JSON.stringify(db, null, 2), 'utf-8');
         }
+        if (db['d.fabitto@gmail.com']) {
+          db['d.fabitto@gmail.com'].pushSettings = updatedPush;
+          fs.writeFileSync(p, JSON.stringify(db, null, 2), 'utf-8');
+        }
       }
     } catch {}
   }
 
-  // Persist to Firebase Firestore so subsequent 5-min ticks skip this already-executed HH:MM slot
+  // Persist to Firebase Firestore so subsequent ticks skip this already-executed HH:MM slot
   if (isFirebaseConfigured()) {
     try {
       const db = getAdminFirestore();
@@ -652,14 +666,17 @@ async function markScheduleSlotExecuted(
   }
 }
 
-function getCurrentTimeInTimeZone(timeZone: string): {
+function getCurrentTimeInTimeZone(
+  timeZone: string,
+  referenceNowMs?: number
+): {
   hour: number;
   minute: number;
   totalMinutes: number;
   dateStr: string;
   formattedTime: string;
 } {
-  const now = new Date();
+  const now = new Date(referenceNowMs ?? getRealNowMs());
   let hour = now.getUTCHours();
   let minute = now.getUTCMinutes();
   let year = String(now.getUTCFullYear());
@@ -706,7 +723,11 @@ export async function runCronCheckOddsAndNotify(options?: {
   targetEndpoint?: string;
   overrideRiskSettings?: RiskProfileSettings;
   overrideSemaphoreThresholds?: SemaphoreThresholds;
+  overridePushSettings?: any;
+  overrideWeights?: ModelWeights;
+  overrideBankroll?: number;
   overrideApiKey?: string;
+  clientNowMs?: number;
 }): Promise<{
   success: boolean;
   skippedBySchedule?: boolean;
@@ -722,15 +743,53 @@ export async function runCronCheckOddsAndNotify(options?: {
   fromOddsCache: boolean;
   message: string;
 }> {
-  const nowIso = new Date().toISOString();
+  if (options?.clientNowMs) {
+    updateRealClockFromClient(options.clientNowMs);
+  }
 
-  // 1. Load active user profile and schedule from Firebase Firestore
+  // 1. Load active user profile and schedule from Firebase Firestore / local cache
   const cloudProfile = await loadActiveUserScheduleAndProfile();
-  const pushSettings = cloudProfile?.pushSettings || {};
+  const pushSettings = {
+    ...(cloudProfile?.pushSettings || {}),
+    ...(options?.overridePushSettings || {}),
+  };
+
+  // Compute accurate real-world time in case VM clock is skewed relative to user's device clock
+  let effectiveNowMs = options?.clientNowMs || getRealNowMs();
+  if (
+    !options?.clientNowMs &&
+    pushSettings.clientUpdatedAtMs &&
+    pushSettings.serverSavedAtMs
+  ) {
+    const offset = Number(pushSettings.clientUpdatedAtMs) - Number(pushSettings.serverSavedAtMs);
+    if (!isNaN(offset)) {
+      effectiveNowMs = Date.now() + offset;
+      updateRealClockFromClient(effectiveNowMs);
+    }
+  }
+
+  const nowIso = new Date(effectiveNowMs).toISOString();
   let matchedSlot: string | undefined = undefined;
 
   // 2. If invoked by automated tick, verify if current HH:MM matches any configured schedule slot not yet executed today
   if (options?.checkScheduleWindow && !options?.forceResendAlreadyNotified) {
+    if (pushSettings.enabled === false) {
+      return {
+        success: true,
+        skippedBySchedule: true,
+        timestamp: nowIso,
+        matchesScanned: 0,
+        subscribersCount: 1,
+        apostarCount: 0,
+        apostarPicks: [],
+        notificationsSent: 0,
+        requestsRemaining: null,
+        requestsUsed: null,
+        fromOddsCache: true,
+        message: 'Alertas automáticas desactivadas por el usuario.',
+      };
+    }
+
     const freq = Number(pushSettings.checkFrequency || 3);
     const rawHours: string[] =
       Array.isArray(pushSettings.checkHours) && pushSettings.checkHours.length > 0
@@ -740,9 +799,11 @@ export async function runCronCheckOddsAndNotify(options?: {
     const userTz = pushSettings.userTimeZone || 'America/Bogota';
 
     const { totalMinutes: currentTotalMinutes, dateStr: todayDateStr, formattedTime } =
-      getCurrentTimeInTimeZone(userTz);
+      getCurrentTimeInTimeZone(userTz, effectiveNowMs);
 
-    const scheduleVersion = pushSettings.scheduleUpdatedAt || 'v1';
+    const scheduleVersion = String(
+      pushSettings.clientUpdatedAtMs || pushSettings.scheduleUpdatedAt || 'v1'
+    );
     const lastExecutedSlots: Record<string, string> = pushSettings.lastExecutedSlots || {};
 
     for (const rawSlot of activeHours) {
@@ -760,7 +821,11 @@ export async function runCronCheckOddsAndNotify(options?: {
       const slotToken = `${todayDateStr}_${slotStr}_${scheduleVersion}`;
       if (diffMinutes >= 0 && diffMinutes <= 90 && lastExecutedSlots[slotStr] !== slotToken) {
         matchedSlot = slotStr;
-        await markScheduleSlotExecuted(cloudProfile, slotStr, slotToken);
+        const mergedProfile = {
+          ...(cloudProfile || { syncKey: 'd.fabitto@gmail.com' }),
+          pushSettings,
+        };
+        await markScheduleSlotExecuted(mergedProfile, slotStr, slotToken);
         break;
       }
     }
@@ -796,8 +861,13 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   // 5. Fetch upcoming matches from ESPN and strictly filter pre-match (exclude live and finished matches)
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
-  const basePool = allRawMatches.length > 0 ? allRawMatches : INITIAL_REAL_MATCHES;
-  const rawMatches = basePool.filter((m) => m.status !== 'live' && m.status !== 'finished');
+  const upcomingEspnMatches = allRawMatches.filter(
+    (m) => m.status !== 'live' && m.status !== 'finished'
+  );
+  const rawMatches =
+    upcomingEspnMatches.length > 0
+      ? upcomingEspnMatches
+      : INITIAL_REAL_MATCHES.filter((m) => m.status !== 'live' && m.status !== 'finished');
 
   // 6. Resolve user's Risk Profile, Semaphore Thresholds, Weights & Bankroll from Firestore
   const referenceRisk: RiskProfileSettings =
@@ -808,15 +878,22 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   const referenceSemaphore: SemaphoreThresholds =
     options?.overrideSemaphoreThresholds ||
-    (cloudProfile?.semaphoreThresholds && cloudProfile.semaphoreThresholds.greenMinEdge !== undefined
+    (cloudProfile?.semaphoreThresholds &&
+    (cloudProfile.semaphoreThresholds.greenEdge !== undefined ||
+      cloudProfile.semaphoreThresholds.greenMinEdge !== undefined)
       ? cloudProfile.semaphoreThresholds
       : subscriptions[0]?.semaphoreThresholds || DEFAULT_SEMAPHORE_THRESHOLDS);
 
   const referenceWeights: ModelWeights =
-    cloudProfile?.weights || subscriptions[0]?.weights || DEFAULT_MODEL_WEIGHTS;
+    options?.overrideWeights ||
+    cloudProfile?.weights ||
+    subscriptions[0]?.weights ||
+    DEFAULT_MODEL_WEIGHTS;
 
   const referenceBankroll: number =
-    typeof cloudProfile?.bankroll === 'number'
+    typeof options?.overrideBankroll === 'number'
+      ? options.overrideBankroll
+      : typeof cloudProfile?.bankroll === 'number'
       ? cloudProfile.bankroll
       : subscriptions[0]?.bankroll || DEFAULT_BANKROLL;
 
@@ -892,7 +969,8 @@ export async function runCronCheckOddsAndNotify(options?: {
         const matchTime = formatMatchTimeForApp(
           match.isoDate,
           match.scheduledTime || 'Hoy',
-          userTz
+          userTz,
+          effectiveNowMs
         );
         picks.push({
           matchId: match.id,

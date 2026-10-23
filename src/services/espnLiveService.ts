@@ -6,6 +6,31 @@ import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './player
 let cachedRankingsMap: Map<string, { rank: number; points: number; country: string; countryCode: string; headshot?: string }> | null = null;
 let lastRankingsFetch = 0;
 
+// Real-world clock offset to protect against container/VM clock skew
+let realClockOffsetMs = 0;
+let hasSyncedRealClock = false;
+
+export function updateRealClockFromHeader(dateHeader?: string | null): void {
+  if (!dateHeader) return;
+  const parsed = Date.parse(dateHeader);
+  if (!isNaN(parsed) && parsed > 1700000000000) {
+    realClockOffsetMs = parsed - Date.now();
+    hasSyncedRealClock = true;
+  }
+}
+
+export function updateRealClockFromClient(clientMs?: number | string | null): void {
+  const parsed = typeof clientMs === 'string' ? Date.parse(clientMs) : Number(clientMs);
+  if (parsed && !isNaN(parsed) && parsed > 1700000000000) {
+    realClockOffsetMs = parsed - Date.now();
+    hasSyncedRealClock = true;
+  }
+}
+
+export function getRealNowMs(): number {
+  return Date.now() + realClockOffsetMs;
+}
+
 export async function fetchLiveEspnRankings(): Promise<Map<string, { rank: number; points: number; country: string; countryCode: string; headshot?: string }>> {
   const now = Date.now();
   if (cachedRankingsMap && now - lastRankingsFetch < 1000 * 60 * 30) {
@@ -21,6 +46,7 @@ export async function fetchLiveEspnRankings(): Promise<Map<string, { rank: numbe
     ]);
 
     if (atpRes && atpRes.ok) {
+      updateRealClockFromHeader(atpRes.headers.get('date'));
       const atpData = await atpRes.json();
       atpData?.rankings?.[0]?.ranks?.forEach((item: any) => {
         const name = item.athlete?.displayName;
@@ -37,6 +63,7 @@ export async function fetchLiveEspnRankings(): Promise<Map<string, { rank: numbe
     }
 
     if (wtaRes && wtaRes.ok) {
+      updateRealClockFromHeader(wtaRes.headers.get('date'));
       const wtaData = await wtaRes.json();
       wtaData?.rankings?.[0]?.ranks?.forEach((item: any) => {
         const name = item.athlete?.displayName;
@@ -66,7 +93,7 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
 ): Promise<{ matches: TennisMatch[]; finishedResults: FinishedMatchResult[] }> {
   try {
     const pad2 = (n: number) => String(n).padStart(2, '0');
-    const now = new Date();
+    const now = new Date(getRealNowMs());
     const d0 = `${now.getUTCFullYear()}${pad2(now.getUTCMonth() + 1)}${pad2(now.getUTCDate())}`;
     const y1 = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const d1 = `${y1.getUTCFullYear()}${pad2(y1.getUTCMonth() + 1)}${pad2(y1.getUTCDate())}`;
@@ -81,6 +108,13 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
       fetchLiveEspnRankings().catch(() => new Map()),
     ]);
 
+    updateRealClockFromHeader(
+      atpDefRes?.headers?.get('date') ||
+        wtaDefRes?.headers?.get('date') ||
+        atpTodayRes?.headers?.get('date') ||
+        wtaTodayRes?.headers?.get('date')
+    );
+
     const atpTodayData = atpTodayRes && atpTodayRes.ok ? await atpTodayRes.json() : null;
     const atpYestData = atpYestRes && atpYestRes.ok ? await atpYestRes.json() : null;
     const atpDefData = atpDefRes && atpDefRes.ok ? await atpDefRes.json() : null;
@@ -93,7 +127,7 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
     const seenFinishedCompetitionIds = new Set<string>();
     const seenCompetitionsUpcoming = new Set<string>();
     const tourneyLoadsMap = new Map<string, { matches: number; sets: number; hours: number }>();
-    const nowTimestamp = Date.now();
+    const nowTimestamp = getRealNowMs();
 
     const processEvents = (events: any[], defaultTour: string) => {
       events?.forEach((ev: any) => {

@@ -201,6 +201,8 @@ export interface PushNotificationSettings {
   checkHours?: string[];           // Horas del día programadas en formato HH:mm (ej: ["10:00", "16:00", "22:00"])
   userTimeZone?: string;           // Zona horaria del dispositivo del usuario (ej: "America/Bogota")
   scheduleUpdatedAt?: string;      // Timestamp de última modificación de horarios para permitir re-disparo inmediato
+  clientUpdatedAtMs?: number;      // Epoch ms del reloj real del dispositivo al guardar el horario
+  serverSavedAtMs?: number;        // Epoch ms del servidor al persistir el horario
   lastExecutedSlots?: Record<string, string>; // Registro de slots HH:mm ya ejecutados en la fecha actual
 }
 

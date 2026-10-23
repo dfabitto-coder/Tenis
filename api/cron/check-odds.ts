@@ -24,7 +24,11 @@ export default async function handler(req: any, res: any) {
     const targetEndpoint = req.body?.endpoint || (req.query?.endpoint as string) || undefined;
     const overrideRiskSettings = req.body?.riskSettings || undefined;
     const overrideSemaphoreThresholds = req.body?.semaphoreThresholds || undefined;
+    const overridePushSettings = req.body?.pushSettings || undefined;
+    const overrideWeights = req.body?.weights || undefined;
+    const overrideBankroll = typeof req.body?.bankroll === 'number' ? req.body.bankroll : undefined;
     const overrideApiKey = req.body?.apiKey || (req.query?.apiKey as string) || undefined;
+    const clientNowMs = typeof req.body?.clientNowMs === 'number' ? req.body.clientNowMs : undefined;
 
     const result = await runCronCheckOddsAndNotify({
       forceResendAlreadyNotified: forceResend,
@@ -32,7 +36,11 @@ export default async function handler(req: any, res: any) {
       targetEndpoint,
       overrideRiskSettings,
       overrideSemaphoreThresholds,
+      overridePushSettings,
+      overrideWeights,
+      overrideBankroll,
       overrideApiKey,
+      clientNowMs,
     });
 
     return res.status(200).json({
