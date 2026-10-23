@@ -200,6 +200,8 @@ export interface PushNotificationSettings {
   checkFrequency?: number;         // Veces al día a revisar cuotas (ej: 1, 2, 3, 4, 5)
   checkHours?: string[];           // Horas del día programadas en formato HH:mm (ej: ["10:00", "16:00", "22:00"])
   userTimeZone?: string;           // Zona horaria del dispositivo del usuario (ej: "America/Bogota")
+  scheduleUpdatedAt?: string;      // Timestamp de última modificación de horarios para permitir re-disparo inmediato
+  lastExecutedSlots?: Record<string, string>; // Registro de slots HH:mm ya ejecutados en la fecha actual
 }
 
 export interface ApiConfigSettings {

@@ -14,6 +14,7 @@ import {
 } from './src/services/firebaseAdminService.js';
 import checkOddsCronHandler from './api/cron/check-odds.js';
 import pushSubscribeHandler from './api/push/subscribe.js';
+import { runCronCheckOddsAndNotify } from './src/services/webPushServerService.js';
 
 dotenv.config();
 
@@ -1118,6 +1119,16 @@ async function startServer() {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
+
+    // Background 1-minute scheduler to trigger Telegram alerts at any exact HH:MM configured in Firebase
+    setInterval(() => {
+      runCronCheckOddsAndNotify({
+        forceResendAlreadyNotified: false,
+        checkScheduleWindow: true,
+      }).catch((err) => {
+        console.warn('[Background Scheduler] Warning:', err?.message || err);
+      });
+    }, 60 * 1000);
   });
 }
 

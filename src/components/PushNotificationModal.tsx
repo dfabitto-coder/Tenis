@@ -78,9 +78,12 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     const newHours = defaultHoursForFrequency(freq);
     onUpdateSettings({
       ...settings,
+      enabled: true,
       checkFrequency: freq,
       checkHours: newHours,
       userTimeZone: detectedTimeZone,
+      scheduleUpdatedAt: new Date().toISOString(),
+      lastExecutedSlots: {},
     });
   };
 
@@ -89,8 +92,11 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
     updated[index] = newTime;
     onUpdateSettings({
       ...settings,
+      enabled: true,
       checkHours: updated,
       userTimeZone: detectedTimeZone,
+      scheduleUpdatedAt: new Date().toISOString(),
+      lastExecutedSlots: {},
     });
   };
 
@@ -468,9 +474,12 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
             onClick={() => {
               const updatedSettings = {
                 ...settings,
+                enabled: true,
                 checkFrequency: currentFrequency,
                 checkHours: currentHours.slice(0, currentFrequency),
                 userTimeZone: detectedTimeZone,
+                scheduleUpdatedAt: new Date().toISOString(),
+                lastExecutedSlots: {},
               };
               if (typeof window !== 'undefined') {
                 try {

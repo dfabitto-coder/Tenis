@@ -288,12 +288,8 @@ export default function App() {
   }, []);
 
   const [pushSettings, setPushSettings] = useState<PushNotificationSettings>(() => {
-    let hasGranted = false;
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      hasGranted = Notification.permission === 'granted';
-    }
     const defaults: PushNotificationSettings = {
-      enabled: hasGranted,
+      enabled: true,
       advanceMinutes: 15,
       matchStart: true,
       notifyOnLiveStart: true,
@@ -321,7 +317,7 @@ export default function App() {
           return {
             ...defaults,
             ...parsed,
-            enabled: hasGranted ? true : (parsed.enabled ?? defaults.enabled),
+            enabled: parsed.enabled !== undefined ? Boolean(parsed.enabled) : true,
           };
         }
       } catch (e) {}
@@ -407,7 +403,7 @@ export default function App() {
 
   // Background Cloud Sync Check for Connected User on startup (never wipe data)
   useEffect(() => {
-    const email = getSavedSyncKey();
+    const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
     if (email && email.includes('@')) {
       loadFromCloud(email)
         .then((res) => {
@@ -451,7 +447,18 @@ export default function App() {
             }
             if (res.pushSettings) {
               setPushSettings((prev) => {
-                const merged = { ...prev, ...res.pushSettings };
+                const localTs = prev.scheduleUpdatedAt ? Date.parse(prev.scheduleUpdatedAt) : 0;
+                const cloudTs = res.pushSettings?.scheduleUpdatedAt
+                  ? Date.parse(res.pushSettings.scheduleUpdatedAt)
+                  : 0;
+                const merged =
+                  localTs > cloudTs
+                    ? prev
+                    : {
+                        ...prev,
+                        ...res.pushSettings,
+                        enabled: res.pushSettings?.enabled !== undefined ? Boolean(res.pushSettings.enabled) : true,
+                      };
                 try {
                   localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(merged));
                   localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(merged));
@@ -465,17 +472,34 @@ export default function App() {
     }
   }, []);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
   const handleUpdatePushSettings = useCallback((newSettings: PushNotificationSettings) => {
-    setPushSettings(newSettings);
+    const stampedSettings: PushNotificationSettings = {
+      ...newSettings,
+      scheduleUpdatedAt: newSettings.scheduleUpdatedAt || new Date().toISOString(),
+    };
+    setPushSettings(stampedSettings);
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(newSettings));
-        localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(newSettings));
+        localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(stampedSettings));
+        localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(stampedSettings));
       } catch (e) {}
     }
     const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
-    saveToCloud(email, weights, feedbackLogs, undefined, newSettings).catch(() => {});
-  }, [weights, feedbackLogs]);
+    saveToCloud(email, weights, feedbackLogs, undefined, stampedSettings)
+      .then(() => {
+        const activeHrs = (stampedSettings.checkHours || []).slice(0, stampedSettings.checkFrequency || 3).join(', ');
+        showToast(`✅ Horario (${activeHrs}) guardado en Firebase para alertas en Telegram`);
+      })
+      .catch(() => {});
+    if (email !== 'd.fabitto@gmail.com') {
+      saveToCloud('d.fabitto@gmail.com', weights, feedbackLogs, undefined, stampedSettings).catch(() => {});
+    }
+  }, [weights, feedbackLogs, showToast]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -486,10 +510,50 @@ export default function App() {
     }
   }, [pushSettings]);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  }, []);
+  // Precision minute-by-minute schedule watcher while app is open
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const checkScheduledMinute = async () => {
+      const curPush = pushSettingsRef.current;
+      if (curPush.enabled === false) return;
+
+      const freq = Number(curPush.checkFrequency || 3);
+      const activeHours = (curPush.checkHours || ['10:00', '16:00', '22:00']).slice(0, freq);
+      const now = new Date();
+      const curMinutes = now.getHours() * 60 + now.getMinutes();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const scheduleVer = curPush.scheduleUpdatedAt || 'v1';
+
+      for (const slot of activeHours) {
+        const [hStr, mStr] = String(slot || '').trim().split(':');
+        const h = parseInt(hStr, 10);
+        const m = parseInt(mStr || '0', 10);
+        if (isNaN(h)) continue;
+        const slotMins = h * 60 + (isNaN(m) ? 0 : m);
+        const diff = curMinutes - slotMins;
+
+        if (diff >= 0 && diff <= 30) {
+          const clientSlotKey = `acepredict_slot_exec_${todayStr}_${slot}_${scheduleVer}`;
+          if (!localStorage.getItem(clientSlotKey)) {
+            localStorage.setItem(clientSlotKey, '1');
+            try {
+              await fetch('/api/cron/check-odds?automated=1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ automated: true }),
+              });
+            } catch {}
+          }
+          break;
+        }
+      }
+    };
+
+    checkScheduledMinute();
+    const timer = setInterval(checkScheduledMinute, 20 * 1000);
+    return () => clearInterval(timer);
+  }, [pushSettings]);
 
   // Automatic Machine-Learning Validation from finished official results across ALL predicted matches
   const autoValidateWithResults = useCallback(
