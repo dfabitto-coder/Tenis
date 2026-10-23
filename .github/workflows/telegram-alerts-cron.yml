@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       force:
-        description: 'Forzar revisión inmediata ignorando el filtro de horario'
+        description: 'Forzar revisión ignorando la hora'
         required: false
         default: 'true'
       email:
-        description: 'Tu correo registrado en la app'
+        description: 'Tu correo de la app'
         required: true
-        default: 'jifb@live.com' # <--- CAMBIA ESTO POR TU CORREO REAL
+        default: 'jifb@live.com' # <--- PON TU CORREO REAL AQUÍ
 
 jobs:
   check-tennis-odds:
@@ -28,36 +28,28 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Detectar directorio del proyecto
-        id: set-dir
-        run: |
-          if [ -f "package.json" ]; then
-            echo "workdir=." >> $GITHUB_OUTPUT
-          elif [ -f "Tenis-remix-2.0-/package.json" ]; then
-            echo "workdir=Tenis-remix-2.0-" >> $GITHUB_OUTPUT
-          else
-            FOUND_DIR=$(find . -maxdepth 2 -name "package.json" -not -path "*/node_modules/*" | head -n 1 | xargs -r dirname)
-            if [ -n "$FOUND_DIR" ]; then
-              echo "workdir=$FOUND_DIR" >> $GITHUB_OUTPUT
-            else
-              echo "workdir=." >> $GITHUB_OUTPUT
-            fi
-
-      - name: Instalar dependencias
-        working-directory: ${{ steps.set-dir.outputs.workdir }}
-        run: npm install --legacy-peer-deps --no-audit --no-fund
-
-      - name: Ejecutar evaluación y enviar a Telegram
-        working-directory: ${{ steps.set-dir.outputs.workdir }}
+      - name: Instalar dependencias y ejecutar bot
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          # AÑADIMOS LAS LLAVES DE FIREBASE AQUÍ PARA QUE EL SCRIPT PUEDA LEER TUS DATOS
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
           FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
         run: |
+          # 1. Entrar a la carpeta correcta
+          if [ -f "package.json" ]; then
+            cd .
+          elif [ -f "Tenis-remix-2.0-/package.json" ]; then
+            cd Tenis-remix-2.0-
+          else
+            cd "$(find . -maxdepth 2 -name 'package.json' -not -path '*/node_modules/*' | head -n 1 | xargs -r dirname)"
+          fi
+
+          # 2. Instalar dependencias
+          npm install --legacy-peer-deps --no-audit --no-fund
+
+          # 3. Ejecutar la revisión
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force }}" = "true" ]; then
             npx tsx scripts/run-scheduled-check.ts --force --email="${{ github.event.inputs.email }}"
           else
