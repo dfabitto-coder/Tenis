@@ -63,7 +63,7 @@ export function formatTelegramApostarMessage(
   const isTest = options?.isTest === true;
   const header = isTest
     ? `🔔 <b>PRUEBA DE ALERTA: 🟢 APOSTAR</b>\n<i>Tenis • Conexión Exitosa</i>\n`
-    : `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n`;
+    : `🟢 <b>TENIS</b>\n<i>• Alerta Automática</i>\n`;
 
   const mode = pick.riskMode || 'Value Puro';
   const matchTimeDisplay = pick.matchTime || 'Hoy • Próximamente (Tu hora local)';
