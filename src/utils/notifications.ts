@@ -202,7 +202,7 @@ export async function getExistingPushSubscription(): Promise<PushSubscription | 
 
 /**
  * Subscribes the mobile browser/PWA to background Web Push notifications (VAPID)
- * and registers the user's active Risk Profile in Firebase Firestore / server.
+ * and registers the user's active Risk Profile in Upstash Redis / server.
  */
 export async function subscribeDeviceToWebPush(params?: {
   syncKey?: string;

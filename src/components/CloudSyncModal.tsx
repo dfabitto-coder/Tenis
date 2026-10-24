@@ -187,6 +187,15 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   }, [isOpen]);
 
   useEffect(() => {
+    const handleSyncUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ syncedAt?: string }>;
+      setLastSynced(custom.detail?.syncedAt || getLastSyncedTime());
+    };
+    window.addEventListener('upstash-sync-updated', handleSyncUpdated);
+    return () => window.removeEventListener('upstash-sync-updated', handleSyncUpdated);
+  }, []);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       if (email.includes('@')) {
         checkCloudForEmail(email);
@@ -610,16 +619,20 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
           {/* Last sync timestamp */}
           {lastSynced && (
-            <div className="text-center text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-center space-x-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center justify-center space-x-1.5 font-mono">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               <span>
-                Última copia en Upstash:{' '}
-                {new Date(lastSynced).toLocaleDateString([], {
-                  day: 'numeric',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                Última actualización en Upstash:{' '}
+                <strong>
+                  {new Date(lastSynced).toLocaleString('es-ES', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}
+                </strong>
               </span>
             </div>
           )}

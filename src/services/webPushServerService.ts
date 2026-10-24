@@ -629,7 +629,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     updateRealClockFromClient(options.clientNowMs);
   }
 
-  // 1. Load active user profile and schedule from Firebase Firestore / local cache
+  // 1. Load active user profile and schedule from Upstash Redis / local cache
   const cloudProfile = await loadActiveUserScheduleAndProfile();
   const pushSettings = {
     ...(cloudProfile?.pushSettings || {}),
@@ -751,7 +751,7 @@ export async function runCronCheckOddsAndNotify(options?: {
       ? upcomingEspnMatches
       : INITIAL_REAL_MATCHES.filter((m) => m.status !== 'live' && m.status !== 'finished');
 
-  // 6. Resolve user's Risk Profile, Semaphore Thresholds, Weights & Bankroll from Firestore
+  // 6. Resolve user's Risk Profile, Semaphore Thresholds, Weights & Bankroll from Upstash Redis
   const referenceRisk: RiskProfileSettings =
     options?.overrideRiskSettings ||
     (cloudProfile?.riskSettings && cloudProfile.riskSettings.activeMode

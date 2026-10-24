@@ -24,6 +24,7 @@ interface HeaderProps {
   accuracyRate: number;
   totalCalibrations: number;
   activeSyncEmail?: string;
+  lastSyncedAt?: string | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -38,7 +39,16 @@ export const Header: React.FC<HeaderProps> = ({
   accuracyRate,
   totalCalibrations,
   activeSyncEmail,
+  lastSyncedAt,
 }) => {
+  const formattedSyncTime = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : null;
+
   return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0b0f17]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
       <div className="max-w-6xl mx-auto px-2.5 sm:px-6">
@@ -88,20 +98,31 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="hidden sm:inline">Actualizar</span>
             </button>
 
-            {/* Cloud User Profile Pill */}
+            {/* Cloud User Profile Pill (Upstash Redis) */}
             <button
               onClick={onOpenCloudSync}
-              className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-lg text-xs font-medium border transition ${
+              className={`flex items-center space-x-1 sm:space-x-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
                 activeSyncEmail
                   ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
                   : 'bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-200'
               }`}
-              title={activeSyncEmail ? `Perfil en la nube vinculado: ${activeSyncEmail}` : 'Vincular correo para sincronizar perfil en la nube'}
+              title={
+                activeSyncEmail
+                  ? `Upstash Redis activo (${activeSyncEmail})${formattedSyncTime ? ` • Última actualización: ${formattedSyncTime}` : ''}`
+                  : 'Sincronización Upstash Redis'
+              }
             >
               <Cloud className={`w-3.5 h-3.5 shrink-0 ${activeSyncEmail ? 'text-emerald-500' : 'text-slate-400'}`} />
-              <span className="hidden sm:inline max-w-[120px] truncate text-[11px]">
-                {activeSyncEmail || 'Nube'}
-              </span>
+              <div className="flex flex-col items-start leading-none">
+                <span className="max-w-[90px] sm:max-w-[130px] truncate text-[10px] sm:text-[11px] font-bold">
+                  {activeSyncEmail || 'Upstash'}
+                </span>
+                {formattedSyncTime && (
+                  <span className="text-[9px] font-mono text-emerald-600 dark:text-emerald-400/90 mt-0.5">
+                    Últ. act: {formattedSyncTime}
+                  </span>
+                )}
+              </div>
             </button>
 
             {/* PWA Install Button (hidden on very small viewports if not needed) */}

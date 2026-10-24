@@ -47,7 +47,7 @@ import {
   SemaphoreThresholds,
 } from './services/oddsService';
 import { playSuccessChime, playMissChime } from './utils/audioChime';
-import { getSavedSyncKey, saveToCloud, loadFromCloud } from './services/cloudSyncService';
+import { getSavedSyncKey, getLastSyncedTime, saveToCloud, loadFromCloud } from './services/cloudSyncService';
 import { subscribeToNotificationBanners, AppNotificationPayload, triggerNotification, registerServiceWorker } from './utils/notifications';
 import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw } from 'lucide-react';
 
@@ -219,8 +219,26 @@ export default function App() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false);
   const [activeSyncEmail, setActiveSyncEmail] = useState<string>(() => getSavedSyncKey());
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastSyncedTime());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pushBanner, setPushBanner] = useState<AppNotificationPayload | null>(null);
+
+  useEffect(() => {
+    const onSyncUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ syncedAt?: string }>;
+      setLastSyncedAt(custom.detail?.syncedAt || getLastSyncedTime());
+    };
+    const onEmailUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ email?: string }>;
+      setActiveSyncEmail(custom.detail?.email || getSavedSyncKey());
+    };
+    window.addEventListener('upstash-sync-updated', onSyncUpdated);
+    window.addEventListener('upstash-email-updated', onEmailUpdated);
+    return () => {
+      window.removeEventListener('upstash-sync-updated', onSyncUpdated);
+      window.removeEventListener('upstash-email-updated', onEmailUpdated);
+    };
+  }, []);
 
   // Market Odds, Risk Profiles & 1/4 Kelly Value Betting Layer
   const [riskSettings, setRiskSettings] = useState<RiskProfileSettings>(() => loadRiskProfileSettings());
@@ -468,12 +486,15 @@ export default function App() {
                   localStorage.setItem(STORAGE_KEY_PUSH_SETTINGS, JSON.stringify(merged));
                   localStorage.setItem(STORAGE_KEY_PUSH_FALLBACK, JSON.stringify(merged));
                 } catch (e) {}
-                return merged;
-              });
-            }
-          }
-        })
-        .catch(() => {});
+                 return merged;
+               });
+             }
+             if (res.syncedAt) {
+               setLastSyncedAt(res.syncedAt);
+             }
+           }
+         })
+         .catch(() => {});
     }
   }, []);
 
@@ -1545,10 +1566,12 @@ export default function App() {
   );
 
   const handleResetFeedback = useCallback((targetMatch: TennisMatch) => {
+    let nextMatches: TennisMatch[] = [];
     setMatches((prev) => {
       const updated = prev.map((m) =>
         m.id === targetMatch.id ? { ...m, userFeedback: 'pending' as const } : m
       );
+      nextMatches = updated;
       localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(updated));
       return updated;
     });
@@ -1559,10 +1582,22 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
       return updated;
     });
+    const email = getSavedSyncKey();
+    if (email) {
+      const feedbacksMap: Record<string, 'hit' | 'miss' | 'void' | 'pending'> = {};
+      nextMatches.forEach((m) => {
+        if (m.userFeedback && m.userFeedback !== 'pending') {
+          feedbacksMap[m.id] = m.userFeedback;
+        }
+      });
+      feedbacksMap[targetMatch.id] = 'pending';
+      saveToCloud(email, weightsRef.current, feedbackLogsRef.current, feedbacksMap, pushSettingsRef.current).catch(() => {});
+    }
   }, []);
 
   const handleResetWeights = useCallback(() => {
     setWeights(DEFAULT_MODEL_WEIGHTS);
+    saveModelWeights(DEFAULT_MODEL_WEIGHTS);
     setMatches((prev) => {
       const recomputed = prev.map((m) => ({
         ...m,
@@ -1577,12 +1612,18 @@ export default function App() {
       }));
       return sortMatchesByProbability(recomputed);
     });
-    showToast('Pesos restablecidos al vector cuantitativo base.');
+    const email = getSavedSyncKey();
+    if (email) {
+      saveToCloud(email, DEFAULT_MODEL_WEIGHTS, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
+    }
+    showToast('Pesos restablecidos y guardados en Upstash.');
   }, [showToast]);
 
   const handleClearHistory = useCallback(() => {
     setFeedbackLogs([]);
     setWeights(DEFAULT_MODEL_WEIGHTS);
+    saveFeedbackLogs([]);
+    saveModelWeights(DEFAULT_MODEL_WEIGHTS);
     setMatches((prev) =>
       prev.map((m) => ({
         ...m,
@@ -1597,7 +1638,11 @@ export default function App() {
         aiPrediction: computeMatchPrediction(m, DEFAULT_MODEL_WEIGHTS),
       }))
     );
-    showToast('Historial reiniciado.');
+    const email = getSavedSyncKey();
+    if (email) {
+      saveToCloud(email, DEFAULT_MODEL_WEIGHTS, [], {}, pushSettingsRef.current).catch(() => {});
+    }
+    showToast('Historial reiniciado y actualizado en Upstash.');
   }, [showToast]);
 
   const handleImportCalibration = useCallback(
@@ -1625,7 +1670,12 @@ export default function App() {
         return sortMatchesByProbability(recomputed);
       });
 
-      showToast(`Calibración importada con éxito (${data.logs.length} pronósticos y matriz de pesos).`);
+      const email = getSavedSyncKey();
+      if (email) {
+        saveToCloud(email, data.weights, data.logs, undefined, pushSettingsRef.current).catch(() => {});
+      }
+
+      showToast(`Calibración importada y respaldada en Upstash (${data.logs.length} pronósticos).`);
     },
     [showToast]
   );
@@ -1696,7 +1746,15 @@ export default function App() {
   );
 
   const handleUpdateLearningRate = useCallback((lr: number) => {
-    setWeights((prev) => ({ ...prev, learningRate: lr }));
+    setWeights((prev) => {
+      const updated = { ...prev, learningRate: lr };
+      saveModelWeights(updated);
+      const email = getSavedSyncKey();
+      if (email) {
+        saveToCloud(email, updated, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
+      }
+      return updated;
+    });
   }, []);
 
   const totalFeedbackCount = feedbackLogs.length;
@@ -1884,6 +1942,7 @@ export default function App() {
         accuracyRate={accuracyRate}
         totalCalibrations={totalFeedbackCount}
         activeSyncEmail={activeSyncEmail}
+        lastSyncedAt={lastSyncedAt}
       />
 
       {/* Main Container */}
@@ -1899,6 +1958,7 @@ export default function App() {
           onExportJSON={() => exportCalibrationJSON(weights, feedbackLogs, accuracyRate)}
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+          lastSyncedAt={lastSyncedAt}
         />
 
         {/* Live 1-Minute Background Auto-Update Bar (Request 5 & 4) */}
@@ -2206,7 +2266,15 @@ export default function App() {
             oddsMap={oddsMap}
             bankroll={bankroll}
             apiKey={oddsApiKey}
-            onUpdateBankroll={(newBank) => setBankroll(newBank)}
+            onUpdateBankroll={(newBank) => {
+              setBankroll(newBank);
+              const email = getSavedSyncKey();
+              if (email) {
+                saveToCloud(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current)
+                  .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
+                  .catch(() => {});
+              }
+            }}
             onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
             onRefreshOdds={fetchOddsForCurrentMatches}
             isLoading={isLoadingOdds}

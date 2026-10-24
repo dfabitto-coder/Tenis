@@ -47,13 +47,17 @@ const STORAGE_LAST_SYNCED = 'acepredict_cloud_last_synced';
 const STORAGE_OFFLINE_BACKUP = 'acepredict_cloud_local_snapshot';
 
 export function getSavedSyncKey(): string {
-  if (typeof window === 'undefined') return '';
-  return localStorage.getItem(STORAGE_SYNC_KEY) || '';
+  if (typeof window === 'undefined') return 'd.fabitto@gmail.com';
+  return localStorage.getItem(STORAGE_SYNC_KEY) || 'd.fabitto@gmail.com';
 }
 
 export function saveSyncKey(key: string): void {
+  const normalized = key.trim().toLowerCase();
   if (typeof window !== 'undefined') {
-    localStorage.setItem(STORAGE_SYNC_KEY, key.trim().toLowerCase());
+    localStorage.setItem(STORAGE_SYNC_KEY, normalized);
+    try {
+      window.dispatchEvent(new CustomEvent('upstash-email-updated', { detail: { email: normalized } }));
+    } catch {}
   }
 }
 
@@ -71,6 +75,9 @@ export function getLastSyncedTime(): string | null {
 export function setLastSyncedTime(isoString: string): void {
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_LAST_SYNCED, isoString);
+    try {
+      window.dispatchEvent(new CustomEvent('upstash-sync-updated', { detail: { syncedAt: isoString } }));
+    } catch {}
   }
 }
 

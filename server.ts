@@ -1170,7 +1170,7 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
 
-    // Background 15-second scheduler to trigger Telegram alerts at any exact HH:MM configured in Firebase
+    // Background 15-second scheduler to trigger Telegram alerts at any exact HH:MM configured in Upstash Redis
     setInterval(() => {
       runCronCheckOddsAndNotify({
         forceResendAlreadyNotified: false,
