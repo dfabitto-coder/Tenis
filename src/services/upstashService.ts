@@ -27,10 +27,15 @@ export interface UpstashConfig {
   token: string;
 }
 
+export const DEFAULT_UPSTASH_CONFIG: UpstashConfig = {
+  url: 'https://maximum-kitten-152162.upstash.io',
+  token: 'gQAAAAAAAlJiAAIgcDE1MGQyNzhkZTVjNGY0NTIzYjExMTEwMDlmZDAyMWJkZg',
+};
+
 let cachedRedisClient: Redis | null = null;
 let cachedConfigKey = '';
 
-// Load runtime Upstash credentials from env, viteEnv, or local config file
+// Load runtime Upstash credentials from env, viteEnv, local config file, or default credentials
 export function getUpstashConfig(): UpstashConfig | null {
   const env: Record<string, any> = typeof process !== 'undefined' && process.env ? process.env : {};
   let viteEnv: Record<string, any> = {};
@@ -83,6 +88,10 @@ export function getUpstashConfig(): UpstashConfig | null {
       }
     } catch {}
   }
+
+  // Fallback to default configured Upstash credentials
+  if (!url) url = DEFAULT_UPSTASH_CONFIG.url;
+  if (!token) token = DEFAULT_UPSTASH_CONFIG.token;
 
   if (url && token) {
     return { url, token };
