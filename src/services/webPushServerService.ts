@@ -146,7 +146,6 @@ export async function savePushSubscription(input: {
   saveLocalSubscriptions(localSubs);
 
   if (isUpstashConfigured()) {
-    // Non-blocking Upstash Redis save
     (async () => {
       try {
         if (record.syncKey) {
@@ -226,7 +225,7 @@ export async function sendWebPushNotification(
         matchId: payload.matchId || null,
       }),
       {
-        TTL: 60 * 60 * 12, // 12 hours TTL so offline phones receive it as soon as they reconnect
+        TTL: 60 * 60 * 12,
         urgency: 'high',
       }
     );
@@ -241,7 +240,6 @@ export async function sendWebPushNotification(
   }
 }
 
-// Shared cache for The Odds API during cron/manual checks (25 min TTL to strictly protect 500 req/month)
 let cronOddsCache: {
   timestamp: number;
   events: any[];
@@ -470,18 +468,15 @@ function formatMatchTimeForApp(
 }
 
 async function loadActiveUserScheduleAndProfile(): Promise<any | null> {
-  // Load all candidates across Upstash Redis and local DB
   const candidates: any[] = await getAllUpstashProfiles();
 
   if (candidates.length === 0) {
-    // If no profiles loaded, check primary account
     const primary = await loadProfileFromUpstash('d.fabitto@gmail.com');
     if (primary) candidates.push(primary);
   }
 
   if (candidates.length === 0) return null;
 
-  // Prefer profiles that have pushSettings.checkHours configured, sorted by newest clientUpdatedAtMs / serverSavedAtMs / scheduleUpdatedAt
   const getProfileClientMs = (p: any): number => {
     const cMs = Number(p?.pushSettings?.clientUpdatedAtMs || 0);
     return !isNaN(cMs) && cMs > 0 ? cMs : 0;
@@ -629,14 +624,12 @@ export async function runCronCheckOddsAndNotify(options?: {
     updateRealClockFromClient(options.clientNowMs);
   }
 
-  // 1. Load active user profile and schedule from Upstash Redis / local cache
   const cloudProfile = await loadActiveUserScheduleAndProfile();
   const pushSettings = {
     ...(cloudProfile?.pushSettings || {}),
     ...(options?.overridePushSettings || {}),
   };
 
-  // Compute accurate real-world time in case VM clock is skewed relative to user's device clock
   let effectiveNowMs = options?.clientNowMs || getRealNowMs();
   if (
     !options?.clientNowMs &&
@@ -653,7 +646,6 @@ export async function runCronCheckOddsAndNotify(options?: {
   const nowIso = new Date(effectiveNowMs).toISOString();
   let matchedSlot: string | undefined = undefined;
 
-  // 2. If invoked by automated tick, verify if current HH:MM matches any configured schedule slot not yet executed today
   if (options?.checkScheduleWindow && !options?.forceResendAlreadyNotified) {
     if (pushSettings.enabled === false) {
       return {
@@ -698,8 +690,6 @@ export async function runCronCheckOddsAndNotify(options?: {
       const slotTotalMinutes = parsedH * 60 + (isNaN(parsedM) ? 0 : parsedM);
       const diffMinutes = currentTotalMinutes - slotTotalMinutes;
 
-      // Trigger if current time in user's timezone is at or up to 90 mins after the scheduled HH:MM
-      // AND this specific HH:MM slot has not yet been executed today for the current schedule version
       const slotToken = `${todayDateStr}_${slotStr}_${scheduleVersion}`;
       if (diffMinutes >= 0 && diffMinutes <= 90 && lastExecutedSlots[slotStr] !== slotToken) {
         matchedSlot = slotStr;
@@ -730,28 +720,36 @@ export async function runCronCheckOddsAndNotify(options?: {
     }
   }
 
-  // 3. Load any legacy subscriptions as fallback
   let subscriptions = await getAllPushSubscriptions();
   if (options?.targetEndpoint) {
     subscriptions = subscriptions.filter((s) => s.endpoint === options.targetEndpoint);
   }
 
-  // 4. Fetch live odds from The Odds API (only runs when schedule matches or manual force check!)
   const firstUserApiKey = subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
   const { events: externalEvents, remaining, used, fromCache } =
     await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey);
 
-  // 5. Fetch upcoming matches from ESPN and strictly filter pre-match (exclude live and finished matches)
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
-  const upcomingEspnMatches = allRawMatches.filter(
-    (m) => m.status !== 'live' && m.status !== 'finished'
-  );
-  const rawMatches =
-    upcomingEspnMatches.length > 0
-      ? upcomingEspnMatches
-      : INITIAL_REAL_MATCHES.filter((m) => m.status !== 'live' && m.status !== 'finished');
+  
+  // --- FIX 1: ELIMINAR PARTIDOS DUPLICADOS DE LA LISTA DE ESPN ---
+  const uniqueMatchesMap = new Map<string, TennisMatch>();
+  for (const m of allRawMatches) {
+    if (m.status !== 'live' && m.status !== 'finished') {
+      uniqueMatchesMap.set(m.id, m); // Si hay duplicados, se sobreescribe y queda solo 1
+    }
+  }
+  
+  let rawMatches = Array.from(uniqueMatchesMap.values());
+  if (rawMatches.length === 0) {
+    const fallbackMap = new Map<string, TennisMatch>();
+    for (const m of INITIAL_REAL_MATCHES) {
+        if (m.status !== 'live' && m.status !== 'finished') {
+            fallbackMap.set(m.id, m);
+        }
+    }
+    rawMatches = Array.from(fallbackMap.values());
+  }
 
-  // 6. Resolve user's Risk Profile, Semaphore Thresholds, Weights & Bankroll from Upstash Redis
   const referenceRisk: RiskProfileSettings =
     options?.overrideRiskSettings ||
     (cloudProfile?.riskSettings && cloudProfile.riskSettings.activeMode
@@ -875,16 +873,35 @@ export async function runCronCheckOddsAndNotify(options?: {
     return picks.sort((a, b) => b.edge - a.edge);
   };
 
-  const globalApostarPicks = evaluateMatchesForUser(
+  let globalApostarPicks = evaluateMatchesForUser(
     referenceWeights,
     referenceRisk,
     referenceSemaphore,
     referenceBankroll
   );
 
-  let notificationsSent = 0;
+  // --- FIX 2: ELIMINAR ALERTAS DUPLICADAS ANTES DE ENVIAR A TELEGRAM ---
+  // Si el mismo partido se evaluó dos veces y entró dos veces en la lista, aquí lo limpiamos.
+  const uniquePicksMap = new Map<string, ApostarPickSummary>();
+  for (const pick of globalApostarPicks) {
+      const key = `${pick.matchId}_${pick.playerName}`;
+      if (!uniquePicksMap.has(key)) {
+          uniquePicksMap.set(key, pick);
+      }
+  }
+  globalApostarPicks = Array.from(uniquePicksMap.values());
 
-  // 7. Dispatch ALL pre-match 🟢 APOSTAR alerts directly to Telegram bot
+  // --- FIX 3: MEMORIA ESTRICTA (Evita enviar lo mismo si el cron corre de nuevo) ---
+  // Buscamos si ya enviamos este partido en los últimos registros guardados
+  const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
+  
+  if (!options?.forceResendAlreadyNotified) {
+      globalApostarPicks = globalApostarPicks.filter(p => !previouslyNotified.has(p.matchId));
+  }
+
+  let notificationsSent = 0;
+  const newlyNotifiedIds: string[] = [];
+
   if (globalApostarPicks.length > 0) {
     const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
     const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
@@ -917,11 +934,19 @@ export async function runCronCheckOddsAndNotify(options?: {
             }),
           });
           notificationsSent++;
+          newlyNotifiedIds.push(pick.matchId);
         } catch (e) {
           console.warn('[Telegram] Error sending cron alert:', e);
         }
       }
     }
+  }
+
+  // Guardar la memoria de partidos enviados en Upstash para no repetirlos
+  if (newlyNotifiedIds.length > 0 && cloudProfile) {
+      const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100); // Guardamos los últimos 100
+      cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };
+      await saveProfileToUpstash(cloudProfile).catch(err => console.warn('Error guardando memoria en Upstash', err));
   }
 
   return {
