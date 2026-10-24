@@ -2435,5 +2435,34 @@
     "matchFeedbacks": {},
     "lastSyncedAt": "2026-10-13T14:51:44.470Z",
     "createdAt": "2026-10-13T14:51:44.470Z"
+  },
+  "d.fabitto@gmail.com": {
+    "syncKey": "d.fabitto@gmail.com",
+    "weights": {
+      "surfaceElo": 0.14,
+      "surfaceH2H": 0.12,
+      "fatigueRest": 0.11,
+      "breakPointClutch": 0.1,
+      "returnPressure": 0.09,
+      "serveMetrics": 0.08,
+      "surfaceWinRate": 0.07,
+      "ranking": 0.06,
+      "restDays": 0.05,
+      "recentForm": 0.04,
+      "weatherSensitivity": 0.04,
+      "handMatchup": 0.03,
+      "liveMomentum": 0.03,
+      "courtPace": 0.02,
+      "tournamentStakes": 0.02,
+      "learningRate": 0.008,
+      "iterationsCount": 0,
+      "miniBatchCount": 0,
+      "accumulatedGradients": {},
+      "lastUpdated": "2026-10-24T02:11:03.075Z"
+    },
+    "feedbackLogs": [],
+    "matchFeedbacks": {},
+    "lastSyncedAt": "2026-10-24T02:11:19.978Z",
+    "createdAt": "2026-10-24T02:11:19.978Z"
   }
 }

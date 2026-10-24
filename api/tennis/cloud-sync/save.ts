@@ -2,10 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import { DEFAULT_MODEL_WEIGHTS } from '../../../src/utils/supervisedEngine.js';
 import {
-  isFirebaseConfigured,
-  saveProfileToFirebase,
+  isUpstashConfigured,
+  saveProfileToUpstash,
   normalizeSyncKey,
-} from '../../../src/services/firebaseAdminService.js';
+} from '../../../src/services/upstashService.js';
 
 let globalMemoryDB: Record<string, any> = {};
 
@@ -80,10 +80,10 @@ export default async function handler(req: any, res: any) {
     const key = normalizeSyncKey(syncKey);
     const now = new Date().toISOString();
 
-    // 1. Try Firebase Firestore persistent database first
-    if (isFirebaseConfigured()) {
+    // 1. Try Upstash Redis persistent database first
+    if (isUpstashConfigured()) {
       try {
-        const ok = await saveProfileToFirebase({
+        const ok = await saveProfileToUpstash({
           syncKey: key,
           weights,
           feedbackLogs,
@@ -98,8 +98,8 @@ export default async function handler(req: any, res: any) {
         if (ok) {
           return res.status(200).json({
             success: true,
-            storage: 'firebase',
-            message: 'Configuración y aprendizaje guardados en Firebase Firestore con éxito.',
+            storage: 'upstash',
+            message: 'Configuración y aprendizaje guardados en Upstash Redis con éxito.',
             syncKey: key,
             syncedAt: now,
             totalLogs: (feedbackLogs || []).length,
@@ -107,7 +107,7 @@ export default async function handler(req: any, res: any) {
           });
         }
       } catch (err) {
-        console.warn('[Vercel Save] Error guardando en Firebase, recurriendo a local:', err);
+        console.warn('[Vercel Save] Error guardando en Upstash, recurriendo a local:', err);
       }
     }
 

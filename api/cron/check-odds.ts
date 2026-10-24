@@ -45,7 +45,7 @@ export default async function handler(req: any, res: any) {
 
     return res.status(200).json({
       ...result,
-      cronSchedule: 'Sincronizado con los horarios elegidos en la aplicación (Firebase Firestore)',
+      cronSchedule: 'Sincronizado con los horarios elegidos en la aplicación (Upstash Redis)',
       quotaProtection: 'Solo consume API en las horas exactas seleccionadas por el usuario',
     });
   } catch (err: any) {

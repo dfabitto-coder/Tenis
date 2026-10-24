@@ -12,11 +12,14 @@ import {
 import { ModelWeights, TennisMatch, PlayerProfile, CourtConditions } from './src/types/tennis.js';
 import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './src/services/playerStatsService.js';
 import {
-  isFirebaseConfigured,
-  saveProfileToFirebase,
-  loadProfileFromFirebase,
+  isUpstashConfigured,
+  saveProfileToUpstash,
+  loadProfileFromUpstash,
   normalizeSyncKey,
-} from './src/services/firebaseAdminService.js';
+  saveRuntimeUpstashConfig,
+  getUpstashConfig,
+  migrateLocalProfilesToUpstash,
+} from './src/services/upstashService.js';
 import checkOddsCronHandler from './api/cron/check-odds.js';
 import pushSubscribeHandler from './api/push/subscribe.js';
 import { runCronCheckOddsAndNotify } from './src/services/webPushServerService.js';
@@ -932,11 +935,13 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
 
     saveCloudSyncDB(db);
 
-    // 2. Also save to Firebase Firestore persistent database
-    let savedToFirebase = false;
-    if (isFirebaseConfigured()) {
+    saveCloudSyncDB(db);
+
+    // 2. Also save to Upstash Redis persistent database
+    let savedToUpstash = false;
+    if (isUpstashConfigured()) {
       try {
-        savedToFirebase = await saveProfileToFirebase({
+        savedToUpstash = await saveProfileToUpstash({
           syncKey: key,
           weights: safeWeights,
           feedbackLogs: mergedLogs,
@@ -948,15 +953,15 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
           lastSyncedAt: now,
         });
       } catch (err) {
-        console.warn('[Server Save] Error guardando en Firebase, conservando respaldo local:', err);
+        console.warn('[Server Save] Error guardando en Upstash, conservando respaldo local:', err);
       }
     }
 
     res.json({
       success: true,
-      storage: savedToFirebase ? 'firebase' : 'local_file',
-      message: savedToFirebase
-        ? 'Configuración y aprendizaje guardados en Firebase Firestore con éxito.'
+      storage: savedToUpstash ? 'upstash' : 'local_file',
+      message: savedToUpstash
+        ? 'Configuración y aprendizaje guardados en Upstash Redis con éxito.'
         : 'Configuración y aprendizaje guardados en archivo con éxito.',
       syncKey: key,
       syncedAt: now,
@@ -992,36 +997,36 @@ const handleCloudLoad = async (req: Request, res: Response) => {
 
     const key = normalizeSyncKey(rawKey);
 
-    // 1. Try Firebase Firestore persistent database first
-    if (isFirebaseConfigured()) {
+    // 1. Try Upstash Redis persistent database first
+    if (isUpstashConfigured()) {
       try {
-        const firebaseProfile = await loadProfileFromFirebase(key);
-        if (firebaseProfile) {
+        const upstashProfile = await loadProfileFromUpstash(key);
+        if (upstashProfile) {
           const safeWeights = {
             ...DEFAULT_MODEL_WEIGHTS,
-            ...(firebaseProfile.weights || {}),
+            ...(upstashProfile.weights || {}),
           };
 
           return res.json({
             success: true,
             exists: true,
             isNew: false,
-            storage: 'firebase',
+            storage: 'upstash',
             weights: safeWeights,
-            feedbackLogs: firebaseProfile.feedbackLogs || [],
-            matchFeedbacks: firebaseProfile.matchFeedbacks || {},
-            pushSettings: firebaseProfile.pushSettings,
-            bankroll: firebaseProfile.bankroll,
-            riskSettings: firebaseProfile.riskSettings,
-            semaphoreThresholds: firebaseProfile.semaphoreThresholds,
-            syncedAt: firebaseProfile.lastSyncedAt || new Date().toISOString(),
-            createdAt: firebaseProfile.createdAt,
-            totalLogs: (firebaseProfile.feedbackLogs || []).length,
-            message: `Perfil recuperado con éxito desde Firebase Firestore: ${(firebaseProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
+            feedbackLogs: upstashProfile.feedbackLogs || [],
+            matchFeedbacks: upstashProfile.matchFeedbacks || {},
+            pushSettings: upstashProfile.pushSettings,
+            bankroll: upstashProfile.bankroll,
+            riskSettings: upstashProfile.riskSettings,
+            semaphoreThresholds: upstashProfile.semaphoreThresholds,
+            syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
+            createdAt: upstashProfile.createdAt,
+            totalLogs: (upstashProfile.feedbackLogs || []).length,
+            message: `Perfil recuperado con éxito desde Upstash Redis: ${(upstashProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
           });
         }
       } catch (err) {
-        console.warn('[Server Load] Error cargando de Firebase Firestore, recurriendo a archivo local:', err);
+        console.warn('[Server Load] Error cargando de Upstash Redis, recurriendo a archivo local:', err);
       }
     }
 
@@ -1069,7 +1074,7 @@ const handleCloudLoad = async (req: Request, res: Response) => {
         success: true,
         exists: false,
         isNew: true,
-        storage: isFirebaseConfigured() ? 'firebase' : 'local_file',
+        storage: isUpstashConfigured() ? 'upstash' : 'local_file',
         weights: DEFAULT_MODEL_WEIGHTS,
         feedbackLogs: [],
         matchFeedbacks: {},
@@ -1109,6 +1114,33 @@ const handleCloudLoad = async (req: Request, res: Response) => {
 
 app.get('/api/tennis/cloud-sync/load', handleCloudLoad);
 app.post('/api/tennis/cloud-sync/load', handleCloudLoad);
+
+// Upstash Redis Management Endpoints
+app.get('/api/upstash/status', (_req: Request, res: Response) => {
+  const config = getUpstashConfig();
+  res.json({
+    configured: isUpstashConfigured(),
+    url: config?.url ? config.url.replace(/\/\/[^@]+@/, '//***@') : null,
+  });
+});
+
+app.post('/api/upstash/config', (req: Request, res: Response) => {
+  const { url, token } = req.body || {};
+  if (!url || !token) {
+    return res.status(400).json({ success: false, error: 'Faltan url y token de Upstash Redis' });
+  }
+  saveRuntimeUpstashConfig(url, token);
+  res.json({ success: true, message: 'Credenciales de Upstash Redis guardadas correctamente' });
+});
+
+app.post('/api/upstash/migrate', async (_req: Request, res: Response) => {
+  try {
+    const result = await migrateLocalProfilesToUpstash();
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Error en migración' });
+  }
+});
 
 // Web Push Subscriptions & Vercel Cron Check-Odds Endpoints
 app.all('/api/cron/check-odds', (req: Request, res: Response) => checkOddsCronHandler(req, res));

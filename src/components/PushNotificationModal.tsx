@@ -333,6 +333,40 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
                 </p>
               </div>
             )}
+
+            {/* UPSTASH QSTASH 24/7 BACKGROUND ALERTS */}
+            <div className="p-3 rounded-xl bg-slate-950/70 border border-emerald-500/30 text-[11px] space-y-2">
+              <div className="flex items-center justify-between text-emerald-400 font-bold text-xs">
+                <span>⚡ Envíos 24/7 sin abrir la App ni la Web (Upstash QStash)</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">100% Automático</span>
+              </div>
+              <p className="text-[10px] text-slate-400 leading-normal">
+                Para que Telegram te envíe alertas exactamente a tus horas elegidas sin tener el celular ni la página de Vercel abierta, usa <strong>Upstash QStash</strong> (gratuito con tu cuenta de Upstash):
+              </p>
+              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between space-x-2">
+                <code className="text-[10px] text-emerald-300 font-mono truncate select-all">
+                  {typeof window !== 'undefined' ? `${window.location.origin}/api/cron/check-odds?automated=1` : '/api/cron/check-odds?automated=1'}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = typeof window !== 'undefined' ? `${window.location.origin}/api/cron/check-odds?automated=1` : '';
+                    if (url) {
+                      navigator.clipboard?.writeText(url);
+                      alert('¡URL copiada al portapapeles!');
+                    }
+                  }}
+                  className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[10px] shrink-0 transition cursor-pointer"
+                >
+                  Copiar URL
+                </button>
+              </div>
+              <p className="text-[9px] text-slate-500">
+                1. Ve a <a href="https://console.upstash.com/qstash/schedules" target="_blank" rel="noopener noreferrer" className="text-emerald-400 underline">console.upstash.com/qstash</a> ➔ <strong>Create Schedule</strong>.
+                <br />
+                2. Pega la URL anterior y en Cron escribe <code>* * * * *</code> (cada minuto) o <code>*/5 * * * *</code>.
+              </p>
+            </div>
           </div>
 
           {/* NUEVA SECCIÓN: FRECUENCIA Y HORARIOS DE REVISIÓN AUTOMÁTICA */}

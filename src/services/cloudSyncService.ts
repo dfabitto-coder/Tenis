@@ -9,9 +9,10 @@ import {
   saveSemaphoreThresholds,
 } from './oddsService.js';
 import {
-  saveProfileToFirebase,
-  loadProfileFromFirebase,
-} from './firebaseService.js';
+  saveProfileToUpstash,
+  loadProfileFromUpstash,
+  isUpstashConfigured,
+} from './upstashService.js';
 
 export interface CloudSyncPayload {
   syncKey: string;
@@ -143,8 +144,9 @@ export async function saveToCloud(
       setLastSyncedTime(data.syncedAt || payload.syncedAt || new Date().toISOString());
       return {
         success: true,
-        message: 'Guardado correctamente en Firebase Firestore.',
+        message: 'Guardado correctamente en la nube (Upstash Redis).',
         syncedAt: data.syncedAt || payload.syncedAt,
+        storage: data.storage || 'upstash',
       };
     } else {
       const err = await res.json().catch(() => ({}));
@@ -152,9 +154,9 @@ export async function saveToCloud(
       throw new Error(msg);
     }
   } catch (e: any) {
-    // Intento directo en Firebase Firestore
+    // Intento directo en Upstash Redis
     try {
-      const directOk = await saveProfileToFirebase({
+      const directOk = await saveProfileToUpstash({
         syncKey: normalizedKey,
         weights: payload.weights,
         feedbackLogs: payload.feedbackLogs,
@@ -172,10 +174,11 @@ export async function saveToCloud(
         return {
           success: true,
           syncedAt: now,
-          message: 'Guardado directamente en Firebase Firestore.',
+          message: 'Guardado directamente en Upstash Redis.',
+          storage: 'upstash',
         };
       }
-    } catch (fbErr) {}
+    } catch (upstashErr) {}
 
     // Respaldo local
     saveSyncKey(normalizedKey);
@@ -238,37 +241,37 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     }
   }
 
-  // Fallback directo a Firebase Firestore
+  // Fallback directo a Upstash Redis
   if (!res || !res.ok) {
     try {
-      const fbProfile = await loadProfileFromFirebase(normalizedKey);
-      if (fbProfile) {
+      const upstashProfile = await loadProfileFromUpstash(normalizedKey);
+      if (upstashProfile) {
         const safeWeights: ModelWeights = {
           ...DEFAULT_MODEL_WEIGHTS,
-          ...(fbProfile.weights || {}),
+          ...(upstashProfile.weights || {}),
         };
         saveSyncKey(normalizedKey);
-        if (fbProfile.lastSyncedAt) setLastSyncedTime(fbProfile.lastSyncedAt);
-        if (typeof fbProfile.bankroll === 'number') saveBankroll(fbProfile.bankroll);
-        if (fbProfile.riskSettings) saveRiskProfileSettings(fbProfile.riskSettings);
-        if (fbProfile.semaphoreThresholds) saveSemaphoreThresholds(fbProfile.semaphoreThresholds);
+        if (upstashProfile.lastSyncedAt) setLastSyncedTime(upstashProfile.lastSyncedAt);
+        if (typeof upstashProfile.bankroll === 'number') saveBankroll(upstashProfile.bankroll);
+        if (upstashProfile.riskSettings) saveRiskProfileSettings(upstashProfile.riskSettings);
+        if (upstashProfile.semaphoreThresholds) saveSemaphoreThresholds(upstashProfile.semaphoreThresholds);
 
         return {
           success: true,
           isNewAccount: false,
-          message: `Perfil recuperado con éxito desde Firebase Firestore: ${(fbProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
+          message: `Perfil recuperado con éxito desde Upstash Redis: ${(upstashProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
           weights: safeWeights,
-          feedbackLogs: fbProfile.feedbackLogs || [],
-          matchFeedbacks: fbProfile.matchFeedbacks || {},
-          pushSettings: fbProfile.pushSettings,
-          bankroll: fbProfile.bankroll,
-          riskSettings: fbProfile.riskSettings,
-          semaphoreThresholds: fbProfile.semaphoreThresholds,
-          syncedAt: fbProfile.lastSyncedAt || new Date().toISOString(),
-          storage: 'firebase',
+          feedbackLogs: upstashProfile.feedbackLogs || [],
+          matchFeedbacks: upstashProfile.matchFeedbacks || {},
+          pushSettings: upstashProfile.pushSettings,
+          bankroll: upstashProfile.bankroll,
+          riskSettings: upstashProfile.riskSettings,
+          semaphoreThresholds: upstashProfile.semaphoreThresholds,
+          syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
+          storage: 'upstash',
         };
       }
-    } catch (fbErr) {}
+    } catch (upstashErr) {}
 
     // Fallback to local profile cache if network is down on mobile
     if (typeof window !== 'undefined') {

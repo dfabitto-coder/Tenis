@@ -2,10 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import { DEFAULT_MODEL_WEIGHTS } from '../../../src/utils/supervisedEngine.js';
 import {
-  isFirebaseConfigured,
-  loadProfileFromFirebase,
+  isUpstashConfigured,
+  loadProfileFromUpstash,
   normalizeSyncKey,
-} from '../../../src/services/firebaseAdminService.js';
+} from '../../../src/services/upstashService.js';
 
 let globalMemoryDB: Record<string, any> = {};
 
@@ -71,35 +71,35 @@ export default async function handler(req: any, res: any) {
 
   const key = normalizeSyncKey(rawKey);
 
-  // 1. Try Firebase Firestore persistent database first
-  if (isFirebaseConfigured()) {
+  // 1. Try Upstash Redis persistent database first
+  if (isUpstashConfigured()) {
     try {
-      const firebaseProfile = await loadProfileFromFirebase(key);
-      if (firebaseProfile) {
+      const upstashProfile = await loadProfileFromUpstash(key);
+      if (upstashProfile) {
         const safeWeights = {
           ...DEFAULT_MODEL_WEIGHTS,
-          ...(firebaseProfile.weights || {}),
+          ...(upstashProfile.weights || {}),
         };
 
         return res.status(200).json({
           success: true,
           exists: true,
           isNew: false,
-          storage: 'firebase',
+          storage: 'upstash',
           weights: safeWeights,
-          feedbackLogs: firebaseProfile.feedbackLogs || [],
-          matchFeedbacks: firebaseProfile.matchFeedbacks || {},
-          pushSettings: firebaseProfile.pushSettings,
-          bankroll: firebaseProfile.bankroll,
-          riskSettings: firebaseProfile.riskSettings,
-          semaphoreThresholds: firebaseProfile.semaphoreThresholds,
-          syncedAt: firebaseProfile.lastSyncedAt || new Date().toISOString(),
-          totalLogs: (firebaseProfile.feedbackLogs || []).length,
-          message: `Perfil recuperado con éxito desde Firebase Firestore: ${(firebaseProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
+          feedbackLogs: upstashProfile.feedbackLogs || [],
+          matchFeedbacks: upstashProfile.matchFeedbacks || {},
+          pushSettings: upstashProfile.pushSettings,
+          bankroll: upstashProfile.bankroll,
+          riskSettings: upstashProfile.riskSettings,
+          semaphoreThresholds: upstashProfile.semaphoreThresholds,
+          syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
+          totalLogs: (upstashProfile.feedbackLogs || []).length,
+          message: `Perfil recuperado con éxito desde Upstash Redis: ${(upstashProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
         });
       }
     } catch (err) {
-      console.warn('[Vercel Load] Error leyendo de Firebase Firestore, recurriendo a local:', err);
+      console.warn('[Vercel Load] Error leyendo de Upstash Redis, recurriendo a local:', err);
     }
   }
 
@@ -133,7 +133,7 @@ export default async function handler(req: any, res: any) {
       success: true,
       exists: false,
       isNew: true,
-      storage: isFirebaseConfigured() ? 'firebase' : 'local_file',
+      storage: isUpstashConfigured() ? 'upstash' : 'local_file',
       weights: DEFAULT_MODEL_WEIGHTS,
       feedbackLogs: [],
       matchFeedbacks: {},

@@ -502,7 +502,7 @@ export default function App() {
     saveToCloud(email, weights, feedbackLogs, undefined, stampedSettings)
       .then(() => {
         const activeHrs = (stampedSettings.checkHours || []).slice(0, stampedSettings.checkFrequency || 3).join(', ');
-        showToast(`✅ Horario (${activeHrs}) guardado en Firebase para alertas en Telegram`);
+        showToast(`✅ Horario (${activeHrs}) guardado en Upstash para alertas en Telegram`);
       })
       .catch(() => {});
     if (email !== 'd.fabitto@gmail.com') {
@@ -838,7 +838,7 @@ export default function App() {
           return updated;
         });
 
-        // Auto cloud save for user's personal account to Firebase Firestore
+        // Auto cloud save for user's personal account to Upstash Redis
         const email = getSavedSyncKey();
         if (email) {
           saveToCloud(email, curWeights, curLogs).catch((e) =>

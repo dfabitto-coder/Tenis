@@ -1,7 +1,13 @@
 import webpush from 'web-push';
 import fs from 'fs';
 import path from 'path';
-import { getAdminFirestore, isFirebaseConfigured, syncKeyToDocId, loadProfileFromFirebase } from './firebaseAdminService.js';
+import {
+  loadProfileFromUpstash,
+  getAllUpstashProfiles,
+  saveProfileToUpstash,
+  isUpstashConfigured,
+  normalizeSyncKey,
+} from './upstashService.js';
 import { fetchUpcomingMatchesFromEspnDirect, getRealNowMs, updateRealClockFromClient } from './espnLiveService.js';
 import { computeMatchPrediction, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
@@ -139,34 +145,22 @@ export async function savePushSubscription(input: {
   localSubs[subId] = record;
   saveLocalSubscriptions(localSubs);
 
-  if (isFirebaseConfigured()) {
-    // Non-blocking Firestore save so HTTP response returns in <30ms without stalling
+  if (isUpstashConfigured()) {
+    // Non-blocking Upstash Redis save
     (async () => {
       try {
-        const db = getAdminFirestore();
-        const docRef = db.collection('push_subscriptions').doc(subId);
-        await docRef.set(record, { merge: true });
-
         if (record.syncKey) {
-          const profileDocId = syncKeyToDocId(record.syncKey);
-          await db.collection('user_sync_profiles').doc(profileDocId).set(
-            {
-              syncKey: record.syncKey,
-              pushSubscription: {
-                endpoint: record.endpoint,
-                keys: record.keys,
-                updatedAt: now,
-              },
-              riskSettings: record.riskSettings,
-              semaphoreThresholds: record.semaphoreThresholds,
-              oddsApiKey: record.oddsApiKey || undefined,
-              updatedAt: now,
-            },
-            { merge: true }
-          );
+          const profile = await loadProfileFromUpstash(record.syncKey);
+          if (profile) {
+            profile.pushSettings = {
+              ...(profile.pushSettings || { enabled: true }),
+            } as any;
+            profile.updatedAt = now;
+            await saveProfileToUpstash(profile);
+          }
         }
       } catch (err) {
-        console.warn('[WebPush] Background Firestore sync warning:', err);
+        console.warn('[WebPush] Background Upstash sync warning:', err);
       }
     })().catch(() => {});
   }
@@ -183,45 +177,6 @@ export async function getAllPushSubscriptions(): Promise<StoredPushSubscription[
     }
   });
 
-  if (isFirebaseConfigured()) {
-    try {
-      const db = getAdminFirestore();
-      const snap = await db.collection('push_subscriptions').get();
-      snap.forEach((docSnap: any) => {
-        const data = docSnap.data() as StoredPushSubscription;
-        if (data && data.endpoint && data.keys?.p256dh && data.keys?.auth) {
-          map.set(docSnap.id, { ...data, id: docSnap.id });
-        }
-      });
-
-      // Also check user_sync_profiles in case a profile has a pushSubscription saved directly
-      const profilesSnap = await db.collection('user_sync_profiles').get();
-      profilesSnap.forEach((docSnap: any) => {
-        const data = docSnap.data();
-        if (data?.pushSubscription?.endpoint && data?.pushSubscription?.keys?.p256dh) {
-          const subId = endpointToSubId(data.pushSubscription.endpoint);
-          const existing = map.get(subId);
-          map.set(subId, {
-            id: subId,
-            endpoint: data.pushSubscription.endpoint,
-            keys: data.pushSubscription.keys,
-            syncKey: data.syncKey || existing?.syncKey || '',
-            riskSettings: data.riskSettings || existing?.riskSettings || DEFAULT_RISK_PROFILE_SETTINGS,
-            semaphoreThresholds: data.semaphoreThresholds || existing?.semaphoreThresholds || DEFAULT_SEMAPHORE_THRESHOLDS,
-            bankroll: typeof data.bankroll === 'number' ? data.bankroll : (existing?.bankroll ?? DEFAULT_BANKROLL),
-            oddsApiKey: data.oddsApiKey || existing?.oddsApiKey || '',
-            weights: data.weights || existing?.weights || DEFAULT_MODEL_WEIGHTS,
-            notifiedMatchIds: existing?.notifiedMatchIds || data.notifiedMatchIds || [],
-            createdAt: existing?.createdAt || data.createdAt || new Date().toISOString(),
-            updatedAt: data.updatedAt || new Date().toISOString(),
-          });
-        }
-      });
-    } catch (err) {
-      console.warn('[WebPush] Error leyendo suscripciones de Firestore:', err);
-    }
-  }
-
   return Array.from(map.values());
 }
 
@@ -229,12 +184,6 @@ async function removeExpiredSubscription(subId: string) {
   const localSubs = loadLocalSubscriptions();
   delete localSubs[subId];
   saveLocalSubscriptions(localSubs);
-  if (isFirebaseConfigured()) {
-    try {
-      const db = getAdminFirestore();
-      await db.collection('push_subscriptions').doc(subId).delete();
-    } catch {}
-  }
 }
 
 async function updateSubscriptionNotifiedMatches(subId: string, notifiedMatchIds: string[]) {
@@ -244,18 +193,6 @@ async function updateSubscriptionNotifiedMatches(subId: string, notifiedMatchIds
     localSubs[subId].notifiedMatchIds = trimmed;
     localSubs[subId].updatedAt = new Date().toISOString();
     saveLocalSubscriptions(localSubs);
-  }
-  if (isFirebaseConfigured()) {
-    try {
-      const db = getAdminFirestore();
-      await db.collection('push_subscriptions').doc(subId).set(
-        {
-          notifiedMatchIds: trimmed,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch {}
   }
 }
 
@@ -533,43 +470,13 @@ function formatMatchTimeForApp(
 }
 
 async function loadActiveUserScheduleAndProfile(): Promise<any | null> {
-  const candidates: any[] = [];
+  // Load all candidates across Upstash Redis and local DB
+  const candidates: any[] = await getAllUpstashProfiles();
 
-  // 1. Check local server JSON cache if available
-  const localPaths = [
-    path.join(process.cwd(), 'cloud_sync_db.json'),
-    path.join('/tmp', 'cloud_sync_db.json'),
-  ];
-  for (const p of localPaths) {
-    try {
-      if (fs.existsSync(p)) {
-        const parsed = JSON.parse(fs.readFileSync(p, 'utf-8'));
-        if (parsed && typeof parsed === 'object') {
-          Object.values(parsed).forEach((rec: any) => {
-            if (rec && typeof rec === 'object') candidates.push(rec);
-          });
-        }
-      }
-    } catch {}
-  }
-
-  // 2. Load from Firebase Firestore (all user_sync_profiles + primary account)
-  if (isFirebaseConfigured()) {
-    try {
-      const db = getAdminFirestore();
-      const snap = await db.collection('user_sync_profiles').limit(20).get();
-      if (!snap.empty) {
-        snap.forEach((doc: any) => {
-          const d = doc.data();
-          if (d) candidates.push(d);
-        });
-      } else {
-        const primary = await loadProfileFromFirebase('d.fabitto@gmail.com');
-        if (primary) candidates.push(primary);
-      }
-    } catch (e) {
-      console.warn('[Cron] Error loading cloud profile from Firestore:', e);
-    }
+  if (candidates.length === 0) {
+    // If no profiles loaded, check primary account
+    const primary = await loadProfileFromUpstash('d.fabitto@gmail.com');
+    if (primary) candidates.push(primary);
   }
 
   if (candidates.length === 0) return null;
@@ -619,49 +526,24 @@ async function markScheduleSlotExecuted(
     lastExecutedSlots: updatedSlots,
   };
 
-  // Update local cache if present
-  const localPaths = [
-    path.join(process.cwd(), 'cloud_sync_db.json'),
-    path.join('/tmp', 'cloud_sync_db.json'),
-  ];
-  for (const p of localPaths) {
-    try {
-      if (fs.existsSync(p)) {
-        const db = JSON.parse(fs.readFileSync(p, 'utf-8'));
-        const key = cloudProfile?.syncKey || 'd.fabitto@gmail.com';
-        if (db[key]) {
-          db[key].pushSettings = updatedPush;
-          fs.writeFileSync(p, JSON.stringify(db, null, 2), 'utf-8');
-        }
-        if (db['d.fabitto@gmail.com']) {
-          db['d.fabitto@gmail.com'].pushSettings = updatedPush;
-          fs.writeFileSync(p, JSON.stringify(db, null, 2), 'utf-8');
-        }
-      }
-    } catch {}
-  }
+  const targetKey = normalizeSyncKey(cloudProfile?.syncKey || 'd.fabitto@gmail.com');
+  const profileToSave = {
+    ...cloudProfile,
+    syncKey: targetKey,
+    pushSettings: updatedPush,
+    updatedAt: new Date().toISOString(),
+  };
 
-  // Persist to Firebase Firestore so subsequent ticks skip this already-executed HH:MM slot
-  if (isFirebaseConfigured()) {
-    try {
-      const db = getAdminFirestore();
-      const targetKeys = Array.from(
-        new Set([cloudProfile?.syncKey || 'd.fabitto@gmail.com', 'd.fabitto@gmail.com'])
-      );
-      for (const k of targetKeys) {
-        const docId = syncKeyToDocId(k);
-        await db
-          .collection('user_sync_profiles')
-          .doc(docId)
-          .set(
-            {
-              pushSettings: updatedPush,
-            },
-            { merge: true }
-          );
-      }
-    } catch (e) {
-      console.warn('[Cron] Warning saving lastExecutedSlots to Firestore:', e);
+  await saveProfileToUpstash(profileToSave);
+
+  if (targetKey !== 'd.fabitto@gmail.com') {
+    const defaultProfile = await loadProfileFromUpstash('d.fabitto@gmail.com');
+    if (defaultProfile) {
+      defaultProfile.pushSettings = {
+        ...(defaultProfile.pushSettings || { enabled: true }),
+        lastExecutedSlots: updatedSlots,
+      } as any;
+      await saveProfileToUpstash(defaultProfile);
     }
   }
 }
