@@ -1,11 +1,6 @@
 name: Alertas Automáticas Tenis (Telegram 24/7)
 
 on:
-  schedule:
-    # Se despierta cada 5 minutos y verifica en Upstash Redis si la hora y minuto actual (HH:MM)
-    # alcanzó alguno de los horarios que elegiste en la aplicación y aún no fue enviado hoy.
-    # Si no coincide o ya se envió en ese horario, termina en 1 segundo consumiendo 0 peticiones de API.
-    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       force:
