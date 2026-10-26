@@ -735,7 +735,7 @@ export async function runCronCheckOddsAndNotify(options?: {
   const uniqueMatchesMap = new Map<string, TennisMatch>();
   for (const m of allRawMatches) {
     if (m.status !== 'live' && m.status !== 'finished') {
-      uniqueMatchesMap.set(m.id, m); // Si hay duplicados, se sobreescribe y queda solo 1
+      uniqueMatchesMap.set(m.id, m); 
     }
   }
   
@@ -881,7 +881,6 @@ export async function runCronCheckOddsAndNotify(options?: {
   );
 
   // --- FIX 2: ELIMINAR ALERTAS DUPLICADAS ANTES DE ENVIAR A TELEGRAM ---
-  // Si el mismo partido se evaluó dos veces y entró dos veces en la lista, aquí lo limpiamos.
   const uniquePicksMap = new Map<string, ApostarPickSummary>();
   for (const pick of globalApostarPicks) {
       const key = `${pick.matchId}_${pick.playerName}`;
@@ -892,12 +891,11 @@ export async function runCronCheckOddsAndNotify(options?: {
   globalApostarPicks = Array.from(uniquePicksMap.values());
 
   // --- FIX 3: MEMORIA ESTRICTA (Evita enviar lo mismo si el cron corre de nuevo) ---
-  // Buscamos si ya enviamos este partido en los últimos registros guardados
   const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
   
-  if (!options?.forceResendAlreadyNotified) {
-      globalApostarPicks = globalApostarPicks.filter(p => !previouslyNotified.has(p.matchId));
-  }
+  // SIEMPRE filtramos los ya enviados, sin importar si es forzado o no.
+  // Esto evita el spam de mensajes cada 5 minutos.
+  globalApostarPicks = globalApostarPicks.filter(p => !previouslyNotified.has(p.matchId));
 
   let notificationsSent = 0;
   const newlyNotifiedIds: string[] = [];
@@ -944,7 +942,7 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   // Guardar la memoria de partidos enviados en Upstash para no repetirlos
   if (newlyNotifiedIds.length > 0 && cloudProfile) {
-      const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100); // Guardamos los últimos 100
+      const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
       cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };
       await saveProfileToUpstash(cloudProfile).catch(err => console.warn('Error guardando memoria en Upstash', err));
   }
