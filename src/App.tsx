@@ -33,6 +33,7 @@ import { CloudSyncModal } from './components/CloudSyncModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { RecommendedBetsSection, OddsFilterType } from './components/RecommendedBetsSection';
 import { RiskProfileManager } from './components/RiskProfileManager';
+import { ShadowDashboard } from './components/ShadowDashboard'; // <-- IMPORTACIÓN NUEVA
 import {
   getOddsForMatches,
   MatchOddsComparison,
@@ -49,7 +50,7 @@ import {
 import { playSuccessChime, playMissChime } from './utils/audioChime';
 import { getSavedSyncKey, getLastSyncedTime, saveToCloud, loadFromCloud } from './services/cloudSyncService';
 import { subscribeToNotificationBanners, AppNotificationPayload, triggerNotification, registerServiceWorker } from './utils/notifications';
-import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw } from 'lucide-react';
+import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target } from 'lucide-react'; // <-- TARGET AGREGADO
 
 const STORAGE_KEY_MATCHES = 'acepredict_upcoming_matches_v2';
 const STORAGE_KEY_TOP10_VALIDATION = 'acepredict_top10_validation_v2';
@@ -223,6 +224,7 @@ export default function App() {
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false);
+  const [isShadowOpen, setIsShadowOpen] = useState(false); // <-- ESTADO NUEVO
   const [activeSyncEmail, setActiveSyncEmail] = useState<string>(() => getSavedSyncKey());
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastSyncedTime());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -2076,6 +2078,17 @@ export default function App() {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
                 )}
               </button>
+              
+              {/* BOTÓN DEL MODO SOMBRA AGREGADO AQUÍ */}
+              <button
+                onClick={() => setIsShadowOpen(true)}
+                className="px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 font-bold border border-indigo-200 dark:border-indigo-800"
+                title="Abrir Modo Sombra (Simulación de Banca y Rentabilidad)"
+              >
+                <Target className="w-3.5 h-3.5" />
+                <span>Modo Sombra</span>
+              </button>
+
             </div>
           </div>
         </div>
@@ -2370,6 +2383,12 @@ export default function App() {
           setActiveSyncEmail(getSavedSyncKey());
         }}
         showToast={showToast}
+      />
+
+      <ShadowDashboard 
+        isOpen={isShadowOpen} 
+        onClose={() => setIsShadowOpen(false)} 
+        shadowBets={shadowBets} 
       />
     </div>
   );
