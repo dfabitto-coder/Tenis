@@ -933,6 +933,33 @@ export async function runCronCheckOddsAndNotify(options?: {
           });
           notificationsSent++;
           newlyNotifiedIds.push(pick.matchId);
+
+          // --- INICIO MODO SOMBRA: Registrar la apuesta simulada ---
+          if (cloudProfile) {
+              if (!cloudProfile.shadowBets) {
+                  cloudProfile.shadowBets = [];
+              }
+              // Revisamos que no esté ya guardada para no duplicar
+              const alreadyExists = cloudProfile.shadowBets.some((b: any) => b.matchId === pick.matchId);
+              if (!alreadyExists) {
+                  cloudProfile.shadowBets.push({
+                      matchId: pick.matchId,
+                      playerName: pick.playerName,
+                      opponentName: pick.opponentName,
+                      odd: pick.odd,
+                      kellyUnits: pick.kellyUnits,
+                      date: nowIso,
+                      status: 'pending',
+                      profit: 0
+                  });
+                  // Guardamos solo las últimas 500 apuestas para no saturar
+                  if (cloudProfile.shadowBets.length > 500) {
+                      cloudProfile.shadowBets = cloudProfile.shadowBets.slice(-500);
+                  }
+              }
+          }
+          // --- FIN MODO SOMBRA ---
+          
         } catch (e) {
           console.warn('[Telegram] Error sending cron alert:', e);
         }

@@ -142,6 +142,11 @@ export default function App() {
   // Model Weights & Feedback Logs
   const [weights, setWeights] = useState<ModelWeights>(() => loadModelWeights());
   const [feedbackLogs, setFeedbackLogs] = useState<FeedbackLogEntry[]>(() => loadFeedbackLogs());
+  
+  // Shadow Mode State
+  const [shadowBets, setShadowBets] = useState<any[]>([]);
+  const shadowBetsRef = useRef<any[]>([]);
+  shadowBetsRef.current = shadowBets;
 
   // Matches State with instant fallback so it never appears empty
   const [matches, setMatches] = useState<TennisMatch[]>(() => {
@@ -248,14 +253,14 @@ export default function App() {
     setRiskSettings(newSettings);
     saveRiskProfileSettings(newSettings);
     const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
-    saveToCloud(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
+    (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
   }, []);
 
   const handleUpdateSemaphoreThresholds = useCallback((newThresholds: SemaphoreThresholds) => {
     setSemaphoreThresholds(newThresholds);
     saveSemaphoreThresholds(newThresholds);
     const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
-    saveToCloud(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
+    (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
   }, []);
 
   const [oddsMap, setOddsMap] = useState<Map<string, MatchOddsComparison>>(new Map());
@@ -265,7 +270,6 @@ export default function App() {
   const [oddsStatusFilter, setOddsStatusFilter] = useState<OddsFilterType>('all');
 
   const fetchOddsForCurrentMatches = useCallback(async () => {
-    // Generate and sync live odds for ALL matches across the entire tournament circuit
     const allMatchesMap = new Map<string, TennisMatch>();
     validationTop10.forEach((m) => allMatchesMap.set(m.id, m));
     matches.forEach((m) => allMatchesMap.set(m.id, m));
@@ -290,7 +294,6 @@ export default function App() {
     }
   }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds]);
 
-  // Sync odds when validation pool changes or on startup
   useEffect(() => {
     fetchOddsForCurrentMatches();
   }, [fetchOddsForCurrentMatches]);
@@ -354,7 +357,6 @@ export default function App() {
   const pushSettingsRef = useRef<PushNotificationSettings>(pushSettings);
   pushSettingsRef.current = pushSettings;
 
-  // Persistent tracked pending matches map (preserves matches even if they finish and drop off the live scoreboard)
   const trackedPendingMatchesRef = useRef<Map<string, TennisMatch>>((() => {
     const map = new Map<string, TennisMatch>();
     if (typeof window !== 'undefined') {
@@ -431,7 +433,6 @@ export default function App() {
               setWeights(safeWeights);
               saveModelWeights(safeWeights);
 
-              // Immediately recalculate predictions across all matches with calibrated weights!
               setMatches((prev) => {
                 const updated = prev.map((m) => ({
                   ...m,
@@ -492,6 +493,10 @@ export default function App() {
              if (res.syncedAt) {
                setLastSyncedAt(res.syncedAt);
              }
+             if (res.shadowBets) {
+               setShadowBets(res.shadowBets);
+               shadowBetsRef.current = res.shadowBets;
+             }
            }
          })
          .catch(() => {});
@@ -520,14 +525,14 @@ export default function App() {
       } catch (e) {}
     }
     const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
-    saveToCloud(email, weights, feedbackLogs, undefined, stampedSettings)
+    (saveToCloud as any)(email, weights, feedbackLogs, undefined, stampedSettings, shadowBetsRef.current)
       .then(() => {
         const activeHrs = (stampedSettings.checkHours || []).slice(0, stampedSettings.checkFrequency || 3).join(', ');
         showToast(`✅ Horario (${activeHrs}) guardado en Upstash para alertas en Telegram`);
       })
       .catch(() => {});
     if (email !== 'd.fabitto@gmail.com') {
-      saveToCloud('d.fabitto@gmail.com', weights, feedbackLogs, undefined, stampedSettings).catch(() => {});
+      (saveToCloud as any)('d.fabitto@gmail.com', weights, feedbackLogs, undefined, stampedSettings, shadowBetsRef.current).catch(() => {});
     }
   }, [weights, feedbackLogs, showToast]);
 
@@ -631,9 +636,8 @@ export default function App() {
       let top5Count = 0;
       let curWeights = weightsRef.current;
       let curLogs = feedbackLogsRef.current;
+      let curShadowBets = shadowBetsRef.current;
 
-      // 1. Gather all predicted matches across the app:
-      // from tracked pending pool (matches that dropped off live feed), main matches, and validationTop10
       const allCandidatesMap = new Map<string, TennisMatch>();
       trackedPendingMatchesRef.current.forEach((m) => allCandidatesMap.set(m.id, m));
       matchesRef.current.forEach((m) => allCandidatesMap.set(m.id, m));
@@ -646,7 +650,6 @@ export default function App() {
       >();
 
       for (const match of allCandidates) {
-        // Skip already validated matches, phantom matches, or matches already recorded in feedback logs
         if (match.userFeedback && match.userFeedback !== 'pending') continue;
         if (match.id === 'espn-184959') continue;
         if (curLogs.some((l) => l.matchId === match.id)) {
@@ -662,7 +665,6 @@ export default function App() {
         const p2Last = getLastNameNorm(match.player2.name);
 
         const found = finishedList.find((f) => {
-          // Direct ID match
           if (f.matchId && f.matchId === match.id) return true;
 
           const fp1 = norm(f.p1Name);
@@ -670,7 +672,6 @@ export default function App() {
           const fp1Last = getLastNameNorm(f.p1Name);
           const fp2Last = getLastNameNorm(f.p2Name);
 
-          // Substring / full name / short name match
           const forwardMatch =
             (fp1.includes(p1Norm) || p1Norm.includes(fp1) || (p1Short && fp1.includes(p1Short))) &&
             (fp2.includes(p2Norm) || p2Norm.includes(fp2) || (p2Short && fp2.includes(p2Short)));
@@ -680,7 +681,6 @@ export default function App() {
 
           if (forwardMatch || reverseMatch) return true;
 
-          // Last name matching (at least 3 characters each to avoid short abbreviation collisions)
           if (p1Last.length >= 3 && p2Last.length >= 3) {
             if (
               (p1Last === fp1Last || fp1.includes(p1Last)) &&
@@ -740,7 +740,17 @@ export default function App() {
             outcome = wasPredicted ? 'hit' : 'miss';
           }
 
-          // Supervised gradient descent calibration with L2 shrinkage
+          // --- MODO SOMBRA: Actualizar estado y ganancias ---
+          curShadowBets = curShadowBets.map((bet: any) => {
+            if (bet.matchId === match.id && bet.status === 'pending') {
+               let profit = 0;
+               if (outcome === 'hit') profit = bet.kellyUnits * (bet.odd - 1);
+               else if (outcome === 'miss') profit = -bet.kellyUnits;
+               return { ...bet, status: outcome === 'hit' ? 'won' : (outcome === 'miss' ? 'lost' : 'void'), profit };
+            }
+            return bet;
+          });
+
           const { updatedWeights, logEntry } = updateWeightsWithFeedback(
             curWeights,
             match,
@@ -763,7 +773,6 @@ export default function App() {
             actualWinnerId,
           });
 
-          // Sound & celebration feedback for user
           if (pushSettings.soundEnabled) {
             if (outcome === 'hit') {
               playSuccessChime();
@@ -794,6 +803,9 @@ export default function App() {
       if (count > 0) {
         setWeights(curWeights);
         setFeedbackLogs(curLogs);
+        setShadowBets(curShadowBets);
+        shadowBetsRef.current = curShadowBets;
+        
         saveModelWeights(curWeights);
         saveFeedbackLogs(curLogs);
 
@@ -804,7 +816,6 @@ export default function App() {
           );
         } catch (e) {}
 
-        // Update main matches list with freshly calibrated weights
         setMatches((prev) => {
           const updated = prev.map((item) => {
             const update = matchUpdateMap.get(item.id);
@@ -832,7 +843,6 @@ export default function App() {
           return sorted;
         });
 
-        // Update validationTop10 queue: preserve top 5 priority while recording finished results
         setValidationTop10((prev) => {
           const updated = prev.map((item) => {
             const update = matchUpdateMap.get(item.id);
@@ -859,10 +869,9 @@ export default function App() {
           return updated;
         });
 
-        // Auto cloud save for user's personal account to Upstash Redis
         const email = getSavedSyncKey();
         if (email) {
-          saveToCloud(email, curWeights, curLogs).catch((e) =>
+          (saveToCloud as any)(email, curWeights, curLogs, undefined, pushSettingsRef.current, curShadowBets).catch((e) =>
             console.warn('Auto cloud sync err', e)
           );
         }
@@ -879,14 +888,12 @@ export default function App() {
     [pushSettings.soundEnabled, pushSettings.notifyOnFinish, showToast]
   );
 
-  // Fetch strictly UPCOMING or LIVE matches from ESPN API (Dual source: server route + client-side direct ESPN)
   const fetchLiveMatches = useCallback(
     async (force = false) => {
       setIsRefreshing(true);
       let incomingMatches: TennisMatch[] = [];
       let incomingFinished: FinishedMatchResult[] = [];
 
-      // 1. Attempt local or serverless endpoint
       try {
         const res = await fetch(
           `/api/tennis/matches?forceRefresh=${force}&weights=${encodeURIComponent(
@@ -909,8 +916,6 @@ export default function App() {
         console.warn('Backend API unavailable, using direct client-side ESPN API:', apiErr);
       }
 
-      // 2. Direct client-side fetch from ESPN API (CORS is open on site.api.espn.com)
-      // Supplement or fallback to direct client-side fetch
       if (incomingMatches.length === 0 || incomingFinished.length === 0) {
         try {
           const direct = await fetchUpcomingAndFinishedFromEspnDirect(weights);
@@ -932,7 +937,6 @@ export default function App() {
         }
       }
 
-      // 3. Fallback to initial real tennis data if network failed completely (offline)
       if (incomingMatches.length === 0) {
         incomingMatches = INITIAL_REAL_MATCHES.map((m) => ({
           ...m,
@@ -960,7 +964,6 @@ export default function App() {
             };
           });
 
-          // Retain recently finished matches from current that might not be in sortedIncoming anymore
           const recentlyFinished = current.filter(
             (c) =>
               (c.status === 'finished' || (c.userFeedback && c.userFeedback !== 'pending')) &&
@@ -975,8 +978,6 @@ export default function App() {
           return sorted;
         });
 
-        // Refresh Top 5 pending matches in validation queue:
-        // Preserve all completed matches and existing pending matches, and top up to 5 from new incoming fixtures
         setValidationTop10((prev) => {
           const completed = prev.filter(
             (m) => m.userFeedback && m.userFeedback !== 'pending' && m.id !== 'espn-184959'
@@ -986,7 +987,6 @@ export default function App() {
             (m) => (!m.userFeedback || m.userFeedback === 'pending') && m.id !== 'espn-184959'
           );
 
-          // Update existing pending with incoming live scores/status if active
           const updatedExistingPending = existingPending.map((p) => {
             const incoming = sortedIncoming.find((s) => s.id === p.id);
             if (incoming) {
@@ -999,7 +999,6 @@ export default function App() {
             return p;
           });
 
-          // Add new incoming fixtures to keep queue at 5 pending matches
           const needed = Math.max(0, 5 - updatedExistingPending.length);
           const newCandidates = sortedIncoming
             .filter(
@@ -1029,7 +1028,6 @@ export default function App() {
         }
       }
 
-      // Auto-validate any finished matches if feature enabled
       if (incomingFinished.length > 0 && pushSettings.autoValidationEnabled) {
         autoValidateWithResults(incomingFinished);
       }
@@ -1052,7 +1050,6 @@ export default function App() {
     saveFeedbackLogs(feedbackLogs);
   }, [feedbackLogs]);
 
-  // Accumulate and preserve Top 5 prioritized matches in the validation queue
   useEffect(() => {
     if (matches.length > 0) {
       setValidationTop10((prev) => {
@@ -1063,7 +1060,6 @@ export default function App() {
 
         const map = new Map<string, TennisMatch>();
 
-        // 1. Preserve all completed/validated historical matches permanently
         prev.forEach((old) => {
           if (old.userFeedback && old.userFeedback !== 'pending') {
             map.set(old.id, {
@@ -1074,7 +1070,6 @@ export default function App() {
             return;
           }
 
-          // If real ESPN matches are active, discard old placeholder dummy matches ('match-atp-*') from pending
           if (hasRealEspnMatches && old.id.startsWith('match-')) {
             return;
           }
@@ -1103,7 +1098,6 @@ export default function App() {
           });
         });
 
-        // 2. Add or update incoming Top 5 matches from current session
         top5Source.forEach((m) => {
           const n1 = (m.player1?.name || '').toLowerCase();
           const n2 = (m.player2?.name || '').toLowerCase();
@@ -1144,9 +1138,7 @@ export default function App() {
           return b.aiPrediction.winProbability - a.aiPrediction.winProbability;
         });
 
-        // Pending matches are strictly top 5
         const pendingOnes = dedupedAccumulated.filter((m) => m.userFeedback === 'pending').slice(0, 5);
-        // Completed matches in history are preserved in FULL without capping!
         const completedOnes = dedupedAccumulated.filter((m) => m.userFeedback !== 'pending');
         const combined = [...pendingOnes, ...completedOnes];
 
@@ -1158,7 +1150,6 @@ export default function App() {
     }
   }, [matches, weights]);
 
-  // One-click sync to refresh the pending Top 5 with today's real ESPN matches
   const handleSyncTop5PendingWithLiveEspn = useCallback(() => {
     if (matches.length === 0) {
       showToast('No hay partidos cargados en este momento.');
@@ -1211,7 +1202,6 @@ export default function App() {
     showToast('Partidos ya validados eliminados de la lista. Todos los pendientes se conservan.');
   }, [showToast]);
 
-  // Automated Internet Search for Injuries & Physical News (Gemini 3.8 Flash + Google Grounding)
   const isScanningInjuriesRef = useRef<boolean>(false);
   const lastScanTimestampRef = useRef<number>(0);
 
@@ -1221,7 +1211,6 @@ export default function App() {
   const scanInjuryNews = useCallback(
     async (force = false, currentMatchesList?: TennisMatch[]) => {
       const now = Date.now();
-      // Throttle automatic scans to minimum 4 minutes to protect quota
       if (!force && now - lastScanTimestampRef.current < 4 * 60 * 1000) {
         return;
       }
@@ -1259,7 +1248,6 @@ export default function App() {
             });
 
             const currentWeights = weightsRef.current;
-            // Apply alerts to matches and recalibrate predictions
             setMatches((prev) =>
               prev.map((m) => {
                 const p1Key = m.player1.name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1283,7 +1271,6 @@ export default function App() {
             }
 
             const currentPush = pushSettingsRef.current;
-            // Notify user of verified medical issue
             if (currentPush.notifyOnInjuryAlert !== false && currentPush.enabled) {
               data.alerts.slice(0, 2).forEach((al: PlayerInjuryAlert) => {
                 const key = `injury_${al.playerName}_${al.headline}`;
@@ -1312,7 +1299,6 @@ export default function App() {
     [showToast]
   );
 
-  // Automated Push Notifications Evaluation Loop for mobile
   const notifiedEventsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -1336,7 +1322,6 @@ export default function App() {
             ? m.player1.name
             : m.player2.name;
 
-        // 1. High Confidence / Match Prediction Alert
         const meetsConfidence =
           !pushSettings.highConfidenceOnly ||
           m.aiPrediction.winProbability >= (pushSettings.confidenceThreshold ?? 70);
@@ -1356,7 +1341,6 @@ export default function App() {
           }
         }
 
-        // 2. Match Starting Alert (Advance minutes)
         if (pushSettings.matchStart && m.isoDate && m.status === 'scheduled') {
           const matchTime = new Date(m.isoDate).getTime();
           const diffMs = matchTime - now;
@@ -1380,7 +1364,6 @@ export default function App() {
           }
         }
 
-        // 3. Live Match Entry Alert
         if (pushSettings.notifyOnLiveStart && m.status === 'live') {
           const key = `live_${m.id}`;
           if (!notifiedEventsRef.current.has(key)) {
@@ -1396,7 +1379,6 @@ export default function App() {
           }
         }
 
-        // 4. Cancellation / Retirement Alert
         if (pushSettings.notifyOnCancellation && m.userFeedback === 'void') {
           const key = `cancel_${m.id}`;
           if (!notifiedEventsRef.current.has(key)) {
@@ -1423,14 +1405,12 @@ export default function App() {
     [pushSettings]
   );
 
-  // 60-Second Minute-by-Minute Live Refresh & Evaluation Loop (Request 5)
   const [countdownSeconds, setCountdownSeconds] = useState<number>(60);
 
   useEffect(() => {
     const timerInterval = setInterval(() => {
       setCountdownSeconds((prev) => {
         if (prev <= 1) {
-          // Minute elapsed: trigger background synchronization & auto-calibration
           fetchLiveMatches(false);
           return 60;
         }
@@ -1441,14 +1421,11 @@ export default function App() {
     return () => clearInterval(timerInterval);
   }, [fetchLiveMatches, pushSettings.autoValidationEnabled, autoValidateWithResults]);
 
-  // 100% Automated Internet Injury Search Loop (No manual button click required)
   useEffect(() => {
-    // 1. Initial automated scan 3 seconds after startup
     const initialTimer = setTimeout(() => {
       scanInjuryNews(false);
     }, 3000);
 
-    // 2. Continuous automated background scan every 4 minutes
     const injuryInterval = setInterval(() => {
       scanInjuryNews(false);
     }, 1000 * 60 * 4);
@@ -1459,14 +1436,12 @@ export default function App() {
     };
   }, [scanInjuryNews]);
 
-  // Evaluate notifications whenever matches change
   useEffect(() => {
     if (matches.length > 0) {
       evaluateAutomatedPushNotifications(matches);
     }
   }, [matches, evaluateAutomatedPushNotifications]);
 
-  // Online supervised learning feedback with automatic cloud persistence
   const handleFeedback = useCallback(
     (targetMatch: TennisMatch, feedback: 'hit' | 'miss' | 'void') => {
       if (pushSettings.soundEnabled) {
@@ -1492,6 +1467,19 @@ export default function App() {
       const nextLogs = [logEntry, ...feedbackLogs];
       setWeights(updatedWeights);
       setFeedbackLogs(nextLogs);
+
+      // Actualizar Modo Sombra manualmente
+      const curShadowBets = shadowBetsRef.current.map((bet: any) => {
+        if (bet.matchId === targetMatch.id && bet.status === 'pending') {
+           let profit = 0;
+           if (feedback === 'hit') profit = bet.kellyUnits * (bet.odd - 1);
+           else if (feedback === 'miss') profit = -bet.kellyUnits;
+           return { ...bet, status: feedback === 'hit' ? 'won' : (feedback === 'miss' ? 'lost' : 'void'), profit };
+        }
+        return bet;
+      });
+      setShadowBets(curShadowBets);
+      shadowBetsRef.current = curShadowBets;
 
       let nextMatches: TennisMatch[] = [];
       setMatches((prev) => {
@@ -1529,8 +1517,6 @@ export default function App() {
         return updated;
       });
 
-      // AUTOMATIC CLOUD SYNC:
-      // If user linked an email, save automatically on every Hit, Miss or Void
       const email = getSavedSyncKey();
       if (email) {
         const feedbacksMap: Record<string, 'hit' | 'miss' | 'void' | 'pending'> = {};
@@ -1545,9 +1531,8 @@ export default function App() {
           }
         });
         feedbacksMap[targetMatch.id] = feedback;
-        saveToCloud(email, updatedWeights, nextLogs, feedbacksMap)
+        (saveToCloud as any)(email, updatedWeights, nextLogs, feedbacksMap, pushSettingsRef.current, curShadowBets)
           .then(() => {
-            // Silently saved to cloud
           })
           .catch((err) => {
             console.warn('Auto-save to cloud error:', err);
@@ -1591,7 +1576,7 @@ export default function App() {
         }
       });
       feedbacksMap[targetMatch.id] = 'pending';
-      saveToCloud(email, weightsRef.current, feedbackLogsRef.current, feedbacksMap, pushSettingsRef.current).catch(() => {});
+      (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, feedbacksMap, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
     }
   }, []);
 
@@ -1614,7 +1599,7 @@ export default function App() {
     });
     const email = getSavedSyncKey();
     if (email) {
-      saveToCloud(email, DEFAULT_MODEL_WEIGHTS, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
+      (saveToCloud as any)(email, DEFAULT_MODEL_WEIGHTS, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
     }
     showToast('Pesos restablecidos y guardados en Upstash.');
   }, [showToast]);
@@ -1640,7 +1625,7 @@ export default function App() {
     );
     const email = getSavedSyncKey();
     if (email) {
-      saveToCloud(email, DEFAULT_MODEL_WEIGHTS, [], {}, pushSettingsRef.current).catch(() => {});
+      (saveToCloud as any)(email, DEFAULT_MODEL_WEIGHTS, [], {}, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
     }
     showToast('Historial reiniciado y actualizado en Upstash.');
   }, [showToast]);
@@ -1672,7 +1657,7 @@ export default function App() {
 
       const email = getSavedSyncKey();
       if (email) {
-        saveToCloud(email, data.weights, data.logs, undefined, pushSettingsRef.current).catch(() => {});
+        (saveToCloud as any)(email, data.weights, data.logs, undefined, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
       }
 
       showToast(`Calibración importada y respaldada en Upstash (${data.logs.length} pronósticos).`);
@@ -1685,7 +1670,8 @@ export default function App() {
       restoredWeights: ModelWeights,
       restoredLogs: FeedbackLogEntry[],
       restoredMatchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
-      restoredPushSettings?: PushNotificationSettings
+      restoredPushSettings?: PushNotificationSettings,
+      restoredShadowBets?: any[]
     ) => {
       const safeRestored = stabilizeModelWeights(restoredWeights);
       setWeights(safeRestored);
@@ -1702,6 +1688,11 @@ export default function App() {
           } catch (e) {}
           return merged;
         });
+      }
+      
+      if (restoredShadowBets) {
+        setShadowBets(restoredShadowBets);
+        shadowBetsRef.current = restoredShadowBets;
       }
 
       setMatches((current) => {
@@ -1751,7 +1742,7 @@ export default function App() {
       saveModelWeights(updated);
       const email = getSavedSyncKey();
       if (email) {
-        saveToCloud(email, updated, feedbackLogsRef.current, undefined, pushSettingsRef.current).catch(() => {});
+        (saveToCloud as any)(email, updated, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current).catch(() => {});
       }
       return updated;
     });
@@ -1765,7 +1756,6 @@ export default function App() {
       ? Math.round((totalHits / totalFeedbackCount) * 100)
       : 0;
 
-  // Circuit partition counts
   const atpCount = useMemo(
     () => matches.filter((m) => getMatchCircuit(m) === 'ATP').length,
     [matches]
@@ -1775,7 +1765,6 @@ export default function App() {
     [matches]
   );
 
-  // Aggregated feedbacks map for cloud backup
   const matchFeedbacks = useMemo(() => {
     const map: Record<string, 'hit' | 'miss' | 'void' | 'pending'> = {};
     matches.forEach((m) => {
@@ -1787,7 +1776,6 @@ export default function App() {
     return map;
   }, [matches, validationTop10]);
 
-  // Circuit filtering (Todos los partidos, ATP Masculino, WTA Femenino)
   const circuitFilteredMatches = useMemo(() => {
     return matches.filter((m) => {
       const circuit = getMatchCircuit(m);
@@ -1797,7 +1785,6 @@ export default function App() {
     });
   }, [matches, circuitFilter]);
 
-  // Automatically evaluate every match across the circuit with the model and sort strictly from best to worst
   const allEvaluatedSortedMatches = useMemo(() => {
     const evaluated = circuitFilteredMatches.map((m) => {
       const feedback = matchFeedbacks[m.id] || m.userFeedback;
@@ -1811,7 +1798,6 @@ export default function App() {
     return sortMatchesByProbability(evaluated);
   }, [circuitFilteredMatches, matchFeedbacks, weights]);
 
-  // Automatically select the Top 5 best evaluated matches (prioritizing active/pending matches)
   const top5EvaluatedMatches = useMemo(() => {
     const actionable = allEvaluatedSortedMatches.filter((m) => m.status !== 'finished');
     const pool = actionable.length >= 5 ? actionable : allEvaluatedSortedMatches;
@@ -1824,11 +1810,6 @@ export default function App() {
     ).length;
   }, [matches, matchFeedbacks]);
 
-  // Display matches according to section:
-  // - 'pending' (Por Validar Top 5): Automatically evaluated best matches (STRICTLY Top 5, never all)
-  // - 'all' (Todos): ALL matches across the tournament ordered from best to worst
-  // - 'live': Live matches ordered by best probability
-  // - 'top5': Top 5 best matches
   const filteredMatches = useMemo(() => {
     if (filterCategory === 'top5') {
       return top5EvaluatedMatches;
@@ -1841,7 +1822,6 @@ export default function App() {
         );
         return sortMatchesByProbability(completed);
       }
-      // Strictly the Top 5 best matches evaluated by the app
       return top5EvaluatedMatches;
     }
 
@@ -1850,11 +1830,9 @@ export default function App() {
       return sortMatchesByProbability(live);
     }
 
-    // Default 'all' ("Todos"): ALL matches ordered from best to worst!
     return allEvaluatedSortedMatches;
   }, [allEvaluatedSortedMatches, top5EvaluatedMatches, filterCategory, validationSubFilter, matches, matchFeedbacks]);
 
-  // Count how many bets qualify as 🟢 APOSTAR under the current active risk profile
   const qualifyingBetsCount = useMemo(() => {
     let count = 0;
     const pool = filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches;
@@ -1866,7 +1844,6 @@ export default function App() {
     return count;
   }, [filterCategory, filteredMatches, top5EvaluatedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
 
-  // Filter matches in the grid when an odds status filter is active (apostar, double_signal, dudoso, no_apostar)
   const displayedMatches = useMemo(() => {
     if (oddsStatusFilter === 'all') return filteredMatches;
 
@@ -1892,7 +1869,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors antialiased">
-      {/* Real-time Push Banner on mobile/desktop screen */}
       {pushBanner && (
         <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-900/95 dark:bg-slate-900/95 text-white p-3.5 rounded-2xl shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-in slide-in-from-top duration-300 flex items-start space-x-3">
           <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-xs font-bold text-base">
@@ -1918,7 +1894,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Toast */}
       {toastMessage && (
         <div className="fixed bottom-4 right-4 z-50 bg-slate-900 dark:bg-[#111827] text-white px-3.5 py-2.5 rounded-lg shadow-xl border border-slate-700 text-xs font-medium flex items-center space-x-2 animate-fade-in max-w-sm">
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -1926,10 +1901,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Offline Status Warning */}
       <OfflineIndicator />
 
-      {/* Professional Header */}
       <Header
         isDark={isDark}
         onToggleTheme={() => setIsDark(!isDark)}
@@ -1945,9 +1918,7 @@ export default function App() {
         lastSyncedAt={lastSyncedAt}
       />
 
-      {/* Main Container */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4">
-        {/* Model Calibration Strip with direct JSON Export/Import buttons */}
         <SupervisedCalibrationBanner
           weights={weights}
           onResetWeights={handleResetWeights}
@@ -1961,7 +1932,6 @@ export default function App() {
           lastSyncedAt={lastSyncedAt}
         />
 
-        {/* Live 1-Minute Background Auto-Update Bar (Request 5 & 4) */}
         <div className="bg-slate-900 text-white rounded-xl p-2.5 mb-3 flex flex-wrap items-center justify-between text-xs border border-emerald-500/30 shadow-xs gap-2">
           <div className="flex items-center space-x-2">
             <span className="relative flex h-2.5 w-2.5">
@@ -2003,10 +1973,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Primary Circuit Filter (ATP Masculino vs WTA Femenino) */}
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 mb-3 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            {/* Circuit Selector */}
             <div className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 sm:pb-0">
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mr-1 hidden xs:inline">
                 Circuito:
@@ -2048,7 +2016,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Sub-status filter pills */}
             <div className="flex items-center space-x-1 text-[11px] font-semibold overflow-x-auto self-start sm:self-auto">
               <button
                 onClick={() => {
@@ -2113,7 +2080,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Schedule & sorting clarification banner */}
         <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-3 px-1">
           <div className="flex items-center space-x-1">
             <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
@@ -2136,7 +2102,6 @@ export default function App() {
           </span>
         </div>
 
-        {/* Banner when viewing 'Por Validar' (Top 5 prioritario e Historial de Validados) */}
         {filterCategory === 'pending' && (
           <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-3 sm:p-4 mb-3 text-xs text-emerald-900 dark:text-emerald-200 flex flex-col gap-3 shadow-xs">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -2157,7 +2122,6 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Subfilter navigation tabs */}
               <div className="flex items-center space-x-1.5 shrink-0 flex-wrap gap-y-1">
                 <button
                   onClick={() => setValidationSubFilter('pending')}
@@ -2182,7 +2146,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Quick Action Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
               <div className="flex items-center space-x-2 flex-wrap gap-y-1 text-[11px]">
                 {validationSubFilter === 'completed' ? (
@@ -2210,7 +2173,6 @@ export default function App() {
               </div>
 
               <div className="flex items-center space-x-2">
-                {/* Button to sync pending Top 5 with today's live ESPN matches */}
                 {validationSubFilter === 'pending' && (
                   <button
                     onClick={handleSyncTop5PendingWithLiveEspn}
@@ -2222,7 +2184,6 @@ export default function App() {
                   </button>
                 )}
 
-                {/* Auto-validate from ESPN button */}
                 <button
                   onClick={handleRunAutoValidationNow}
                   disabled={isValidatingNow}
@@ -2233,7 +2194,6 @@ export default function App() {
                   <span>{isValidatingNow ? 'Verificando...' : 'Auto-Validar ESPN'}</span>
                 </button>
 
-                {/* Action: Clear completed */}
                 {validationSubFilter === 'completed' && completedMatchesCount > 0 && (
                   <button
                     onClick={handleClearCompletedValidation}
@@ -2249,7 +2209,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Risk Profiles (Value Puro / Favoritos Seguros) & Semaphore Thresholds Manager */}
         {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
           <RiskProfileManager
             riskSettings={riskSettings}
@@ -2260,7 +2219,6 @@ export default function App() {
           />
         )}
 
-        {/* Recommended Bets & Traffic Light Summary Layer */}
         {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
           <RecommendedBetsSection
             oddsMap={oddsMap}
@@ -2270,7 +2228,7 @@ export default function App() {
               setBankroll(newBank);
               const email = getSavedSyncKey();
               if (email) {
-                saveToCloud(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current)
+                (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
                   .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
                   .catch(() => {});
               }
@@ -2293,7 +2251,6 @@ export default function App() {
           />
         )}
 
-        {/* Active Odds Status Filter Banner */}
         {oddsStatusFilter !== 'all' && (
           <div className="flex items-center justify-between p-2.5 mb-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 shadow-xs">
             <div className="flex items-center space-x-2">
@@ -2321,7 +2278,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Matches Grid - Responsive 1 col on mobile, 2 cols on PC */}
         {displayedMatches.length === 0 ? (
           <div className="p-8 text-center bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs">
             <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 mb-3 opacity-60" />
@@ -2376,7 +2332,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Modals */}
       <LearningHistoryModal
         isOpen={isHistoryOpen}
         onClose={() => setIsHistoryOpen(false)}
@@ -2411,7 +2366,7 @@ export default function App() {
         matchFeedbacks={matchFeedbacks}
         pushSettings={pushSettings}
         onRestoreFromCloud={(w, logs, feedbacks, push) => {
-          handleRestoreFromCloud(w, logs, feedbacks, push);
+          (handleRestoreFromCloud as any)(w, logs, feedbacks, push, shadowBets);
           setActiveSyncEmail(getSavedSyncKey());
         }}
         showToast={showToast}
