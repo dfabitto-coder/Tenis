@@ -308,35 +308,42 @@ export async function fetchOddsEventsWithQuotaProtection(customApiKey?: string):
   let used: number | null = null;
 
   try {
-    const [atpRes, wtaRes] = await Promise.all([
-      fetch(
-        `https://api.the-odds-api.com/v4/sports/tennis_atp/odds/?apiKey=${encodeURIComponent(
-          apiKey
-        )}&regions=eu,us,uk&markets=h2h`
-      ).catch(() => null),
-      fetch(
-        `https://api.the-odds-api.com/v4/sports/tennis_wta/odds/?apiKey=${encodeURIComponent(
-          apiKey
-        )}&regions=eu,us,uk&markets=h2h`
-      ).catch(() => null),
-    ]);
+    // 1. Obtener la lista de deportes activos para encontrar los torneos de tenis (No consume cuota)
+    const sportsRes = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(apiKey)}`);
+    if (sportsRes.ok) {
+      const sportsData = await sportsRes.json();
+      
+      // Filtrar todos los torneos activos que sean de tenis
+      const activeTennisKeys = sportsData
+        .filter((sport: any) => sport.group === 'Tennis' && sport.active)
+        .map((sport: any) => sport.key);
 
-    if (atpRes && atpRes.ok) {
-      const r = atpRes.headers.get('x-requests-remaining');
-      const u = atpRes.headers.get('x-requests-used');
-      if (r) remaining = parseInt(r, 10);
-      if (u) used = parseInt(u, 10);
-      const atpData = await atpRes.json();
-      if (Array.isArray(atpData)) events.push(...atpData);
-    }
+      if (activeTennisKeys.length > 0) {
+        // 2. Consultar las cuotas para cada torneo de tenis activo
+        const fetchPromises = activeTennisKeys.map((key: string) =>
+          fetch(
+            `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
+              apiKey
+            )}&regions=eu,us,uk&markets=h2h`
+          ).catch(() => null)
+        );
 
-    if (wtaRes && wtaRes.ok) {
-      const r = wtaRes.headers.get('x-requests-remaining');
-      const u = wtaRes.headers.get('x-requests-used');
-      if (r) remaining = parseInt(r, 10);
-      if (u) used = parseInt(u, 10);
-      const wtaData = await wtaRes.json();
-      if (Array.isArray(wtaData)) events.push(...wtaData);
+        const results = await Promise.all(fetchPromises);
+
+        for (const res of results) {
+          if (res && res.ok) {
+            const r = res.headers.get('x-requests-remaining');
+            const u = res.headers.get('x-requests-used');
+            if (r) remaining = parseInt(r, 10);
+            if (u) used = parseInt(u, 10);
+            
+            const data = await res.json();
+            if (Array.isArray(data)) {
+              events.push(...data);
+            }
+          }
+        }
+      }
     }
 
     if (events.length > 0) {
@@ -894,7 +901,6 @@ export async function runCronCheckOddsAndNotify(options?: {
   const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
   
   // SIEMPRE filtramos los ya enviados, sin importar si es forzado o no.
-  // Esto evita el spam de mensajes cada 5 minutos.
   globalApostarPicks = globalApostarPicks.filter(p => !previouslyNotified.has(p.matchId));
 
   let notificationsSent = 0;
