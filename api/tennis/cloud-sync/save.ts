@@ -71,6 +71,7 @@ export default async function handler(req: any, res: any) {
       bankroll,
       riskSettings,
       semaphoreThresholds,
+      shadowBets, // <-- AGREGADO AQUÍ
     } = req.body || {};
 
     if (!syncKey) {
@@ -92,6 +93,7 @@ export default async function handler(req: any, res: any) {
           bankroll,
           riskSettings,
           semaphoreThresholds,
+          shadowBets: shadowBets || [], // <-- AGREGADO AQUÍ
           lastSyncedAt: now,
         });
 
@@ -157,6 +159,7 @@ export default async function handler(req: any, res: any) {
       bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
       riskSettings: riskSettings || existingRecord.riskSettings,
       semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
+      shadowBets: shadowBets || existingRecord.shadowBets || [], // <-- AGREGADO AQUÍ
       lastSyncedAt: now,
       createdAt: existingRecord.createdAt || now,
     };
