@@ -903,6 +903,9 @@ export async function runCronCheckOddsAndNotify(options?: {
   // SIEMPRE filtramos los ya enviados, sin importar si es forzado o no.
   globalApostarPicks = globalApostarPicks.filter(p => !previouslyNotified.has(p.matchId));
 
+  // NUEVO FIX 4: Limitar a máximo 3 alertas por ejecución para evitar bloqueo de Telegram
+  globalApostarPicks = globalApostarPicks.slice(0, 3);
+
   let notificationsSent = 0;
   const newlyNotifiedIds: string[] = [];
 
