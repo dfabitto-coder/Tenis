@@ -23,6 +23,7 @@ export interface CloudSyncPayload {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
+  shadowBets?: any[]; // <-- AGREGADO
   appVersion?: string;
   syncedAt?: string;
 }
@@ -38,6 +39,7 @@ export interface CloudSyncResponse {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
+  shadowBets?: any[]; // <-- AGREGADO
   isNewAccount?: boolean;
   storage?: string;
 }
@@ -94,15 +96,13 @@ function extractErrorMessage(err: any): string {
   return String(err) === '[object Object]' ? 'Error de comunicación con el servidor' : String(err);
 }
 
-/**
- * Save calibration weights, learning logs, push settings and match hit/miss statuses to the cloud.
- */
 export async function saveToCloud(
   syncKey: string,
   weights: ModelWeights,
   feedbackLogs: FeedbackLogEntry[],
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
-  pushSettings?: PushNotificationSettings
+  pushSettings?: PushNotificationSettings,
+  shadowBets?: any[] // <-- AGREGADO
 ): Promise<CloudSyncResponse> {
   const normalizedKey = syncKey.trim().toLowerCase();
   if (!normalizedKey) {
@@ -118,11 +118,11 @@ export async function saveToCloud(
     bankroll: getSavedBankroll(),
     riskSettings: loadRiskProfileSettings(),
     semaphoreThresholds: loadSemaphoreThresholds(),
+    shadowBets: shadowBets || [], // <-- AGREGADO
     appVersion: '2.5.0',
     syncedAt: new Date().toISOString(),
   };
 
-  // Always keep offline copies in local storage keyed to this specific email
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_OFFLINE_BACKUP, JSON.stringify(payload));
@@ -161,7 +161,6 @@ export async function saveToCloud(
       throw new Error(msg);
     }
   } catch (e: any) {
-    // Intento directo en Upstash Redis
     try {
       const directOk = await saveProfileToUpstash({
         syncKey: normalizedKey,
@@ -172,8 +171,9 @@ export async function saveToCloud(
         bankroll: payload.bankroll,
         riskSettings: payload.riskSettings,
         semaphoreThresholds: payload.semaphoreThresholds,
+        shadowBets: payload.shadowBets, // <-- AGREGADO
         lastSyncedAt: payload.syncedAt,
-      });
+      } as any);
       if (directOk) {
         saveSyncKey(normalizedKey);
         const now = new Date().toISOString();
@@ -187,7 +187,6 @@ export async function saveToCloud(
       }
     } catch (upstashErr) {}
 
-    // Respaldo local
     saveSyncKey(normalizedKey);
     const now = new Date().toISOString();
     setLastSyncedTime(now);
@@ -199,10 +198,6 @@ export async function saveToCloud(
   }
 }
 
-/**
- * Load calibration weights, learning logs, and match hit/miss statuses from the cloud.
- * Features dual GET + POST retry with cache-busting for maximum mobile device reliability.
- */
 export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse> {
   const normalizedKey = syncKey.trim().toLowerCase();
   if (!normalizedKey) {
@@ -214,7 +209,6 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
   let res: Response | null = null;
   let lastErrorMsg = '';
 
-  // Attempt 1: GET request with explicit no-cache and anti-cache timestamp
   try {
     res = await fetch(`${base}/api/tennis/cloud-sync/load?syncKey=${encodeURIComponent(normalizedKey)}&_t=${timestamp}`, {
       method: 'GET',
@@ -229,7 +223,6 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     lastErrorMsg = extractErrorMessage(err);
   }
 
-  // Attempt 2: If GET failed (CORS/proxy/network quirk on mobile), retry with POST JSON body
   if (!res || (!res.ok && res.status !== 404)) {
     try {
       res = await fetch(`${base}/api/tennis/cloud-sync/load`, {
@@ -248,7 +241,6 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     }
   }
 
-  // Fallback directo a Upstash Redis
   if (!res || !res.ok) {
     try {
       const upstashProfile = await loadProfileFromUpstash(normalizedKey);
@@ -266,7 +258,7 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
         return {
           success: true,
           isNewAccount: false,
-          message: `Perfil recuperado con éxito desde Upstash Redis: ${(upstashProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
+          message: `Perfil recuperado con éxito desde Upstash Redis.`,
           weights: safeWeights,
           feedbackLogs: upstashProfile.feedbackLogs || [],
           matchFeedbacks: upstashProfile.matchFeedbacks || {},
@@ -274,13 +266,13 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
           bankroll: upstashProfile.bankroll,
           riskSettings: upstashProfile.riskSettings,
           semaphoreThresholds: upstashProfile.semaphoreThresholds,
+          shadowBets: upstashProfile.shadowBets || [], // <-- AGREGADO
           syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
           storage: 'upstash',
         };
       }
     } catch (upstashErr) {}
 
-    // Fallback to local profile cache if network is down on mobile
     if (typeof window !== 'undefined') {
       try {
         const localCached = localStorage.getItem(`ace_cloud_profile_${normalizedKey}`);
@@ -296,6 +288,7 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
               feedbackLogs: parsed.feedbackLogs || [],
               matchFeedbacks: parsed.matchFeedbacks || {},
               pushSettings: parsed.pushSettings,
+              shadowBets: parsed.shadowBets || [], // <-- AGREGADO
               syncedAt: parsed.syncedAt || new Date().toISOString(),
             };
           }
@@ -327,7 +320,6 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
   saveSyncKey(normalizedKey);
   if (data.syncedAt) setLastSyncedTime(data.syncedAt);
 
-  // Restore bankroll and settings if available
   if (typeof data.bankroll === 'number' && data.bankroll > 0) {
     saveBankroll(data.bankroll);
   }
@@ -338,7 +330,6 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     saveSemaphoreThresholds(data.semaphoreThresholds);
   }
 
-  // Cache in localStorage under this email
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(`ace_cloud_profile_${normalizedKey}`, JSON.stringify(data));
@@ -356,17 +347,12 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     bankroll: data.bankroll,
     riskSettings: data.riskSettings,
     semaphoreThresholds: data.semaphoreThresholds,
+    shadowBets: data.shadowBets || [], // <-- AGREGADO
     storage: data.storage,
     syncedAt: data.syncedAt,
   };
 }
 
-/**
- * Seamless 1-click sync handler:
- * If cloud has data for this email -> downloads and restores everything.
- * If cloud is empty for this email -> uploads current local state so it is stored in the cloud.
- * Always binds the email for automatic background sync on every Hit/Miss.
- */
 export async function connectAndSyncEmail(
   email: string,
   localWeights: ModelWeights,
@@ -379,6 +365,7 @@ export async function connectAndSyncEmail(
   feedbackLogs?: FeedbackLogEntry[];
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>;
   pushSettings?: PushNotificationSettings;
+  shadowBets?: any[]; // <-- AGREGADO
   syncedAt: string;
   totalLogs: number;
   message?: string;
@@ -390,14 +377,11 @@ export async function connectAndSyncEmail(
 
   saveSyncKey(normalizedEmail);
 
-  // Try to load existing data from cloud first
   const cloudData = await loadFromCloud(normalizedEmail);
   if (cloudData.success && cloudData.weights) {
     const cloudLogs = cloudData.feedbackLogs || [];
     const cloudIter = cloudData.weights.iterationsCount || 0;
-    const localIter = localWeights.iterationsCount || 0;
 
-    // If cloud has existing calibrated logs, restore them to this device
     if (!cloudData.isNewAccount && (cloudIter > 0 || cloudLogs.length > 0)) {
       return {
         action: 'restored',
@@ -405,6 +389,7 @@ export async function connectAndSyncEmail(
         feedbackLogs: cloudLogs,
         matchFeedbacks: cloudData.matchFeedbacks || {},
         pushSettings: cloudData.pushSettings,
+        shadowBets: cloudData.shadowBets || [], // <-- AGREGADO
         syncedAt: cloudData.syncedAt || new Date().toISOString(),
         totalLogs: cloudLogs.length,
         message: cloudData.message,
@@ -412,7 +397,6 @@ export async function connectAndSyncEmail(
     }
   }
 
-  // If cloud account is new or local has more calibration data, save local state into the cloud profile
   const saveResult = await saveToCloud(
     normalizedEmail,
     localWeights,
@@ -427,15 +411,13 @@ export async function connectAndSyncEmail(
     feedbackLogs: localFeedbackLogs,
     matchFeedbacks: localMatchFeedbacks,
     pushSettings: localPushSettings,
+    shadowBets: [], // <-- AGREGADO
     syncedAt: saveResult.syncedAt || new Date().toISOString(),
     totalLogs: localFeedbackLogs.length,
     message: saveResult.message,
   };
 }
 
-/**
- * Automatically saves to cloud in the background if user has connected an email.
- */
 export async function autoSaveIfEmailConfigured(
   weights: ModelWeights,
   feedbackLogs: FeedbackLogEntry[],
