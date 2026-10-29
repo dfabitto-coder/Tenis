@@ -33,7 +33,8 @@ import { CloudSyncModal } from './components/CloudSyncModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { RecommendedBetsSection, OddsFilterType } from './components/RecommendedBetsSection';
 import { RiskProfileManager } from './components/RiskProfileManager';
-import { ShadowDashboard } from './components/ShadowDashboard'; // <-- IMPORTACIÓN NUEVA
+import { ShadowDashboard } from './components/ShadowDashboard';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   getOddsForMatches,
   MatchOddsComparison,
@@ -50,7 +51,7 @@ import {
 import { playSuccessChime, playMissChime } from './utils/audioChime';
 import { getSavedSyncKey, getLastSyncedTime, saveToCloud, loadFromCloud } from './services/cloudSyncService';
 import { subscribeToNotificationBanners, AppNotificationPayload, triggerNotification, registerServiceWorker } from './utils/notifications';
-import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target } from 'lucide-react'; // <-- TARGET AGREGADO
+import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target } from 'lucide-react';
 
 const STORAGE_KEY_MATCHES = 'acepredict_upcoming_matches_v2';
 const STORAGE_KEY_TOP10_VALIDATION = 'acepredict_top10_validation_v2';
@@ -224,7 +225,7 @@ export default function App() {
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isCloudSyncOpen, setIsCloudSyncOpen] = useState(false);
-  const [isShadowOpen, setIsShadowOpen] = useState(false); // <-- ESTADO NUEVO
+  const [isShadowOpen, setIsShadowOpen] = useState(false);
   const [activeSyncEmail, setActiveSyncEmail] = useState<string>(() => getSavedSyncKey());
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(() => getLastSyncedTime());
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1870,526 +1871,527 @@ export default function App() {
   }, [filteredMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors antialiased">
-      {pushBanner && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-900/95 dark:bg-slate-900/95 text-white p-3.5 rounded-2xl shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-in slide-in-from-top duration-300 flex items-start space-x-3">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-xs font-bold text-base">
-            🎾
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-xs text-emerald-400 truncate">
-                {pushBanner.title}
-              </span>
-              <span className="text-[10px] text-slate-400">Ahora</span>
+    <ErrorBoundary>
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0b0f17] text-slate-900 dark:text-slate-100 flex flex-col font-sans transition-colors antialiased">
+        {pushBanner && (
+          <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-900/95 dark:bg-slate-900/95 text-white p-3.5 rounded-2xl shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-in slide-in-from-top duration-300 flex items-start space-x-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-xs font-bold text-base">
+              🎾
             </div>
-            <p className="text-xs text-slate-200 mt-0.5 line-clamp-2">
-              {pushBanner.body}
-            </p>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-xs text-emerald-400 truncate">
+                  {pushBanner.title}
+                </span>
+                <span className="text-[10px] text-slate-400">Ahora</span>
+              </div>
+              <p className="text-xs text-slate-200 mt-0.5 line-clamp-2">
+                {pushBanner.body}
+              </p>
+            </div>
+            <button
+              onClick={() => setPushBanner(null)}
+              className="p-1 rounded-lg text-slate-400 hover:text-white transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={() => setPushBanner(null)}
-            className="p-1 rounded-lg text-slate-400 hover:text-white transition"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
+        )}
 
-      {toastMessage && (
-        <div className="fixed bottom-4 right-4 z-50 bg-slate-900 dark:bg-[#111827] text-white px-3.5 py-2.5 rounded-lg shadow-xl border border-slate-700 text-xs font-medium flex items-center space-x-2 animate-fade-in max-w-sm">
-          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+        {toastMessage && (
+          <div className="fixed bottom-4 right-4 z-50 bg-slate-900 dark:bg-[#111827] text-white px-3.5 py-2.5 rounded-lg shadow-xl border border-slate-700 text-xs font-medium flex items-center space-x-2 animate-fade-in max-w-sm">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
 
-      <OfflineIndicator />
+        <OfflineIndicator />
 
-      <Header
-        isDark={isDark}
-        onToggleTheme={() => setIsDark(!isDark)}
-        onOpenNotifications={() => setIsPushOpen(true)}
-        onOpenSimulator={() => setIsSimulatorOpen(true)}
-        onOpenHistory={() => setIsHistoryOpen(true)}
-        onOpenCloudSync={() => setIsCloudSyncOpen(true)}
-        onRefreshData={() => fetchLiveMatches(true)}
-        isRefreshing={isRefreshing}
-        accuracyRate={accuracyRate}
-        totalCalibrations={totalFeedbackCount}
-        activeSyncEmail={activeSyncEmail}
-        lastSyncedAt={lastSyncedAt}
-      />
-
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4">
-        <SupervisedCalibrationBanner
-          weights={weights}
-          onResetWeights={handleResetWeights}
-          accuracyRate={accuracyRate}
-          totalHits={totalHits}
-          totalMisses={totalMisses}
-          onUpdateLearningRate={handleUpdateLearningRate}
-          onExportJSON={() => exportCalibrationJSON(weights, feedbackLogs, accuracyRate)}
+        <Header
+          isDark={isDark}
+          onToggleTheme={() => setIsDark(!isDark)}
+          onOpenNotifications={() => setIsPushOpen(true)}
+          onOpenSimulator={() => setIsSimulatorOpen(true)}
           onOpenHistory={() => setIsHistoryOpen(true)}
           onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+          onRefreshData={() => fetchLiveMatches(true)}
+          isRefreshing={isRefreshing}
+          accuracyRate={accuracyRate}
+          totalCalibrations={totalFeedbackCount}
+          activeSyncEmail={activeSyncEmail}
           lastSyncedAt={lastSyncedAt}
         />
 
-        <div className="bg-slate-900 text-white rounded-xl p-2.5 mb-3 flex flex-wrap items-center justify-between text-xs border border-emerald-500/30 shadow-xs gap-2">
-          <div className="flex items-center space-x-2">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-            </span>
-            <span className="font-bold text-white">
-              Actualización en Vivo (Cada 1 Min):
-            </span>
-            <span className="text-emerald-400 font-mono text-[11px] bg-slate-800 px-2 py-0.5 rounded border border-emerald-500/30">
-              Próxima en {countdownSeconds}s
-            </span>
-            <span className="hidden sm:inline text-slate-400 text-[11px]">
-              • ESPN Oficial + Monitor Médico y Físico Oficial ATP/WTA
-            </span>
-          </div>
+        <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4">
+          <SupervisedCalibrationBanner
+            weights={weights}
+            onResetWeights={handleResetWeights}
+            accuracyRate={accuracyRate}
+            totalHits={totalHits}
+            totalMisses={totalMisses}
+            onUpdateLearningRate={handleUpdateLearningRate}
+            onExportJSON={() => exportCalibrationJSON(weights, feedbackLogs, accuracyRate)}
+            onOpenHistory={() => setIsHistoryOpen(true)}
+            onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+            lastSyncedAt={lastSyncedAt}
+          />
 
-          <div className="flex items-center space-x-2">
-            <span className="hidden sm:inline-flex items-center space-x-1 text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-md font-mono">
-              <Sparkles className="w-2.5 h-2.5 text-emerald-400" />
-              <span>Rastreo Automático del Circuito Activo (Sin IA)</span>
-            </span>
-
-            <button
-              onClick={() => scanInjuryNews(true)}
-              disabled={isScanningInjuries}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 flex items-center space-x-1.5 transition active:scale-95 disabled:opacity-50"
-              title="El sistema rastrea automáticamente los reportes médicos oficiales del circuito. Pulsa aquí si deseas forzar la verificación en este momento."
-            >
-              <Sparkles className={`w-3 h-3 ${isScanningInjuries ? 'animate-spin' : ''}`} />
-              <span>{isScanningInjuries ? 'Verificando circuito...' : 'Verificar Físico Ahora'}</span>
-            </button>
-
-            {lastInjuryScanTime && (
-              <span className="text-[10px] text-slate-400 hidden md:inline font-mono">
-                Auto: {lastInjuryScanTime}
+          <div className="bg-slate-900 text-white rounded-xl p-2.5 mb-3 flex flex-wrap items-center justify-between text-xs border border-emerald-500/30 shadow-xs gap-2">
+            <div className="flex items-center space-x-2">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
               </span>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 mb-3 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 sm:pb-0">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mr-1 hidden xs:inline">
-                Circuito:
+              <span className="font-bold text-white">
+                Actualización en Vivo (Cada 1 Min):
               </span>
-              <button
-                onClick={() => setCircuitFilter('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
-                  circuitFilter === 'all'
-                    ? 'bg-slate-900 text-white dark:bg-emerald-600 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Trophy className="w-3.5 h-3.5" />
-                <span>Todos los Partidos</span>
-              </button>
-
-              <button
-                onClick={() => setCircuitFilter('atp')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
-                  circuitFilter === 'atp'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-blue-400" />
-                <span>ATP Masculino ({atpCount})</span>
-              </button>
-
-              <button
-                onClick={() => setCircuitFilter('wta')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
-                  circuitFilter === 'wta'
-                    ? 'bg-purple-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full bg-purple-400" />
-                <span>WTA Femenino ({wtaCount})</span>
-              </button>
+              <span className="text-emerald-400 font-mono text-[11px] bg-slate-800 px-2 py-0.5 rounded border border-emerald-500/30">
+                Próxima en {countdownSeconds}s
+              </span>
+              <span className="hidden sm:inline text-slate-400 text-[11px]">
+                • ESPN Oficial + Monitor Médico y Físico Oficial ATP/WTA
+              </span>
             </div>
 
-            <div className="flex items-center space-x-1 text-[11px] font-semibold overflow-x-auto self-start sm:self-auto">
+            <div className="flex items-center space-x-2">
+              <span className="hidden sm:inline-flex items-center space-x-1 text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-md font-mono">
+                <Sparkles className="w-2.5 h-2.5 text-emerald-400" />
+                <span>Rastreo Automático del Circuito Activo (Sin IA)</span>
+              </span>
+
               <button
-                onClick={() => {
-                  setFilterCategory('top5');
-                  setOddsStatusFilter('all');
-                }}
-                className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 ${
-                  filterCategory === 'top5'
-                    ? 'bg-indigo-600 text-white shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title="Los 5 mejores pronósticos con mayor probabilidad y fiabilidad de la jornada"
+                onClick={() => scanInjuryNews(true)}
+                disabled={isScanningInjuries}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 flex items-center space-x-1.5 transition active:scale-95 disabled:opacity-50"
+                title="El sistema rastrea automáticamente los reportes médicos oficiales del circuito. Pulsa aquí si deseas forzar la verificación en este momento."
               >
-                <span>Top 5 (Mejores)</span>
-              </button>
-              <button
-                onClick={() => {
-                  setFilterCategory('all');
-                  setOddsStatusFilter('all');
-                }}
-                className={`px-2.5 py-1 rounded-md transition shrink-0 ${
-                  filterCategory === 'all'
-                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title="Todos los partidos que predice el modelo en el circuito (el modelo aprende de cada uno)"
-              >
-                Todos ({circuitFilteredMatches.length})
-              </button>
-              <button
-                onClick={() => {
-                  setFilterCategory('live');
-                  setOddsStatusFilter('all');
-                }}
-                className={`px-2.5 py-1 rounded-md transition shrink-0 ${
-                  filterCategory === 'live'
-                    ? 'bg-rose-500 text-white font-bold'
-                    : 'text-slate-500 hover:text-rose-500'
-                }`}
-                title="Partidos en directo ordenados por mayor probabilidad"
-              >
-                En Directo ({circuitFilteredMatches.filter((m) => m.status === 'live').length})
-              </button>
-              <button
-                onClick={() => {
-                  setFilterCategory('pending');
-                  setOddsStatusFilter('all');
-                }}
-                className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1.5 ${
-                  filterCategory === 'pending'
-                    ? 'bg-emerald-600 text-white shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                }`}
-                title="Top 5 mejores partidos evaluados automáticamente para apuestas recomendadas y validación"
-              >
-                <span>Por Validar (Top 5)</span>
-                {top5EvaluatedMatches.filter((m) => !m.userFeedback || m.userFeedback === 'pending').length > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
-                )}
-              </button>
-              
-              {/* BOTÓN DEL MODO SOMBRA AGREGADO AQUÍ */}
-              <button
-                onClick={() => setIsShadowOpen(true)}
-                className="px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 font-bold border border-indigo-200 dark:border-indigo-800"
-                title="Abrir Modo Sombra (Simulación de Banca y Rentabilidad)"
-              >
-                <Target className="w-3.5 h-3.5" />
-                <span>Modo Sombra</span>
+                <Sparkles className={`w-3 h-3 ${isScanningInjuries ? 'animate-spin' : ''}`} />
+                <span>{isScanningInjuries ? 'Verificando circuito...' : 'Verificar Físico Ahora'}</span>
               </button>
 
+              {lastInjuryScanTime && (
+                <span className="text-[10px] text-slate-400 hidden md:inline font-mono">
+                  Auto: {lastInjuryScanTime}
+                </span>
+              )}
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-3 px-1">
-          <div className="flex items-center space-x-1">
-            <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-            <span>
-              {filterCategory === 'pending'
-                ? '⭐ Top 5 Oficial: Los 5 mejores partidos evaluados automáticamente para apuestas y validación'
-                : filterCategory === 'top5'
-                ? '⭐ Top 5: Los 5 pronósticos de mayor probabilidad y confianza analítica'
-                : filterCategory === 'live'
-                ? '🔴 En Directo: Partidos actualmente en juego ordenados de mejor a peor probabilidad'
-                : `📋 Todos los Partidos (${circuitFilteredMatches.length}): Mostrando todos los partidos del circuito ordenados de mejor a peor (mayor a menor probabilidad)`}
-            </span>
-          </div>
-          <span className="hidden sm:inline text-slate-400 font-mono">
-            {circuitFilter === 'all'
-              ? 'Circuito Mixto (ATP + WTA)'
-              : circuitFilter === 'atp'
-              ? 'Circuito ATP Masculino'
-              : 'Circuito WTA Femenino'}
-          </span>
-        </div>
-
-        {filterCategory === 'pending' && (
-          <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-3 sm:p-4 mb-3 text-xs text-emerald-900 dark:text-emerald-200 flex flex-col gap-3 shadow-xs">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center space-x-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>
-                    <strong>{validationSubFilter === 'completed' ? 'Historial Completo de Validados:' : 'Top 5 Evaluado para Validación:'}</strong>{' '}
-                    {validationSubFilter === 'completed'
-                      ? 'Registro permanente de todos los pronósticos concluidos con indicación de acierto o fallo.'
-                      : 'Los 5 mejores partidos del circuito evaluados automáticamente por el algoritmo.'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
-                  {validationSubFilter === 'completed'
-                    ? 'Cada partido validado actualiza las ponderaciones matemáticas mediante regresión supervisada y se respalda en tu cuenta.'
-                    : 'Al concluir en ESPN, el algoritmo evalúa los resultados y calibra los pesos en tiempo real.'}
-                </p>
-              </div>
-
-              <div className="flex items-center space-x-1.5 shrink-0 flex-wrap gap-y-1">
+          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 mb-3 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mr-1 hidden xs:inline">
+                  Circuito:
+                </span>
                 <button
-                  onClick={() => setValidationSubFilter('pending')}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
-                    validationSubFilter === 'pending'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                  onClick={() => setCircuitFilter('all')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
+                    circuitFilter === 'all'
+                      ? 'bg-slate-900 text-white dark:bg-emerald-600 dark:text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  Top 5 Evaluados ({top5EvaluatedMatches.length})
+                  <Trophy className="w-3.5 h-3.5" />
+                  <span>Todos los Partidos</span>
                 </button>
+
                 <button
-                  onClick={() => setValidationSubFilter('completed')}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
-                    validationSubFilter === 'completed'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                  onClick={() => setCircuitFilter('atp')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
+                    circuitFilter === 'atp'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  Historial Validados ({completedMatchesCount})
+                  <span className="w-2 h-2 rounded-full bg-blue-400" />
+                  <span>ATP Masculino ({atpCount})</span>
+                </button>
+
+                <button
+                  onClick={() => setCircuitFilter('wta')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${
+                    circuitFilter === 'wta'
+                      ? 'bg-purple-600 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-purple-400" />
+                  <span>WTA Femenino ({wtaCount})</span>
                 </button>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
-              <div className="flex items-center space-x-2 flex-wrap gap-y-1 text-[11px]">
-                {validationSubFilter === 'completed' ? (
-                  <div className="flex items-center space-x-2 flex-wrap font-mono">
-                    <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-bold">
-                      Aciertos: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'hit').length}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 font-bold">
-                      Fallos: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'miss').length}
-                    </span>
-                    {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'void').length > 0 && (
-                      <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold">
-                        Retiros: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'void').length}
-                      </span>
-                    )}
-                    <span className="text-slate-600 dark:text-slate-400">
-                      Total histórico: <strong>{completedMatchesCount}</strong> partidos
+              <div className="flex items-center space-x-1 text-[11px] font-semibold overflow-x-auto self-start sm:self-auto">
+                <button
+                  onClick={() => {
+                    setFilterCategory('top5');
+                    setOddsStatusFilter('all');
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 ${
+                    filterCategory === 'top5'
+                      ? 'bg-indigo-600 text-white shadow-xs font-bold'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title="Los 5 mejores pronósticos con mayor probabilidad y fiabilidad de la jornada"
+                >
+                  <span>Top 5 (Mejores)</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setFilterCategory('all');
+                    setOddsStatusFilter('all');
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition shrink-0 ${
+                    filterCategory === 'all'
+                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title="Todos los partidos que predice el modelo en el circuito (el modelo aprende de cada uno)"
+                >
+                  Todos ({circuitFilteredMatches.length})
+                </button>
+                <button
+                  onClick={() => {
+                    setFilterCategory('live');
+                    setOddsStatusFilter('all');
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition shrink-0 ${
+                    filterCategory === 'live'
+                      ? 'bg-rose-500 text-white font-bold'
+                      : 'text-slate-500 hover:text-rose-500'
+                  }`}
+                  title="Partidos en directo ordenados por mayor probabilidad"
+                >
+                  En Directo ({circuitFilteredMatches.filter((m) => m.status === 'live').length})
+                </button>
+                <button
+                  onClick={() => {
+                    setFilterCategory('pending');
+                    setOddsStatusFilter('all');
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1.5 ${
+                    filterCategory === 'pending'
+                      ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                  title="Top 5 mejores partidos evaluados automáticamente para apuestas recomendadas y validación"
+                >
+                  <span>Por Validar (Top 5)</span>
+                  {top5EvaluatedMatches.filter((m) => !m.userFeedback || m.userFeedback === 'pending').length > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
+                  )}
+                </button>
+                
+                <button
+                  onClick={() => setIsShadowOpen(true)}
+                  className="px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 font-bold border border-indigo-200 dark:border-indigo-800"
+                  title="Abrir Modo Sombra (Simulación de Banca y Rentabilidad)"
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  <span>Modo Sombra</span>
+                </button>
+
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-3 px-1">
+            <div className="flex items-center space-x-1">
+              <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>
+                {filterCategory === 'pending'
+                  ? '⭐ Top 5 Oficial: Los 5 mejores partidos evaluados automáticamente para apuestas y validación'
+                  : filterCategory === 'top5'
+                  ? '⭐ Top 5: Los 5 pronósticos de mayor probabilidad y confianza analítica'
+                  : filterCategory === 'live'
+                  ? '🔴 En Directo: Partidos actualmente en juego ordenados de mejor a peor probabilidad'
+                  : `📋 Todos los Partidos (${circuitFilteredMatches.length}): Mostrando todos los partidos del circuito ordenados de mejor a peor (mayor a menor probabilidad)`}
+              </span>
+            </div>
+            <span className="hidden sm:inline text-slate-400 font-mono">
+              {circuitFilter === 'all'
+                ? 'Circuito Mixto (ATP + WTA)'
+                : circuitFilter === 'atp'
+                ? 'Circuito ATP Masculino'
+                : 'Circuito WTA Femenino'}
+            </span>
+          </div>
+
+          {filterCategory === 'pending' && (
+            <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-3 sm:p-4 mb-3 text-xs text-emerald-900 dark:text-emerald-200 flex flex-col gap-3 shadow-xs">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center space-x-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>
+                      <strong>{validationSubFilter === 'completed' ? 'Historial Completo de Validados:' : 'Top 5 Evaluado para Validación:'}</strong>{' '}
+                      {validationSubFilter === 'completed'
+                        ? 'Registro permanente de todos los pronósticos concluidos con indicación de acierto o fallo.'
+                        : 'Los 5 mejores partidos del circuito evaluados automáticamente por el algoritmo.'}
                     </span>
                   </div>
-                ) : (
-                  <span className="text-emerald-800 dark:text-emerald-300 font-medium">
-                    Mostrando estrictamente los 5 mejores partidos evaluados automáticamente por el modelo
-                  </span>
-                )}
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                    {validationSubFilter === 'completed'
+                      ? 'Cada partido validado actualiza las ponderaciones matemáticas mediante regresión supervisada y se respalda en tu cuenta.'
+                      : 'Al concluir en ESPN, el algoritmo evalúa los resultados y calibra los pesos en tiempo real.'}
+                  </p>
+                </div>
+
+                <div className="flex items-center space-x-1.5 shrink-0 flex-wrap gap-y-1">
+                  <button
+                    onClick={() => setValidationSubFilter('pending')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                      validationSubFilter === 'pending'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    Top 5 Evaluados ({top5EvaluatedMatches.length})
+                  </button>
+                  <button
+                    onClick={() => setValidationSubFilter('completed')}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                      validationSubFilter === 'completed'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    Historial Validados ({completedMatchesCount})
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center space-x-2">
-                {validationSubFilter === 'pending' && (
-                  <button
-                    onClick={handleSyncTop5PendingWithLiveEspn}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white shadow-xs transition flex items-center space-x-1"
-                    title="Cargar los 5 partidos reales más importantes de hoy de ESPN"
-                  >
-                    <RefreshCw className="w-3 h-3 text-emerald-400" />
-                    <span>Sincronizar Top 5 de hoy</span>
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
+                <div className="flex items-center space-x-2 flex-wrap gap-y-1 text-[11px]">
+                  {validationSubFilter === 'completed' ? (
+                    <div className="flex items-center space-x-2 flex-wrap font-mono">
+                      <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-bold">
+                        Aciertos: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'hit').length}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-300 font-bold">
+                        Fallos: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'miss').length}
+                      </span>
+                      {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'void').length > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold">
+                          Retiros: {matches.filter((m) => (matchFeedbacks[m.id] || m.userFeedback) === 'void').length}
+                        </span>
+                      )}
+                      <span className="text-slate-600 dark:text-slate-400">
+                        Total histórico: <strong>{completedMatchesCount}</strong> partidos
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-emerald-800 dark:text-emerald-300 font-medium">
+                      Mostrando estrictamente los 5 mejores partidos evaluados automáticamente por el modelo
+                    </span>
+                  )}
+                </div>
 
-                <button
-                  onClick={handleRunAutoValidationNow}
-                  disabled={isValidatingNow}
-                  className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition flex items-center space-x-1 disabled:opacity-50"
-                  title="Verificar resultados finales en ESPN y auto-validar"
-                >
-                  <Bot className={`w-3.5 h-3.5 ${isValidatingNow ? 'animate-spin' : ''}`} />
-                  <span>{isValidatingNow ? 'Verificando...' : 'Auto-Validar ESPN'}</span>
-                </button>
+                <div className="flex items-center space-x-2">
+                  {validationSubFilter === 'pending' && (
+                    <button
+                      onClick={handleSyncTop5PendingWithLiveEspn}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white shadow-xs transition flex items-center space-x-1"
+                      title="Cargar los 5 partidos reales más importantes de hoy de ESPN"
+                    >
+                      <RefreshCw className="w-3 h-3 text-emerald-400" />
+                      <span>Sincronizar Top 5 de hoy</span>
+                    </button>
+                  )}
 
-                {validationSubFilter === 'completed' && completedMatchesCount > 0 && (
                   <button
-                    onClick={handleClearCompletedValidation}
-                    className="px-2 py-1 rounded-md text-[11px] font-bold bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-300 hover:text-rose-600 transition flex items-center space-x-1"
-                    title="Reiniciar el historial de partidos validados"
+                    onClick={handleRunAutoValidationNow}
+                    disabled={isValidatingNow}
+                    className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition flex items-center space-x-1 disabled:opacity-50"
+                    title="Verificar resultados finales en ESPN y auto-validar"
                   >
-                    <Trash2 className="w-3 h-3 text-rose-500" />
-                    <span className="hidden sm:inline">Reiniciar Historial</span>
+                    <Bot className={`w-3.5 h-3.5 ${isValidatingNow ? 'animate-spin' : ''}`} />
+                    <span>{isValidatingNow ? 'Verificando...' : 'Auto-Validar ESPN'}</span>
                   </button>
-                )}
+
+                  {validationSubFilter === 'completed' && completedMatchesCount > 0 && (
+                    <button
+                      onClick={handleClearCompletedValidation}
+                      className="px-2 py-1 rounded-md text-[11px] font-bold bg-slate-200 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950 text-slate-700 dark:text-slate-300 hover:text-rose-600 transition flex items-center space-x-1"
+                      title="Reiniciar el historial de partidos validados"
+                    >
+                      <Trash2 className="w-3 h-3 text-rose-500" />
+                      <span className="hidden sm:inline">Reiniciar Historial</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
-          <RiskProfileManager
-            riskSettings={riskSettings}
-            semaphoreThresholds={semaphoreThresholds}
-            onUpdateRiskSettings={handleUpdateRiskSettings}
-            onUpdateSemaphoreThresholds={handleUpdateSemaphoreThresholds}
-            qualifyingBetsCount={qualifyingBetsCount}
-          />
-        )}
+          {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
+            <RiskProfileManager
+              riskSettings={riskSettings}
+              semaphoreThresholds={semaphoreThresholds}
+              onUpdateRiskSettings={handleUpdateRiskSettings}
+              onUpdateSemaphoreThresholds={handleUpdateSemaphoreThresholds}
+              qualifyingBetsCount={qualifyingBetsCount}
+            />
+          )}
 
-        {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
-          <RecommendedBetsSection
-            oddsMap={oddsMap}
-            bankroll={bankroll}
-            apiKey={oddsApiKey}
-            onUpdateBankroll={(newBank) => {
-              setBankroll(newBank);
-              const email = getSavedSyncKey();
-              if (email) {
-                (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
-                  .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
-                  .catch(() => {});
+          {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
+            <RecommendedBetsSection
+              oddsMap={oddsMap}
+              bankroll={bankroll}
+              apiKey={oddsApiKey}
+              onUpdateBankroll={(newBank) => {
+                setBankroll(newBank);
+                const email = getSavedSyncKey();
+                if (email) {
+                  (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
+                    .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
+                    .catch(() => {});
+                }
+              }}
+              onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
+              onRefreshOdds={fetchOddsForCurrentMatches}
+              isLoading={isLoadingOdds}
+              topMatches={filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches}
+              statusFilter={oddsStatusFilter}
+              onStatusFilterChange={(f) => setOddsStatusFilter(f)}
+              riskSettings={riskSettings}
+              semaphoreThresholds={semaphoreThresholds}
+              title={
+                filterCategory === 'all'
+                  ? `🎯 Cuadro de Semáforo & Cuotas de Mercado (Todos los ${filteredMatches.length} Partidos)`
+                  : filterCategory === 'top5'
+                  ? '🎯 Cuadro de Semáforo & Cuotas de Mercado (Top 5)'
+                  : '🎯 Apuestas Recomendadas (Top 5 Oficial)'
               }
-            }}
-            onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
-            onRefreshOdds={fetchOddsForCurrentMatches}
-            isLoading={isLoadingOdds}
-            topMatches={filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches}
-            statusFilter={oddsStatusFilter}
-            onStatusFilterChange={(f) => setOddsStatusFilter(f)}
-            riskSettings={riskSettings}
-            semaphoreThresholds={semaphoreThresholds}
-            title={
-              filterCategory === 'all'
-                ? `🎯 Cuadro de Semáforo & Cuotas de Mercado (Todos los ${filteredMatches.length} Partidos)`
-                : filterCategory === 'top5'
-                ? '🎯 Cuadro de Semáforo & Cuotas de Mercado (Top 5)'
-                : '🎯 Apuestas Recomendadas (Top 5 Oficial)'
-            }
-          />
-        )}
+            />
+          )}
 
-        {oddsStatusFilter !== 'all' && (
-          <div className="flex items-center justify-between p-2.5 mb-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 shadow-xs">
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
-              <span>
-                Filtrando partidos de la lista:{' '}
-                <strong>
-                  {oddsStatusFilter === 'double_signal'
-                    ? '⭐ Doble Señal (Modelo + Pinnacle)'
-                    : oddsStatusFilter === 'apostar'
-                    ? '🟢 Solo APOSTAR (+4.2%)'
-                    : oddsStatusFilter === 'dudoso'
-                    ? '🟡 Solo DUDOSO'
-                    : '🔴 Solo NO APOSTAR'}
-                </strong>{' '}
-                ({displayedMatches.length} partidos encontrados)
-              </span>
-            </div>
-            <button
-              onClick={() => setOddsStatusFilter('all')}
-              className="px-2.5 py-1 rounded bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-900 dark:hover:bg-indigo-800 font-bold transition text-[11px]"
-            >
-              Mostrar todos
-            </button>
-          </div>
-        )}
-
-        {displayedMatches.length === 0 ? (
-          <div className="p-8 text-center bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs">
-            <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 mb-3 opacity-60" />
-            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-              {oddsStatusFilter !== 'all'
-                ? `No hay partidos con el filtro de ${
-                    oddsStatusFilter === 'double_signal'
-                      ? 'Doble Señal'
+          {oddsStatusFilter !== 'all' && (
+            <div className="flex items-center justify-between p-2.5 mb-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 shadow-xs">
+              <div className="flex items-center space-x-2">
+                <Sparkles className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span>
+                  Filtrando partidos de la lista:{' '}
+                  <strong>
+                    {oddsStatusFilter === 'double_signal'
+                      ? '⭐ Doble Señal (Modelo + Pinnacle)'
                       : oddsStatusFilter === 'apostar'
-                      ? 'APOSTAR'
+                      ? '🟢 Solo APOSTAR (+4.2%)'
                       : oddsStatusFilter === 'dudoso'
-                      ? 'DUDOSO'
-                      : 'NO APOSTAR'
-                  } en este circuito.`
-                : filterCategory === 'pending'
-                ? validationSubFilter === 'pending'
-                  ? '¡No tienes partidos pendientes de validar en este momento!'
-                  : 'No hay partidos en esta lista'
-                : 'No se encontraron partidos'}
-            </h4>
-            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              {oddsStatusFilter !== 'all'
-                ? 'Puedes pulsar el botón a continuación para ver todos los partidos del circuito.'
-                : filterCategory === 'pending'
-                ? 'Los Top 10 recomendados de hoy, de mañana y de cada jornada se conservan aquí para que no pierdas ningún partido y puedas calibrar el modelo al terminar.'
-                : 'Verifica los filtros seleccionados o refresca para sincronizar con ESPN.'}
-            </p>
-            {oddsStatusFilter !== 'all' && (
+                      ? '🟡 Solo DUDOSO'
+                      : '🔴 Solo NO APOSTAR'}
+                  </strong>{' '}
+                  ({displayedMatches.length} partidos encontrados)
+                </span>
+              </div>
               <button
                 onClick={() => setOddsStatusFilter('all')}
-                className="mt-3 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
+                className="px-2.5 py-1 rounded bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-900 dark:hover:bg-indigo-800 font-bold transition text-[11px]"
               >
-                Ver todos los partidos
+                Mostrar todos
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {displayedMatches.map((match, idx) => (
-              <MatchCard
-                key={match.id}
-                match={match}
-                rankIndex={idx + 1}
-                onFeedback={handleFeedback}
-                onResetFeedback={handleResetFeedback}
-                oddsComparison={oddsMap.get(match.id)}
-                riskSettings={riskSettings}
-                semaphoreThresholds={semaphoreThresholds}
-              />
-            ))}
-          </div>
-        )}
-      </main>
+            </div>
+          )}
 
-      <LearningHistoryModal
-        isOpen={isHistoryOpen}
-        onClose={() => setIsHistoryOpen(false)}
-        feedbackLogs={feedbackLogs}
-        weights={weights}
-        onClearHistory={handleClearHistory}
-        onImportCalibration={handleImportCalibration}
-        onOpenCloudSync={() => setIsCloudSyncOpen(true)}
-      />
+          {displayedMatches.length === 0 ? (
+            <div className="p-8 text-center bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs">
+              <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 mb-3 opacity-60" />
+              <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                {oddsStatusFilter !== 'all'
+                  ? `No hay partidos con el filtro de ${
+                      oddsStatusFilter === 'double_signal'
+                        ? 'Doble Señal'
+                        : oddsStatusFilter === 'apostar'
+                        ? 'APOSTAR'
+                        : oddsStatusFilter === 'dudoso'
+                        ? 'DUDOSO'
+                        : 'NO APOSTAR'
+                    } en este circuito.`
+                  : filterCategory === 'pending'
+                  ? validationSubFilter === 'pending'
+                    ? '¡No tienes partidos pendientes de validar en este momento!'
+                    : 'No hay partidos en esta lista'
+                  : 'No se encontraron partidos'}
+              </h4>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                {oddsStatusFilter !== 'all'
+                  ? 'Puedes pulsar el botón a continuación para ver todos los partidos del circuito.'
+                  : filterCategory === 'pending'
+                  ? 'Los Top 10 recomendados de hoy, de mañana y de cada jornada se conservan aquí para que no pierdas ningún partido y puedas calibrar el modelo al terminar.'
+                  : 'Verifica los filtros seleccionados o refresca para sincronizar con ESPN.'}
+              </p>
+              {oddsStatusFilter !== 'all' && (
+                <button
+                  onClick={() => setOddsStatusFilter('all')}
+                  className="mt-3 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
+                >
+                  Ver todos los partidos
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {displayedMatches.map((match, idx) => (
+                <MatchCard
+                  key={match.id}
+                  match={match}
+                  rankIndex={idx + 1}
+                  onFeedback={handleFeedback}
+                  onResetFeedback={handleResetFeedback}
+                  oddsComparison={oddsMap.get(match.id)}
+                  riskSettings={riskSettings}
+                  semaphoreThresholds={semaphoreThresholds}
+                />
+              ))}
+            </div>
+          )}
+        </main>
 
-      <PushNotificationModal
-        isOpen={isPushOpen}
-        onClose={() => setIsPushOpen(false)}
-        settings={pushSettings}
-        onUpdateSettings={handleUpdatePushSettings}
-      />
+        <LearningHistoryModal
+          isOpen={isHistoryOpen}
+          onClose={() => setIsHistoryOpen(false)}
+          feedbackLogs={feedbackLogs}
+          weights={weights}
+          onClearHistory={handleClearHistory}
+          onImportCalibration={handleImportCalibration}
+          onOpenCloudSync={() => setIsCloudSyncOpen(true)}
+        />
 
-      <H2HSimulatorModal
-        isOpen={isSimulatorOpen}
-        onClose={() => setIsSimulatorOpen(false)}
-        weights={weights}
-      />
+        <PushNotificationModal
+          isOpen={isPushOpen}
+          onClose={() => setIsPushOpen(false)}
+          settings={pushSettings}
+          onUpdateSettings={handleUpdatePushSettings}
+        />
 
-      <CloudSyncModal
-        isOpen={isCloudSyncOpen}
-        onClose={() => {
-          setIsCloudSyncOpen(false);
-          setActiveSyncEmail(getSavedSyncKey());
-        }}
-        weights={weights}
-        feedbackLogs={feedbackLogs}
-        matchFeedbacks={matchFeedbacks}
-        pushSettings={pushSettings}
-        onRestoreFromCloud={(w, logs, feedbacks, push) => {
-          (handleRestoreFromCloud as any)(w, logs, feedbacks, push, shadowBets);
-          setActiveSyncEmail(getSavedSyncKey());
-        }}
-        showToast={showToast}
-      />
+        <H2HSimulatorModal
+          isOpen={isSimulatorOpen}
+          onClose={() => setIsSimulatorOpen(false)}
+          weights={weights}
+        />
 
-      <ShadowDashboard 
-        isOpen={isShadowOpen} 
-        onClose={() => setIsShadowOpen(false)} 
-        shadowBets={shadowBets} 
-      />
-    </div>
+        <CloudSyncModal
+          isOpen={isCloudSyncOpen}
+          onClose={() => {
+            setIsCloudSyncOpen(false);
+            setActiveSyncEmail(getSavedSyncKey());
+          }}
+          weights={weights}
+          feedbackLogs={feedbackLogs}
+          matchFeedbacks={matchFeedbacks}
+          pushSettings={pushSettings}
+          onRestoreFromCloud={(w, logs, feedbacks, push) => {
+            (handleRestoreFromCloud as any)(w, logs, feedbacks, push, shadowBets);
+            setActiveSyncEmail(getSavedSyncKey());
+          }}
+          showToast={showToast}
+        />
+
+        <ShadowDashboard 
+          isOpen={isShadowOpen} 
+          onClose={() => setIsShadowOpen(false)} 
+          shadowBets={shadowBets} 
+        />
+      </div>
+    </ErrorBoundary>
   );
 }

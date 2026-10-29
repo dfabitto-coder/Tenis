@@ -48,7 +48,24 @@ export const MatchCard: React.FC<MatchCardProps> = ({
   const { player1, player2, aiPrediction, liveScore, h2h, userFeedback, courtConditions } = match;
 
   // Guarantee that every single match has Bet365 and Pinnacle odds comparison using active risk and semaphore settings
-  const effectiveOdds = oddsComparison || getOrCreateMatchOdds(match, undefined, undefined, riskSettings, semaphoreThresholds);
+  let effectiveOdds = oddsComparison || getOrCreateMatchOdds(match, undefined, undefined, riskSettings, semaphoreThresholds);
+
+  // BLOQUEO DE PARTIDOS EN VIVO: Si el partido está en vivo, forzamos el semáforo a NO APOSTAR
+  if (match.status === 'live' && effectiveOdds) {
+    effectiveOdds = {
+      ...effectiveOdds,
+      bestOptionP1: {
+        ...effectiveOdds.bestOptionP1,
+        status: 'NO_APOSTAR',
+        profileFailureReasons: ['Partido en Vivo (No apostar)']
+      },
+      bestOptionP2: {
+        ...effectiveOdds.bestOptionP2,
+        status: 'NO_APOSTAR',
+        profileFailureReasons: ['Partido en Vivo (No apostar)']
+      }
+    };
+  }
 
   const circuit = getMatchCircuit(match);
   const isP1Predicted = aiPrediction.predictedWinnerId === player1.id;
