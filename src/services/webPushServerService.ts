@@ -254,7 +254,7 @@ let cronOddsCache: {
   cacheKey: '',
 };
 
-const CRON_ODDS_CACHE_TTL_MS = 25 * 60 * 1000;
+const CRON_ODDS_CACHE_TTL_MS = 0;
 
 function cleanPlayerName(name: string): string {
   return name
