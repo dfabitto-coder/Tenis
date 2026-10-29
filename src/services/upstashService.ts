@@ -13,6 +13,7 @@ export interface UserSyncProfile {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
+  shadowBets?: any[]; // <--- AGREGADO AQUÍ
   lastSyncedAt?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -251,6 +252,7 @@ export async function saveProfileToUpstash(profile: UserSyncProfile): Promise<bo
     bankroll: typeof profile.bankroll === 'number' ? profile.bankroll : (existing?.bankroll ?? 1000),
     riskSettings: profile.riskSettings || existing?.riskSettings || {},
     semaphoreThresholds: profile.semaphoreThresholds || existing?.semaphoreThresholds || {},
+    shadowBets: profile.shadowBets || existing?.shadowBets || [], // <--- AGREGADO AQUÍ
     lastSyncedAt: now,
     updatedAt: now,
     createdAt: existing?.createdAt || now,
@@ -297,6 +299,7 @@ export async function loadProfileFromUpstash(syncKey: string): Promise<UserSyncP
           weights: data.weights || DEFAULT_MODEL_WEIGHTS,
           feedbackLogs: data.feedbackLogs || [],
           matchFeedbacks: data.matchFeedbacks || {},
+          shadowBets: data.shadowBets || [], // <--- AGREGADO AQUÍ
         };
       }
     } catch (err: any) {
