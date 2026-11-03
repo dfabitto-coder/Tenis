@@ -638,7 +638,6 @@ export async function runCronCheckOddsAndNotify(options?: {
   };
 
   // [FIX] Sanitizar Modo Sombra: eliminar apuestas fantasma sin telegramMessageId
-  // (estas fueron guardadas por versiones anteriores que no validaban response.ok)
   if (cloudProfile?.shadowBets && Array.isArray(cloudProfile.shadowBets)) {
     const before = cloudProfile.shadowBets.length;
     cloudProfile.shadowBets = cloudProfile.shadowBets.filter(
@@ -660,8 +659,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     pushSettings.serverSavedAtMs
   ) {
     const offset = Number(pushSettings.clientUpdatedAtMs) - Number(pushSettings.serverSavedAtMs);
-    // [FIX] Si el desfase es mayor a 1 día (24h), ignorarlo. 
-    // Esto evita que el bot viaje al pasado si la app no se sincroniza.
+    // [FIX] Si el desfase es mayor a 1 día (24h), ignorarlo.
     const MAX_ALLOWED_OFFSET_MS = 24 * 60 * 60 * 1000; 
     
     if (!isNaN(offset) && Math.abs(offset) < MAX_ALLOWED_OFFSET_MS) {
@@ -760,7 +758,7 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
 
-  // [FIX] Diagnóstico: cuántos partidos y cuántos eventos de odds tenemos
+  // [FIX] Diagnóstico
   console.log(`[Diagnóstico] Ahora: ${nowIso}`);
   console.log(`[Diagnóstico] Partidos ESPN recibidos: ${allRawMatches.length}`);
   console.log(`[Diagnóstico] Eventos con cuotas disponibles: ${externalEvents.length}`);
@@ -885,7 +883,7 @@ export async function runCronCheckOddsAndNotify(options?: {
 
       const rec = comparison.recommendedPick;
 
-      // [FIX] Log de diagnóstico por partido con cuotas (para depurar apostarCount=0)
+      // Log de diagnóstico por partido
       if (availableBookmakers.length > 0) {
         const statusLog = rec?.status || 'NONE';
         const edgeLog = rec?.edge != null ? Number(rec.edge).toFixed(2) : 'N/A';
@@ -945,11 +943,10 @@ export async function runCronCheckOddsAndNotify(options?: {
   }
   globalApostarPicks = Array.from(uniquePicksMap.values());
 
-  // --- FIX 3: MEMORIA ESTRICTA (Evita enviar lo mismo si el cron corre de nuevo) ---
+  // --- FIX 3: MEMORIA ESTRICTA ---
   const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
   const picksBeforeDedup = globalApostarPicks.length;
 
-  // [FIX] Respetar forceResendAlreadyNotified (antes se ignoraba)
   if (!options?.forceResendAlreadyNotified) {
     globalApostarPicks = globalApostarPicks.filter((p) => !previouslyNotified.has(p.matchId));
   }
@@ -960,19 +957,17 @@ export async function runCronCheckOddsAndNotify(options?: {
     );
   }
 
-  // NUEVO FIX 4: Limitar a máximo 3 alertas por ejecución para evitar bloqueo de Telegram
-  const picksBeforeLimit = globalApostarPicks.length;
-  globalApostarPicks = globalApostarPicks.slice(0, 3);
-  if (picksBeforeLimit > 3) {
-    console.log(`[Límite] ${picksBeforeLimit - 3} picks descartados por límite de 3 mensajes/ejecución.`);
-  }
+  // [FIX] SE ELIMINÓ EL LÍMITE DE 3 MENSAJES.
+  // Ahora se enviarán todos los partidos en APOSTAR, con una pausa entre ellos para evitar bloqueos.
 
   let notificationsSent = 0;
   const newlyNotifiedIds: string[] = [];
 
   if (globalApostarPicks.length > 0) {
-  const token = '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
-  const chatId = '5768108940';
+    // Restauramos process.env con fallback a tus valores
+    const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
+    const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
+    
     if (token && chatId) {
       for (const pick of globalApostarPicks) {
         const text =
@@ -1002,7 +997,6 @@ export async function runCronCheckOddsAndNotify(options?: {
             }),
           });
 
-          // [FIX] SI TELEGRAM FALLA, NO SE GUARDA EN SHADOW Y SE LOGUEA EL MOTIVO
           if (!response.ok) {
             let errorBody = '';
             try {
@@ -1011,10 +1005,15 @@ export async function runCronCheckOddsAndNotify(options?: {
             console.error(
               `[Telegram] ❌ Mensaje NO entregado. Status=${response.status}. Body=${errorBody}. Saltando Modo Sombra.`
             );
+            
+            // Si Telegram nos bloquea por spam (429), hacemos una pausa más larga
+            if (response.status === 429) {
+              console.warn('[Telegram] Rate limit alcanzado. Esperando 5 segundos...');
+              await new Promise((resolve) => setTimeout(resolve, 5000));
+            }
             continue;
           }
 
-          // [FIX] Extraer message_id de Telegram para trazabilidad del Modo Sombra
           let telegramMessageId: number | undefined;
           try {
             const respBody = await response.json();
@@ -1025,12 +1024,10 @@ export async function runCronCheckOddsAndNotify(options?: {
           newlyNotifiedIds.push(pick.matchId);
           console.log(`[Telegram] ✅ Enviado: ${pick.playerName} (msgId=${telegramMessageId ?? 'N/A'})`);
 
-          // --- INICIO MODO SOMBRA: Registrar la apuesta simulada SOLO si Telegram respondió OK ---
           if (cloudProfile) {
               if (!cloudProfile.shadowBets) {
                   cloudProfile.shadowBets = [];
               }
-              // Revisamos que no esté ya guardada para no duplicar
               const alreadyExists = cloudProfile.shadowBets.some((b: any) => b.matchId === pick.matchId);
               if (!alreadyExists) {
                   cloudProfile.shadowBets.push({
@@ -1044,13 +1041,14 @@ export async function runCronCheckOddsAndNotify(options?: {
                       status: 'pending',
                       profit: 0
                   });
-                  // Guardamos solo las últimas 500 apuestas para no saturar
                   if (cloudProfile.shadowBets.length > 500) {
                       cloudProfile.shadowBets = cloudProfile.shadowBets.slice(-500);
                   }
               }
           }
-          // --- FIN MODO SOMBRA ---
+
+          // [FIX] PAUSA DE 2 SEGUNDOS ENTRE MENSAJES PARA EVITAR BLOQUEO DE TELEGRAM
+          await new Promise((resolve) => setTimeout(resolve, 2000));
           
         } catch (e) {
           console.warn('[Telegram] Error sending cron alert:', e);
@@ -1059,7 +1057,6 @@ export async function runCronCheckOddsAndNotify(options?: {
     }
   }
 
-  // Guardar la memoria de partidos enviados en Upstash para no repetirlos
   if (newlyNotifiedIds.length > 0 && cloudProfile) {
       const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
       cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };
