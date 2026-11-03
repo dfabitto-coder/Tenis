@@ -660,9 +660,15 @@ export async function runCronCheckOddsAndNotify(options?: {
     pushSettings.serverSavedAtMs
   ) {
     const offset = Number(pushSettings.clientUpdatedAtMs) - Number(pushSettings.serverSavedAtMs);
-    if (!isNaN(offset)) {
+    // [FIX] Si el desfase es mayor a 1 día (24h), ignorarlo. 
+    // Esto evita que el bot viaje al pasado si la app no se sincroniza.
+    const MAX_ALLOWED_OFFSET_MS = 24 * 60 * 60 * 1000; 
+    
+    if (!isNaN(offset) && Math.abs(offset) < MAX_ALLOWED_OFFSET_MS) {
       effectiveNowMs = Date.now() + offset;
       updateRealClockFromClient(effectiveNowMs);
+    } else if (Math.abs(offset) >= MAX_ALLOWED_OFFSET_MS) {
+      console.warn(`[Reloj] Desfase de ${Math.round(offset / (1000*60*60))} horas detectado. Ignorando sincronización antigua y usando la hora real del servidor.`);
     }
   }
 
