@@ -637,6 +637,22 @@ export async function runCronCheckOddsAndNotify(options?: {
     ...(options?.overridePushSettings || {}),
   };
 
+  // [FIX] Sanitizar Modo Sombra: eliminar apuestas fantasma sin telegramMessageId
+  // (estas fueron guardadas por versiones anteriores que no validaban response.ok)
+  if (cloudProfile?.shadowBets && Array.isArray(cloudProfile.shadowBets)) {
+    const before = cloudProfile.shadowBets.length;
+    cloudProfile.shadowBets = cloudProfile.shadowBets.filter(
+      (b: any) => b && b.telegramMessageId !== undefined && b.telegramMessageId !== null
+    );
+    const after = cloudProfile.shadowBets.length;
+    if (before !== after) {
+      console.log(`[Modo Sombra] Limpiadas ${before - after} apuestas fantasma (sin telegramMessageId). Quedan ${after}.`);
+      await saveProfileToUpstash(cloudProfile).catch((err) =>
+        console.warn('[Modo Sombra] Error guardando limpieza en Upstash:', err)
+      );
+    }
+  }
+
   let effectiveNowMs = options?.clientNowMs || getRealNowMs();
   if (
     !options?.clientNowMs &&
@@ -737,7 +753,13 @@ export async function runCronCheckOddsAndNotify(options?: {
     await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey);
 
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
-  
+
+  // [FIX] Diagnóstico: cuántos partidos y cuántos eventos de odds tenemos
+  console.log(`[Diagnóstico] Ahora: ${nowIso}`);
+  console.log(`[Diagnóstico] Partidos ESPN recibidos: ${allRawMatches.length}`);
+  console.log(`[Diagnóstico] Eventos con cuotas disponibles: ${externalEvents.length}`);
+  console.log(`[Diagnóstico] Cache de odds: ${fromCache ? 'SÍ' : 'NO'}`);
+
   // --- FIX 1: ELIMINAR PARTIDOS DUPLICADOS DE LA LISTA DE ESPN ---
   const uniqueMatchesMap = new Map<string, TennisMatch>();
   for (const m of allRawMatches) {
@@ -756,6 +778,8 @@ export async function runCronCheckOddsAndNotify(options?: {
     }
     rawMatches = Array.from(fallbackMap.values());
   }
+
+  console.log(`[Diagnóstico] Partidos pre-partido a evaluar: ${rawMatches.length}`);
 
   const referenceRisk: RiskProfileSettings =
     options?.overrideRiskSettings ||
@@ -791,6 +815,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     userBankroll: number
   ): ApostarPickSummary[] => {
     const picks: ApostarPickSummary[] = [];
+    let matchesWithOdds = 0;
 
     for (const rawMatch of rawMatches) {
       const match = {
@@ -839,6 +864,8 @@ export async function runCronCheckOddsAndNotify(options?: {
         }
       }
 
+      if (availableBookmakers.length > 0) matchesWithOdds++;
+
       const comparison = buildMatchOddsComparison(
         match,
         availableBookmakers,
@@ -851,6 +878,17 @@ export async function runCronCheckOddsAndNotify(options?: {
       );
 
       const rec = comparison.recommendedPick;
+
+      // [FIX] Log de diagnóstico por partido con cuotas (para depurar apostarCount=0)
+      if (availableBookmakers.length > 0) {
+        const statusLog = rec?.status || 'NONE';
+        const edgeLog = rec?.edge != null ? Number(rec.edge).toFixed(2) : 'N/A';
+        const oddLog = rec?.odd != null ? Number(rec.odd).toFixed(2) : 'N/A';
+        console.log(
+          `[Eval] ${p1Name} vs ${p2Name} | books=${availableBookmakers.length} | status=${statusLog} | edge=${edgeLog}% | odd=${oddLog}`
+        );
+      }
+
       if (rec && rec.status === 'APOSTAR' && rec.satisfiesActiveProfile !== false) {
         const userTz = pushSettings.userTimeZone || 'America/Bogota';
         const matchTime = formatMatchTimeForApp(
@@ -877,6 +915,10 @@ export async function runCronCheckOddsAndNotify(options?: {
       }
     }
 
+    console.log(
+      `[Eval] Resumen: ${rawMatches.length} partidos | ${matchesWithOdds} con cuotas | ${picks.length} en APOSTAR.`
+    );
+
     return picks.sort((a, b) => b.edge - a.edge);
   };
 
@@ -899,12 +941,25 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   // --- FIX 3: MEMORIA ESTRICTA (Evita enviar lo mismo si el cron corre de nuevo) ---
   const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
-  
-  // SIEMPRE filtramos los ya enviados, sin importar si es forzado o no.
-  globalApostarPicks = globalApostarPicks.filter(p => !previouslyNotified.has(p.matchId));
+  const picksBeforeDedup = globalApostarPicks.length;
+
+  // [FIX] Respetar forceResendAlreadyNotified (antes se ignoraba)
+  if (!options?.forceResendAlreadyNotified) {
+    globalApostarPicks = globalApostarPicks.filter((p) => !previouslyNotified.has(p.matchId));
+  }
+  const picksAfterDedup = globalApostarPicks.length;
+  if (picksBeforeDedup !== picksAfterDedup) {
+    console.log(
+      `[Dedup] ${picksBeforeDedup - picksAfterDedup} picks ya notificados previamente (memoria: ${previouslyNotified.size} IDs).`
+    );
+  }
 
   // NUEVO FIX 4: Limitar a máximo 3 alertas por ejecución para evitar bloqueo de Telegram
+  const picksBeforeLimit = globalApostarPicks.length;
   globalApostarPicks = globalApostarPicks.slice(0, 3);
+  if (picksBeforeLimit > 3) {
+    console.log(`[Límite] ${picksBeforeLimit - 3} picks descartados por límite de 3 mensajes/ejecución.`);
+  }
 
   let notificationsSent = 0;
   const newlyNotifiedIds: string[] = [];
@@ -941,16 +996,30 @@ export async function runCronCheckOddsAndNotify(options?: {
             }),
           });
 
-          // SI TELEGRAM FALLA (ej. spam), NO SE GUARDA EN SHADOW
+          // [FIX] SI TELEGRAM FALLA, NO SE GUARDA EN SHADOW Y SE LOGUEA EL MOTIVO
           if (!response.ok) {
-            console.warn('[Telegram] Mensaje no entregado, saltando Modo Sombra');
-            continue; 
+            let errorBody = '';
+            try {
+              errorBody = (await response.text()).slice(0, 200);
+            } catch {}
+            console.error(
+              `[Telegram] ❌ Mensaje NO entregado. Status=${response.status}. Body=${errorBody}. Saltando Modo Sombra.`
+            );
+            continue;
           }
+
+          // [FIX] Extraer message_id de Telegram para trazabilidad del Modo Sombra
+          let telegramMessageId: number | undefined;
+          try {
+            const respBody = await response.json();
+            telegramMessageId = respBody?.result?.message_id;
+          } catch {}
 
           notificationsSent++;
           newlyNotifiedIds.push(pick.matchId);
+          console.log(`[Telegram] ✅ Enviado: ${pick.playerName} (msgId=${telegramMessageId ?? 'N/A'})`);
 
-          // --- INICIO MODO SOMBRA: Registrar la apuesta simulada ---
+          // --- INICIO MODO SOMBRA: Registrar la apuesta simulada SOLO si Telegram respondió OK ---
           if (cloudProfile) {
               if (!cloudProfile.shadowBets) {
                   cloudProfile.shadowBets = [];
@@ -960,6 +1029,7 @@ export async function runCronCheckOddsAndNotify(options?: {
               if (!alreadyExists) {
                   cloudProfile.shadowBets.push({
                       matchId: pick.matchId,
+                      telegramMessageId: telegramMessageId,
                       playerName: pick.playerName,
                       opponentName: pick.opponentName,
                       odd: pick.odd,
@@ -1004,6 +1074,6 @@ export async function runCronCheckOddsAndNotify(options?: {
     message:
       globalApostarPicks.length > 0
         ? `✅ Escaneo completado: ${globalApostarPicks.length} partido(s) pre-partido en 🟢 APOSTAR enviados a tu Telegram.`
-        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados). Ningún partido superó los filtros del perfil activo en este corte.`,
+        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados, ${externalEvents.length} eventos de odds disponibles). Ningún partido superó los filtros del perfil activo en este corte.`,
   };
 }
