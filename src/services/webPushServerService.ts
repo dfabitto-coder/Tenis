@@ -930,7 +930,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           `⏰ <i>Evaluado automáticamente según tu perfil y horario programado.</i>`;
 
         try {
-          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -940,6 +940,13 @@ export async function runCronCheckOddsAndNotify(options?: {
               disable_web_page_preview: true,
             }),
           });
+
+          // SI TELEGRAM FALLA (ej. spam), NO SE GUARDA EN SHADOW
+          if (!response.ok) {
+            console.warn('[Telegram] Mensaje no entregado, saltando Modo Sombra');
+            continue; 
+          }
+
           notificationsSent++;
           newlyNotifiedIds.push(pick.matchId);
 
