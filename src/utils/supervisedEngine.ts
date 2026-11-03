@@ -1,22 +1,22 @@
 import { ModelWeights, TennisMatch, FeedbackLogEntry, AIPrediction } from '../types/tennis.js';
 
 export const DEFAULT_MODEL_WEIGHTS: ModelWeights = {
-  surfaceElo: 0.26,          // [FIX] Aumentado drásticamente: El Elo es el rey
-  ranking: 0.15,             // [FIX] Aumentado: El ranking ATP importa mucho
-  surfaceWinRate: 0.10,      // [FIX] Aumentado: Win rate en la superficie
-  recentForm: 0.08,          // Racha reciente
-  fatigueRest: 0.07,         // Desgaste físico
-  surfaceH2H: 0.07,          // H2H en la superficie
-  serveMetrics: 0.06,        // 1er servicio y aces
-  returnPressure: 0.05,      // Presión al resto
-  breakPointClutch: 0.05,    // Factor Clutch
-  restDays: 0.03,            // Días de descanso
-  liveMomentum: 0.03,        // Momentum
-  handMatchup: 0.02,         // Zurdo vs Diestro
-  courtPace: 0.01,           // Velocidad de pista
-  weatherSensitivity: 0.01,  // [FIX] Reducido: El viento no debería cambiar el modelo
-  tournamentStakes: 0.01,    // [FIX] Reducido
-  learningRate: 0.005,       // [FIX] Tasa de aprendizaje más conservadora
+  surfaceElo: 0.26,          
+  ranking: 0.15,             
+  surfaceWinRate: 0.10,      
+  recentForm: 0.08,          
+  fatigueRest: 0.07,         
+  surfaceH2H: 0.07,          
+  serveMetrics: 0.06,        
+  returnPressure: 0.05,      
+  breakPointClutch: 0.05,    
+  restDays: 0.03,            
+  liveMomentum: 0.03,        
+  handMatchup: 0.02,         
+  courtPace: 0.01,           
+  weatherSensitivity: 0.01,  
+  tournamentStakes: 0.01,    
+  learningRate: 0.005,       
   iterationsCount: 0,
   miniBatchCount: 0,
   accumulatedGradients: {},
@@ -46,9 +46,6 @@ const WEIGHT_FEATURE_KEYS: (keyof ModelWeights)[] = [
   'tournamentStakes',
 ];
 
-/**
- * Ensures loaded weights stay within a conservative ±25% corridor around empirical baseline
- */
 export function stabilizeModelWeights(raw: Partial<ModelWeights>): ModelWeights {
   const merged: ModelWeights = {
     ...DEFAULT_MODEL_WEIGHTS,
@@ -66,7 +63,7 @@ export function stabilizeModelWeights(raw: Partial<ModelWeights>): ModelWeights 
     const defVal = (DEFAULT_MODEL_WEIGHTS[k] as number) ?? 0.06;
     const curVal = typeof merged[k] === 'number' ? (merged[k] as number) : defVal;
     const minCorridor = Math.max(0.005, defVal * 0.75);
-    const maxCorridor = Math.min(0.35, defVal * 1.25); // Límite superior aumentado para el Elo
+    const maxCorridor = Math.min(0.35, defVal * 1.25);
     const clamped = Math.max(minCorridor, Math.min(maxCorridor, curVal));
     (merged as any)[k] = clamped;
     sum += clamped;
@@ -122,10 +119,6 @@ export function saveFeedbackLogs(logs: FeedbackLogEntry[]): void {
   }
 }
 
-/**
- * Calculates normalized multi-variable features for Player 1 relative to Player 2
- * Value is in [-1, +1] where +1 strongly favors P1, -1 strongly favors P2
- */
 export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   surfaceEloAdv: number;
   surfaceH2HAdv: number;
@@ -145,12 +138,12 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
 } {
   const { player1, player2, h2h, courtConditions } = match;
 
-  // 1. Surface Elo Rating Advantage
+  // 1. Surface Elo Rating Advantage [FIX] Divisor aumentado a 400 para suavizar la ventaja
   const rank1 = typeof player1.stats?.rank === 'number' ? player1.stats.rank : ((player1 as any)?.rank || 50);
   const rank2 = typeof player2.stats?.rank === 'number' ? player2.stats.rank : ((player2 as any)?.rank || 50);
   const elo1 = player1.stats?.surfaceElo ?? Math.max(1600, 2200 - rank1 * 6);
   const elo2 = player2.stats?.surfaceElo ?? Math.max(1600, 2200 - rank2 * 6);
-  const surfaceEloAdv = isNaN(elo1) || isNaN(elo2) ? 0 : Math.max(-1, Math.min(1, (elo1 - elo2) / 300)); // [FIX] Divisor ajustado a 300
+  const surfaceEloAdv = isNaN(elo1) || isNaN(elo2) ? 0 : Math.max(-1, Math.min(1, (elo1 - elo2) / 400)); 
 
   // 2. Surface-specific H2H
   const p1Wins = h2h.surfaceP1Wins ?? 0;
@@ -164,7 +157,7 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
     surfaceH2HAdv = genTotal > 0 ? ((h2h.p1Wins - h2h.p2Wins) / genTotal) * 0.7 : 0;
   }
 
-  // 3. Fatigue / Rest Index (Lower fatigue index is better)
+  // 3. Fatigue / Rest Index
   const f1 = player1.stats.fatigueIndex ?? 25;
   const f2 = player2.stats.fatigueIndex ?? 25;
   const fatigueAdv = Math.max(-1, Math.min(1, (f2 - f1) / 40));
@@ -188,9 +181,9 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   const surfDiff = ((player1.stats.surfaceWinRate ?? 65) - (player2.stats.surfaceWinRate ?? 65)) / 100;
   const surfaceWinRateAdv = Math.max(-1, Math.min(1, surfDiff * 1.8));
 
-  // 8. Ranking log ratio
+  // 8. Ranking log ratio [FIX] Reducido de 1.2 a 0.6 para evitar que el ranking dicte sentencia
   const rankRatio = Math.log((player2.stats.rank || 40) / (player1.stats.rank || 40)) / Math.log(10);
-  const rankingAdv = Math.max(-1, Math.min(1, rankRatio * 1.2));
+  const rankingAdv = Math.max(-1, Math.min(1, rankRatio * 0.6));
 
   // 9. Rest Gap & Travel Recovery
   const rest1 = player1.stats.restDays ?? 2;
@@ -201,13 +194,13 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   const formDiff = ((player1.stats.overallWinRateLast10 ?? 60) - (player2.stats.overallWinRateLast10 ?? 60)) / 100;
   const recentFormAdv = Math.max(-1, Math.min(1, formDiff * 1.5));
 
-  // 11. Weather, Wind & Altitude Sensitivity on outdoor courts
+  // 11. Weather, Wind & Altitude Sensitivity
   const isOutdoor = !courtConditions?.isIndoor;
   const sens1 = player1.stats.windAltitudeSensitivity ?? 35;
   const sens2 = player2.stats.windAltitudeSensitivity ?? 35;
   const weatherSensitivityAdv = isOutdoor ? Math.max(-1, Math.min(1, (sens2 - sens1) / 40)) : 0;
 
-  // 12. Hand Matchup (Left-handed advantage vs Right-handed)
+  // 12. Hand Matchup
   let handMatchupAdv = 0;
   if (player1.stats.hand === 'Left' && player2.stats.hand === 'Right') {
     handMatchupAdv = 0.25;
@@ -217,7 +210,7 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
     if ((player1.stats.winRateVsOpposingHand ?? 50) < 50) handMatchupAdv -= 0.2;
   }
 
-  // 13. Live Momentum & In-Game Dynamic
+  // 13. Live Momentum
   const mom1 = player1.stats.liveMomentumIndex ?? 50;
   const mom2 = player2.stats.liveMomentumIndex ?? 50;
   const liveMomentumAdv = Math.max(-1, Math.min(1, (mom1 - mom2) / 40));
@@ -251,16 +244,12 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   };
 }
 
-/**
- * Computes calibrated win probability incorporating all 15 specialized tennis variables
- */
 export function computeMatchPrediction(
   match: TennisMatch,
   weights: ModelWeights
 ): AIPrediction {
   const adv = calculateMatchFeatureAdvantage(match);
 
-  // Weighted score favoring Player 1 (positive) or Player 2 (negative)
   let weightedScore =
     (weights.surfaceElo ?? 0.26) * adv.surfaceEloAdv +
     weights.surfaceH2H * adv.surfaceH2HAdv +
@@ -278,7 +267,6 @@ export function computeMatchPrediction(
     weights.courtPace * adv.courtPaceAdv +
     weights.tournamentStakes * adv.tournamentStakesAdv;
 
-  // Real-time Medical & Injury Alert Impact
   if (match.injuryAlert && match.injuryAlert.hasIssue) {
     const penalty = (match.injuryAlert.impactPercentage || 8) / 30;
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -290,17 +278,21 @@ export function computeMatchPrediction(
     }
   }
 
-  // [FIX] Logistic sigmoid más suave (k=2.0) para evitar extremos irreales
-  const k = 2.0;
+  // [FIX] Curva Sigmoidea MUCHO más plana (k=1.2) para evitar saltos extremos.
+  const k = 1.2;
   const probP1 = 1 / (1 + Math.exp(-k * weightedScore));
 
   const p1IsPredicted = probP1 >= 0.5;
   const rawWinProb = p1IsPredicted ? probP1 : 1 - probP1;
   
-  // [FIX] Calibración ajustada: quitamos el +0.52 artificial que inflaba a los underdogs
-  // y usamos 0.50. Además, suavizamos la probabilidad para que no llegue a extremos.
-  const calibratedProb = 0.50 + (rawWinProb - 0.50) * 0.85;
-  const winProbability = Math.round(calibratedProb * 1000) / 10;
+  // [FIX] Contracción fuerte hacia el 50%. 
+  // Si el modelo calcula 78%, lo bajamos drásticamente a ~63% para que sea realista.
+  const calibratedProb = 0.50 + (rawWinProb - 0.50) * 0.45;
+  
+  // [FIX] Tope de seguridad: La probabilidad del modelo nunca dirá más de 75% ni menos de 30% (excepto walkovers)
+  const clampedProb = Math.max(0.30, Math.min(0.75, calibratedProb));
+  
+  const winProbability = Math.round(clampedProb * 1000) / 10;
 
   const predictedWinner = p1IsPredicted ? match.player1 : match.player2;
   const rival = p1IsPredicted ? match.player2 : match.player1;
@@ -343,10 +335,8 @@ export function computeMatchPrediction(
 
   const expectedSets = winProbability >= 74 ? '2 - 0' : '2 - 1';
 
-  // Construct comprehensive tactical key factor bullets based on the variables
   const keyFactors: string[] = [];
 
-  // 1. Surface Elo
   const p1Elo = match.player1.stats.surfaceElo ?? 2000;
   const p2Elo = match.player2.stats.surfaceElo ?? 2000;
   const eloDiff = p1IsPredicted ? p1Elo - p2Elo : p2Elo - p1Elo;
@@ -356,7 +346,6 @@ export function computeMatchPrediction(
     );
   }
 
-  // 2. Break Point Clutch
   const p1Clutch = match.player1.stats.breakPointClutch ?? 62;
   const p2Clutch = match.player2.stats.breakPointClutch ?? 62;
   const clutchDiff = p1IsPredicted ? p1Clutch - p2Clutch : p2Clutch - p1Clutch;
@@ -366,7 +355,6 @@ export function computeMatchPrediction(
     );
   }
 
-  // 3. Fatigue / Rest
   const p1Fatigue = match.player1.stats.fatigueIndex ?? 25;
   const p2Fatigue = match.player2.stats.fatigueIndex ?? 25;
   const fatigueDiff = p1IsPredicted ? p2Fatigue - p1Fatigue : p1Fatigue - p2Fatigue;
@@ -376,7 +364,6 @@ export function computeMatchPrediction(
     );
   }
 
-  // 4. Surface H2H
   const sWinsPred = p1IsPredicted ? (match.h2h.surfaceP1Wins ?? 0) : (match.h2h.surfaceP2Wins ?? 0);
   const sWinsRiv = p1IsPredicted ? (match.h2h.surfaceP2Wins ?? 0) : (match.h2h.surfaceP1Wins ?? 0);
   if (sWinsPred > sWinsRiv) {
@@ -385,7 +372,6 @@ export function computeMatchPrediction(
     );
   }
 
-  // 5. Rest Gap & Days
   const p1Rest = match.player1.stats.restDays ?? 2;
   const p2Rest = match.player2.stats.restDays ?? 2;
   const restDiff = p1IsPredicted ? p1Rest - p2Rest : p2Rest - p1Rest;
@@ -395,7 +381,6 @@ export function computeMatchPrediction(
     );
   }
 
-  // 6. Return & 2nd serve
   const predReturn = predictedWinner.stats.returnPointsWon ?? 40;
   const predSecond = predictedWinner.stats.secondServePointsWon ?? 53;
   if (predReturn >= 40 || predSecond >= 52) {
@@ -404,14 +389,12 @@ export function computeMatchPrediction(
     );
   }
 
-  // 7. Hand Matchup
   if (predictedWinner.stats.hand === 'Left' && rival.stats.hand === 'Right') {
     keyFactors.push(
       `✋ Dinámica Zurdo/Diestro: Efecto liftado zurdo de ${predictedWinner.shortName} atacando la diagonal del revés de ${rival.shortName}.`
     );
   }
 
-  // 8. Weather, Wind & Altitude Sensitivity
   if (match.courtConditions && !match.courtConditions.isIndoor) {
     const p1Sens = match.player1.stats.windAltitudeSensitivity ?? 35;
     const p2Sens = match.player2.stats.windAltitudeSensitivity ?? 35;
@@ -422,12 +405,10 @@ export function computeMatchPrediction(
     }
   }
 
-  // 9. Stakes / Ranking
   keyFactors.push(
     `🏆 Motivación & Ranking: Diferencial ATP/WTA (#${predictedWinner.stats.rank} vs #${rival.stats.rank}) y puntos críticos en juego.`
   );
 
-  // 10. Medical / Injury Alert
   if (match.injuryAlert && match.injuryAlert.hasIssue) {
     keyFactors.push(
       `🚨 Búsqueda en Internet: ${match.injuryAlert.headline} (${match.injuryAlert.details}). Impacto estimado: -${match.injuryAlert.impactPercentage}% en probabilidad para ${match.injuryAlert.playerName}.`
@@ -447,9 +428,6 @@ export function computeMatchPrediction(
   };
 }
 
-/**
- * Supervised Online Gradient Update across all 15 parameters
- */
 export function updateWeightsWithFeedback(
   currentWeights: ModelWeights,
   match: TennisMatch,
