@@ -965,8 +965,8 @@ export async function runCronCheckOddsAndNotify(options?: {
   const newlyNotifiedIds: string[] = [];
 
   if (globalApostarPicks.length > 0) {
-    const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
-    const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
+  const token = '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
+  const chatId = '5768108940';
     if (token && chatId) {
       for (const pick of globalApostarPicks) {
         const text =
