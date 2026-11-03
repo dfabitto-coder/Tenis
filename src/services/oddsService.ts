@@ -306,9 +306,11 @@ export function calculateEdge(appProbPercent: number, decimalOdd: number): numbe
  */
 export function evaluateRiskProfile(
   option: { appProb: number; odd: number; edge: number },
-  riskSettings?: RiskProfileSettings
+  riskSettings?: RiskProfileSettings,
+  semaphoreThresholds?: SemaphoreThresholds
 ): { satisfies: boolean; failureReasons: string[] } {
   const settings = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
+  const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
   const reasons: string[] = [];
 
   if (option.appProb < 50) {
@@ -317,8 +319,9 @@ export function evaluateRiskProfile(
 
   if (settings.activeMode === 'value_puro') {
     const { minEdge, minOdd, maxOdd } = settings.valuePuro;
-    if (option.edge < minEdge) {
-      reasons.push(`Ventaja (${option.edge >= 0 ? '+' : ''}${option.edge}%) < mín (+${minEdge}%)`);
+    const effectiveMinEdge = Math.max(minEdge, currentSemaphore?.greenEdge ?? minEdge);
+    if (option.edge < effectiveMinEdge) {
+      reasons.push(`Ventaja (${option.edge >= 0 ? '+' : ''}${option.edge}%) < mín (+${effectiveMinEdge}%)`);
     }
     if (option.odd < minOdd) {
       reasons.push(`Cuota (@${option.odd.toFixed(2)}) < mín (@${minOdd.toFixed(2)})`);
@@ -372,13 +375,14 @@ export function getBetStatus(
   const yellow = currentSemaphore.yellowEdge ?? 2.0;
 
   if (currentRisk && appProb !== undefined && odd !== undefined) {
-    const evalResult = evaluateRiskProfile({ appProb, odd, edge }, currentRisk);
+    const evalResult = evaluateRiskProfile({ appProb, odd, edge }, currentRisk, currentSemaphore);
     if (evalResult.satisfies) {
       return 'APOSTAR';
     }
     if (currentRisk.activeMode === 'value_puro') {
-      const { minOdd, maxOdd } = currentRisk.valuePuro;
-      if (odd >= minOdd && odd <= maxOdd && edge >= yellow && edge < currentRisk.valuePuro.minEdge) {
+      const { minOdd, maxOdd, minEdge } = currentRisk.valuePuro;
+      const effectiveMinEdge = Math.max(minEdge, green);
+      if (odd >= minOdd && odd <= maxOdd && edge >= yellow && edge < effectiveMinEdge) {
         return 'DUDOSO';
       }
     }
@@ -641,7 +645,7 @@ export function buildMatchOddsComparison(
   const p1StakeOdd = (p1HasOutlier || bestP1Bookie.isOutlierP1) ? avgP1 : p1BestOdd;
   const p1Implied = Math.round((1 / p1BestOdd) * 1000) / 10;
   const p1Edge = calculateEdge(p1AppProb, p1BestOdd);
-  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk);
+  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore);
   const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore);
   const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1StakeOdd, bankroll);
 
@@ -675,7 +679,7 @@ export function buildMatchOddsComparison(
   const p2StakeOdd = (p2HasOutlier || bestP2Bookie.isOutlierP2) ? avgP2 : p2BestOdd;
   const p2Implied = Math.round((1 / p2BestOdd) * 1000) / 10;
   const p2Edge = calculateEdge(p2AppProb, p2BestOdd);
-  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk);
+  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore);
   const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore);
   const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2StakeOdd, bankroll);
 

@@ -497,15 +497,6 @@ export default function App() {
              if (res.syncedAt) {
                setLastSyncedAt(res.syncedAt);
              }
-             if (res.riskSettings && res.riskSettings.activeMode) {
-               setRiskSettings(res.riskSettings);
-             }
-             if (res.semaphoreThresholds && typeof res.semaphoreThresholds.greenEdge === 'number') {
-               setSemaphoreThresholds(res.semaphoreThresholds);
-             }
-             if (typeof res.bankroll === 'number' && res.bankroll > 0) {
-               setBankroll(res.bankroll);
-             }
              if (res.shadowBets) {
                setShadowBets(res.shadowBets);
                shadowBetsRef.current = res.shadowBets;
@@ -1848,7 +1839,7 @@ export default function App() {
 
   const activeGreenPicksSnapshot = useMemo(() => {
     const picks: any[] = [];
-    allEvaluatedSortedMatches.forEach((m) => {
+    top5EvaluatedMatches.forEach((m) => {
       if (m.status === 'finished') return;
       const odds = oddsMap.get(m.id) || getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds);
       const sched = getMatchScheduleInfo(m.isoDate, m.scheduledTime || 'Hoy');
@@ -1882,14 +1873,14 @@ export default function App() {
       });
     });
     return picks.sort((a, b) => b.edge - a.edge);
-  }, [allEvaluatedSortedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+  }, [top5EvaluatedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
 
   const qualifyingBetsCount = activeGreenPicksSnapshot.length;
 
   const lastSyncedGreenSignatureRef = useRef<string>('');
   useEffect(() => {
-    if (allEvaluatedSortedMatches.length === 0) return;
-    const actionableCount = allEvaluatedSortedMatches.filter((m) => m.status !== 'finished').length;
+    if (top5EvaluatedMatches.length === 0) return;
+    const actionableCount = top5EvaluatedMatches.filter((m) => m.status !== 'finished').length;
     const sig = JSON.stringify({
       picks: activeGreenPicksSnapshot.map((p) => `${p.matchId}_${p.playerName}_${p.odd}_${p.edge}_${p.riskMode}`),
       count: actionableCount,
@@ -1911,15 +1902,12 @@ export default function App() {
       activeGreenPicksSnapshot,
       actionableCount
     ).catch(() => {});
-  }, [activeGreenPicksSnapshot, allEvaluatedSortedMatches, riskSettings, semaphoreThresholds, bankroll]);
+  }, [activeGreenPicksSnapshot, top5EvaluatedMatches, riskSettings, semaphoreThresholds, bankroll]);
 
   const displayedMatches = useMemo(() => {
     if (oddsStatusFilter === 'all') return filteredMatches;
 
-    // When filtering by Semaphore status (e.g. 🟢 APOSTAR), search across all circuit matches so it matches the Semaphore table & Telegram alerts 100%
-    const sourcePool = allEvaluatedSortedMatches;
-
-    return sourcePool.filter((match) => {
+    return filteredMatches.filter((match) => {
       const odds = oddsMap.get(match.id) || getOrCreateMatchOdds(match, oddsMap, bankroll, riskSettings, semaphoreThresholds);
       if (!odds) return false;
 
@@ -1937,7 +1925,7 @@ export default function App() {
       }
       return true;
     });
-  }, [filteredMatches, allEvaluatedSortedMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+  }, [filteredMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
 
   return (
     <ErrorBoundary>
@@ -2319,12 +2307,12 @@ export default function App() {
               onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
               onRefreshOdds={fetchOddsForCurrentMatches}
               isLoading={isLoadingOdds}
-              topMatches={allEvaluatedSortedMatches}
+              topMatches={top5EvaluatedMatches}
               statusFilter={oddsStatusFilter}
               onStatusFilterChange={(f) => setOddsStatusFilter(f)}
               riskSettings={riskSettings}
               semaphoreThresholds={semaphoreThresholds}
-              title={`🎯 Cuadro de Semáforo & Cuotas de Mercado (${allEvaluatedSortedMatches.length} Partidos del Circuito)`}
+              title="🎯 Apuestas Recomendadas (Top 5)"
             />
           )}
 

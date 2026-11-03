@@ -828,11 +828,15 @@ export async function runCronCheckOddsAndNotify(options?: {
   ): ApostarPickSummary[] => {
     const picks: ApostarPickSummary[] = [];
 
-    for (const rawMatch of rawMatches) {
-      const match = {
+    const evaluatedMatches = rawMatches
+      .map((rawMatch) => ({
         ...rawMatch,
         aiPrediction: computeMatchPrediction(rawMatch, userWeights),
-      };
+      }))
+      .sort((a, b) => b.aiPrediction.winProbability - a.aiPrediction.winProbability)
+      .slice(0, 5);
+
+    for (const match of evaluatedMatches) {
 
       const p1Name = match.player1.name;
       const p2Name = match.player2.name;
