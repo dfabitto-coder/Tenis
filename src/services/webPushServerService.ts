@@ -766,15 +766,9 @@ export async function runCronCheckOddsAndNotify(options?: {
   }
   
   let rawMatches = Array.from(uniqueMatchesMap.values());
-  if (rawMatches.length === 0) {
-    const fallbackMap = new Map<string, TennisMatch>();
-    for (const m of INITIAL_REAL_MATCHES) {
-        if (m.status !== 'live' && m.status !== 'finished') {
-            fallbackMap.set(m.id, m);
-        }
-    }
-    rawMatches = Array.from(fallbackMap.values());
-  }
+  
+  // [FIX] SE ELIMINÓ EL FALLBACK DE PARTIDOS FALSOS. 
+  // Si no hay partidos reales de ESPN, el bot no enviará nada.
 
   console.log(`[Diagnóstico] Partidos pre-partido a evaluar: ${rawMatches.length}`);
 
@@ -815,6 +809,24 @@ export async function runCronCheckOddsAndNotify(options?: {
     let matchesWithOdds = 0;
 
     for (const rawMatch of rawMatches) {
+      
+      // [FIX] 1. BLOQUEO ESTRICTO EN VIVO
+      if (rawMatch.status === 'live' || rawMatch.status === 'finished') {
+        continue;
+      }
+
+      // [FIX] 2. FILTRO DE TIEMPO (Espejo de la app)
+      // Solo se evalúan partidos que empiecen en las próximas 12 horas.
+      if (rawMatch.isoDate) {
+        const matchStartMs = new Date(rawMatch.isoDate).getTime();
+        const hoursUntilStart = (matchStartMs - effectiveNowMs) / (1000 * 60 * 60);
+        
+        // Si ya empezó (horas negativas) o falta mucho (más de 12h), lo saltamos.
+        if (hoursUntilStart < -0.5 || hoursUntilStart > 12) {
+          continue; 
+        }
+      }
+
       const match = {
         ...rawMatch,
         aiPrediction: computeMatchPrediction(rawMatch, userWeights),
@@ -1062,8 +1074,8 @@ export async function runCronCheckOddsAndNotify(options?: {
     requestsUsed: used,
     fromOddsCache: fromCache,
     message:
-      globalApostarPicks.length > 0
-        ? `✅ Escaneo completado: ${globalApostarPicks.length} partido(s) pre-partido en 🟢 APOSTAR enviados a tu Telegram.`
-        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados, ${externalEvents.length} eventos de odds disponibles). Ningún partido superó los filtros del perfil activo en este corte.`,
+      notificationsSent > 0
+        ? `✅ Escaneo completado: ${notificationsSent} partido(s) pre-partido en 🟢 APOSTAR enviados a tu Telegram.`
+        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados). Ningún partido superó los filtros del perfil activo o no hubo cuotas disponibles.`,
   };
 }
