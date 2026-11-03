@@ -13,7 +13,11 @@ export interface UserSyncProfile {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
-  shadowBets?: any[]; // <--- AGREGADO AQUÍ
+  shadowBets?: any[];
+  activeGreenPicks?: any[];
+  activeEvaluatedCount?: number;
+  activeGreenUpdatedAtMs?: number;
+  oddsApiKey?: string;
   lastSyncedAt?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -252,7 +256,19 @@ export async function saveProfileToUpstash(profile: UserSyncProfile): Promise<bo
     bankroll: typeof profile.bankroll === 'number' ? profile.bankroll : (existing?.bankroll ?? 1000),
     riskSettings: profile.riskSettings || existing?.riskSettings || {},
     semaphoreThresholds: profile.semaphoreThresholds || existing?.semaphoreThresholds || {},
-    shadowBets: profile.shadowBets || existing?.shadowBets || [], // <--- AGREGADO AQUÍ
+    shadowBets: profile.shadowBets || existing?.shadowBets || [],
+    activeGreenPicks: Array.isArray(profile.activeGreenPicks)
+      ? profile.activeGreenPicks
+      : existing?.activeGreenPicks,
+    activeEvaluatedCount:
+      typeof profile.activeEvaluatedCount === 'number'
+        ? profile.activeEvaluatedCount
+        : existing?.activeEvaluatedCount,
+    activeGreenUpdatedAtMs:
+      typeof profile.activeGreenUpdatedAtMs === 'number'
+        ? profile.activeGreenUpdatedAtMs
+        : existing?.activeGreenUpdatedAtMs,
+    oddsApiKey: profile.oddsApiKey !== undefined ? profile.oddsApiKey : existing?.oddsApiKey,
     lastSyncedAt: now,
     updatedAt: now,
     createdAt: existing?.createdAt || now,

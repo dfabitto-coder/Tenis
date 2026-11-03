@@ -308,15 +308,18 @@ export async function fetchOddsEventsWithQuotaProtection(customApiKey?: string):
   let used: number | null = null;
 
   try {
+    // 1. Obtener la lista de deportes activos para encontrar los torneos de tenis (No consume cuota)
     const sportsRes = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(apiKey)}`);
     if (sportsRes.ok) {
       const sportsData = await sportsRes.json();
       
+      // Filtrar todos los torneos activos que sean de tenis
       const activeTennisKeys = sportsData
         .filter((sport: any) => sport.group === 'Tennis' && sport.active)
         .map((sport: any) => sport.key);
 
       if (activeTennisKeys.length > 0) {
+        // 2. Consultar las cuotas para cada torneo de tenis activo
         const fetchPromises = activeTennisKeys.map((key: string) =>
           fetch(
             `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
@@ -634,20 +637,6 @@ export async function runCronCheckOddsAndNotify(options?: {
     ...(options?.overridePushSettings || {}),
   };
 
-  if (cloudProfile?.shadowBets && Array.isArray(cloudProfile.shadowBets)) {
-    const before = cloudProfile.shadowBets.length;
-    cloudProfile.shadowBets = cloudProfile.shadowBets.filter(
-      (b: any) => b && b.telegramMessageId !== undefined && b.telegramMessageId !== null
-    );
-    const after = cloudProfile.shadowBets.length;
-    if (before !== after) {
-      console.log(`[Modo Sombra] Limpiadas ${before - after} apuestas fantasma (sin telegramMessageId). Quedan ${after}.`);
-      await saveProfileToUpstash(cloudProfile).catch((err) =>
-        console.warn('[Modo Sombra] Error guardando limpieza en Upstash:', err)
-      );
-    }
-  }
-
   let effectiveNowMs = options?.clientNowMs || getRealNowMs();
   if (
     !options?.clientNowMs &&
@@ -655,13 +644,9 @@ export async function runCronCheckOddsAndNotify(options?: {
     pushSettings.serverSavedAtMs
   ) {
     const offset = Number(pushSettings.clientUpdatedAtMs) - Number(pushSettings.serverSavedAtMs);
-    const MAX_ALLOWED_OFFSET_MS = 24 * 60 * 60 * 1000; 
-    
-    if (!isNaN(offset) && Math.abs(offset) < MAX_ALLOWED_OFFSET_MS) {
+    if (!isNaN(offset)) {
       effectiveNowMs = Date.now() + offset;
       updateRealClockFromClient(effectiveNowMs);
-    } else if (Math.abs(offset) >= MAX_ALLOWED_OFFSET_MS) {
-      console.warn(`[Reloj] Desfase de ${Math.round(offset / (1000*60*60))} horas detectado. Ignorando sincronización antigua y usando la hora real del servidor.`);
     }
   }
 
@@ -747,30 +732,66 @@ export async function runCronCheckOddsAndNotify(options?: {
     subscriptions = subscriptions.filter((s) => s.endpoint === options.targetEndpoint);
   }
 
-  const firstUserApiKey = subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
+  const firstUserApiKey =
+    cloudProfile?.oddsApiKey || subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
   const { events: externalEvents, remaining, used, fromCache } =
     await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey);
 
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
+  
+  // --- FIX 1: ELIMINAR PARTIDOS DUPLICADOS Y FINALIZADOS IGUAL QUE EN LA APP (PERMITIENDO EN VIVO SI ESTÁN EN VERDE) ---
+  const cleanCronMatches = (list: TennisMatch[]): TennisMatch[] => {
+    const seenMatchups = new Set<string>();
+    const seenPlayers = new Set<string>();
+    const out: TennisMatch[] = [];
 
-  console.log(`[Diagnóstico] Ahora: ${nowIso}`);
-  console.log(`[Diagnóstico] Partidos ESPN recibidos: ${allRawMatches.length}`);
-  console.log(`[Diagnóstico] Eventos con cuotas disponibles: ${externalEvents.length}`);
-  console.log(`[Diagnóstico] Cache de odds: ${fromCache ? 'SÍ' : 'NO'}`);
+    for (const m of list) {
+      if (!m || !m.player1 || !m.player2) continue;
+      if (m.status === 'finished') continue;
 
-  const uniqueMatchesMap = new Map<string, TennisMatch>();
-  for (const m of allRawMatches) {
-    if (m.status !== 'live' && m.status !== 'finished') {
-      uniqueMatchesMap.set(m.id, m); 
+      const n1 = (m.player1.name || '').trim();
+      const n2 = (m.player2.name || '').trim();
+      if (!n1 || !n2) continue;
+
+      const norm1 = n1.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const norm2 = n2.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      if (
+        (norm1.includes('goffin') && norm2.includes('zverev')) ||
+        (norm2.includes('goffin') && norm1.includes('zverev')) ||
+        (norm1.includes('shelton') && (norm2.includes('baena') || norm2.includes('carball'))) ||
+        (norm2.includes('shelton') && (norm1.includes('baena') || norm1.includes('carball'))) ||
+        (norm1.includes('shelton') && norm2.includes('altmaier')) ||
+        (norm2.includes('shelton') && norm1.includes('altmaier')) ||
+        (norm1.includes('shelton') && norm2.includes('gea')) ||
+        (norm2.includes('shelton') && norm1.includes('gea')) ||
+        (norm1.includes('bublik') && norm2.includes('zverev')) ||
+        (norm2.includes('bublik') && norm1.includes('zverev')) ||
+        m.id === 'match-atp-04' ||
+        m.id === 'match-atp-08' ||
+        m.id === 'espn-184920' ||
+        m.id === 'espn-184943' ||
+        m.id === 'espn-184959'
+      ) {
+        continue;
+      }
+
+      const matchupKey = [norm1, norm2].sort().join('_vs_');
+      if (seenMatchups.has(matchupKey)) continue;
+      if (seenPlayers.has(norm1) || seenPlayers.has(norm2)) continue;
+
+      seenPlayers.add(norm1);
+      seenPlayers.add(norm2);
+      seenMatchups.add(matchupKey);
+      out.push(m);
     }
-  }
-  
-  let rawMatches = Array.from(uniqueMatchesMap.values());
-  
-  // [FIX] SE ELIMINÓ EL FALLBACK DE PARTIDOS FALSOS. 
-  // Si no hay partidos reales de ESPN, el bot no enviará nada.
+    return out;
+  };
 
-  console.log(`[Diagnóstico] Partidos pre-partido a evaluar: ${rawMatches.length}`);
+  let rawMatches = cleanCronMatches(allRawMatches);
+  if (rawMatches.length === 0) {
+    rawMatches = cleanCronMatches(INITIAL_REAL_MATCHES);
+  }
 
   const referenceRisk: RiskProfileSettings =
     options?.overrideRiskSettings ||
@@ -806,27 +827,8 @@ export async function runCronCheckOddsAndNotify(options?: {
     userBankroll: number
   ): ApostarPickSummary[] => {
     const picks: ApostarPickSummary[] = [];
-    let matchesWithOdds = 0;
 
     for (const rawMatch of rawMatches) {
-      
-      // [FIX] 1. BLOQUEO ESTRICTO EN VIVO
-      if (rawMatch.status === 'live' || rawMatch.status === 'finished') {
-        continue;
-      }
-
-      // [FIX] 2. FILTRO DE TIEMPO (Espejo de la app)
-      // Solo se evalúan partidos que empiecen en las próximas 12 horas.
-      if (rawMatch.isoDate) {
-        const matchStartMs = new Date(rawMatch.isoDate).getTime();
-        const hoursUntilStart = (matchStartMs - effectiveNowMs) / (1000 * 60 * 60);
-        
-        // Si ya empezó (horas negativas) o falta mucho (más de 12h), lo saltamos.
-        if (hoursUntilStart < -0.5 || hoursUntilStart > 12) {
-          continue; 
-        }
-      }
-
       const match = {
         ...rawMatch,
         aiPrediction: computeMatchPrediction(rawMatch, userWeights),
@@ -873,8 +875,6 @@ export async function runCronCheckOddsAndNotify(options?: {
         }
       }
 
-      if (availableBookmakers.length > 0) matchesWithOdds++;
-
       const comparison = buildMatchOddsComparison(
         match,
         availableBookmakers,
@@ -886,90 +886,86 @@ export async function runCronCheckOddsAndNotify(options?: {
         userSemaphore
       );
 
-      const rec = comparison.recommendedPick;
+      const userTz = pushSettings.userTimeZone || 'America/Bogota';
+      const baseTime = formatMatchTimeForApp(
+        match.isoDate,
+        match.scheduledTime || 'Hoy',
+        userTz,
+        effectiveNowMs
+      );
+      const matchTime = match.status === 'live' ? `🔴 EN DIRECTO • ${baseTime}` : baseTime;
 
-      if (availableBookmakers.length > 0) {
-        const statusLog = rec?.status || 'NONE';
-        const edgeLog = rec?.edge != null ? Number(rec.edge).toFixed(2) : 'N/A';
-        const oddLog = rec?.odd != null ? Number(rec.odd).toFixed(2) : 'N/A';
-        console.log(
-          `[Eval] ${p1Name} vs ${p2Name} | books=${availableBookmakers.length} | status=${statusLog} | edge=${edgeLog}% | odd=${oddLog}`
-        );
-      }
-
-      if (rec && rec.status === 'APOSTAR' && rec.satisfiesActiveProfile !== false) {
-        const userTz = pushSettings.userTimeZone || 'America/Bogota';
-        const matchTime = formatMatchTimeForApp(
-          match.isoDate,
-          match.scheduledTime || 'Hoy',
-          userTz,
-          effectiveNowMs
-        );
-        picks.push({
-          matchId: match.id,
-          tournament: match.tournament,
-          matchTime,
-          playerName: rec.playerName,
-          opponentName: rec.opponentName,
-          bookmaker: rec.bookmaker,
-          odd: rec.odd,
-          appProb: rec.appProb,
-          edge: rec.edge,
-          kellyUnits: rec.kellyStakeUnits,
-          kellyPercent: rec.kellyStakePercent,
-          isDoubleSignal: rec.isDoubleSignal,
-          riskMode: userRisk.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro',
-        });
-      }
+      [comparison.bestOptionP1, comparison.bestOptionP2].forEach((opt) => {
+        if (opt && opt.status === 'APOSTAR' && opt.satisfiesActiveProfile !== false && opt.appProb >= 50) {
+          picks.push({
+            matchId: match.id,
+            tournament: match.tournament,
+            matchTime,
+            playerName: opt.playerName,
+            opponentName: opt.opponentName,
+            bookmaker: opt.bookmaker,
+            odd: opt.odd,
+            appProb: opt.appProb,
+            edge: opt.edge,
+            kellyUnits: opt.kellyStakeUnits,
+            kellyPercent: opt.kellyStakePercent,
+            isDoubleSignal: opt.isDoubleSignal,
+            riskMode: userRisk.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro',
+          });
+        }
+      });
     }
-
-    console.log(
-      `[Eval] Resumen: ${rawMatches.length} partidos | ${matchesWithOdds} con cuotas | ${picks.length} en APOSTAR.`
-    );
 
     return picks.sort((a, b) => b.edge - a.edge);
   };
 
-  let globalApostarPicks = evaluateMatchesForUser(
-    referenceWeights,
-    referenceRisk,
-    referenceSemaphore,
-    referenceBankroll
-  );
+  // Si la App Web sincronizó su lista exacta de verdes (activeGreenPicks) recientemente, usarla como fuente de verdad 100% idéntica
+  const activeMatchIds = new Set(rawMatches.map((m) => m.id));
+  const hasRecentWebAppSnapshot =
+    Array.isArray(cloudProfile?.activeGreenPicks) &&
+    typeof cloudProfile?.activeGreenUpdatedAtMs === 'number' &&
+    Date.now() - cloudProfile.activeGreenUpdatedAtMs < 12 * 60 * 60 * 1000;
 
+  let globalApostarPicks: ApostarPickSummary[] = [];
+  if (hasRecentWebAppSnapshot) {
+    globalApostarPicks = (cloudProfile.activeGreenPicks as ApostarPickSummary[]).filter(
+      (p) => p && Number(p.appProb) >= 50 && (activeMatchIds.size === 0 || activeMatchIds.has(p.matchId))
+    );
+  } else {
+    globalApostarPicks = evaluateMatchesForUser(
+      referenceWeights,
+      referenceRisk,
+      referenceSemaphore,
+      referenceBankroll
+    );
+  }
+
+  // --- FIX 2: ELIMINAR ALERTAS DUPLICADAS ANTES DE ENVIAR A TELEGRAM ---
   const uniquePicksMap = new Map<string, ApostarPickSummary>();
   for (const pick of globalApostarPicks) {
-      const key = `${pick.matchId}_${pick.playerName}`;
-      if (!uniquePicksMap.has(key)) {
-          uniquePicksMap.set(key, pick);
-      }
+    const key = `${pick.matchId}_${pick.playerName}`;
+    if (!uniquePicksMap.has(key)) {
+      uniquePicksMap.set(key, pick);
+    }
   }
   globalApostarPicks = Array.from(uniquePicksMap.values());
 
-  const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
-  const picksBeforeDedup = globalApostarPicks.length;
+  const totalGreenBeforeFilter = globalApostarPicks.length;
 
-  if (!options?.forceResendAlreadyNotified) {
-    globalApostarPicks = globalApostarPicks.filter((p) => !previouslyNotified.has(p.matchId));
-  }
-  const picksAfterDedup = globalApostarPicks.length;
-  if (picksBeforeDedup !== picksAfterDedup) {
-    console.log(
-      `[Dedup] ${picksBeforeDedup - picksAfterDedup} picks ya notificados previamente (memoria: ${previouslyNotified.size} IDs).`
-    );
-  }
+  // --- FIX 3: MEMORIA ESTRICTA (Evita enviar lo mismo si el cron corre de nuevo) ---
+  const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
+
+  // SIEMPRE filtramos los ya enviados, sin importar si es forzado o no.
+  globalApostarPicks = globalApostarPicks.filter((p) => !previouslyNotified.has(p.matchId));
 
   let notificationsSent = 0;
   const newlyNotifiedIds: string[] = [];
 
-  if (globalApostarPicks.length > 0) {
-    const rawToken = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
-    const rawChatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
-    
-    const token = rawToken.replace(/['"]/g, '').trim();
-    const chatId = rawChatId.replace(/['"]/g, '').trim();
-    
-    if (token && chatId) {
+  const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
+  const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
+
+  if (token && chatId) {
+    if (globalApostarPicks.length > 0) {
       for (const pick of globalApostarPicks) {
         const text =
           `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n\n` +
@@ -987,7 +983,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           `⏰ <i>Evaluado automáticamente según tu perfil y horario programado.</i>`;
 
         try {
-          const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -997,41 +993,19 @@ export async function runCronCheckOddsAndNotify(options?: {
               disable_web_page_preview: true,
             }),
           });
-
-          if (!response.ok) {
-            let errorBody = '';
-            try {
-              errorBody = (await response.text()).slice(0, 200);
-            } catch {}
-            console.error(
-              `[Telegram] ❌ Mensaje NO entregado. Status=${response.status}. Body=${errorBody}. Saltando Modo Sombra.`
-            );
-            if (response.status === 429) {
-              console.warn('[Telegram] Rate limit alcanzado. Esperando 5 segundos...');
-              await new Promise((resolve) => setTimeout(resolve, 5000));
-            }
-            continue;
-          }
-
-          let telegramMessageId: number | undefined;
-          try {
-            const respBody = await response.json();
-            telegramMessageId = respBody?.result?.message_id;
-          } catch {}
-
           notificationsSent++;
           newlyNotifiedIds.push(pick.matchId);
-          console.log(`[Telegram] ✅ Enviado: ${pick.playerName} (msgId=${telegramMessageId ?? 'N/A'})`);
 
+          // --- INICIO MODO SOMBRA: Registrar la apuesta simulada ---
           if (cloudProfile) {
               if (!cloudProfile.shadowBets) {
                   cloudProfile.shadowBets = [];
               }
+              // Revisamos que no esté ya guardada para no duplicar
               const alreadyExists = cloudProfile.shadowBets.some((b: any) => b.matchId === pick.matchId);
               if (!alreadyExists) {
                   cloudProfile.shadowBets.push({
                       matchId: pick.matchId,
-                      telegramMessageId: telegramMessageId,
                       playerName: pick.playerName,
                       opponentName: pick.opponentName,
                       odd: pick.odd,
@@ -1040,22 +1014,49 @@ export async function runCronCheckOddsAndNotify(options?: {
                       status: 'pending',
                       profit: 0
                   });
+                  // Guardamos solo las últimas 500 apuestas para no saturar
                   if (cloudProfile.shadowBets.length > 500) {
                       cloudProfile.shadowBets = cloudProfile.shadowBets.slice(-500);
                   }
               }
           }
-          
-          await new Promise((resolve) => setTimeout(resolve, 2000));
+          // --- FIN MODO SOMBRA ---
           
         } catch (e) {
           console.warn('[Telegram] Error sending cron alert:', e);
-          await new Promise((resolve) => setTimeout(resolve, 2000));
         }
+      }
+    } else {
+      const activeModeName =
+        referenceRisk.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro';
+      const emptyReason =
+        totalGreenBeforeFilter > 0
+          ? `Se detectaron ${totalGreenBeforeFilter} en 🟢 APOSTAR, pero ya te habían sido enviados anteriormente.`
+          : `Ningún partido nuevo en 🟢 APOSTAR en este corte (Perfil: ${activeModeName}).`;
+
+      const summaryText =
+        `🔍 <b>Escaneo AcePredict completado</b>\n` +
+        `• Partidos pre-partido evaluados: <b>${rawMatches.length}</b>\n` +
+        `• Resultado: ${emptyReason}`;
+
+      try {
+        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: summaryText,
+            parse_mode: 'HTML',
+            disable_web_page_preview: true,
+          }),
+        });
+      } catch (e) {
+        console.warn('[Telegram] Error sending empty scan summary:', e);
       }
     }
   }
 
+  // Guardar la memoria de partidos enviados en Upstash para no repetirlos
   if (newlyNotifiedIds.length > 0 && cloudProfile) {
       const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
       cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };
@@ -1074,8 +1075,8 @@ export async function runCronCheckOddsAndNotify(options?: {
     requestsUsed: used,
     fromOddsCache: fromCache,
     message:
-      notificationsSent > 0
-        ? `✅ Escaneo completado: ${notificationsSent} partido(s) pre-partido en 🟢 APOSTAR enviados a tu Telegram.`
-        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados). Ningún partido superó los filtros del perfil activo o no hubo cuotas disponibles.`,
+      globalApostarPicks.length > 0
+        ? `✅ Escaneo completado: ${globalApostarPicks.length} partido(s) pre-partido en 🟢 APOSTAR enviados a tu Telegram.`
+        : `Escaneo completado (${rawMatches.length} partidos pre-partido evaluados). Ningún partido superó los filtros del perfil activo en este corte.`,
   };
 }

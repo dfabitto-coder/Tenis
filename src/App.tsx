@@ -21,6 +21,7 @@ import {
   DEFAULT_MODEL_WEIGHTS,
 } from './utils/supervisedEngine';
 import { exportCalibrationJSON } from './utils/calibrationBackup';
+import { getMatchScheduleInfo } from './utils/dateFormatter';
 import { fetchUpcomingMatchesFromEspnDirect, fetchUpcomingAndFinishedFromEspnDirect } from './services/espnLiveService';
 import { INITIAL_REAL_MATCHES } from './data/realTennisData';
 import { Header } from './components/Header';
@@ -495,6 +496,15 @@ export default function App() {
              }
              if (res.syncedAt) {
                setLastSyncedAt(res.syncedAt);
+             }
+             if (res.riskSettings && res.riskSettings.activeMode) {
+               setRiskSettings(res.riskSettings);
+             }
+             if (res.semaphoreThresholds && typeof res.semaphoreThresholds.greenEdge === 'number') {
+               setSemaphoreThresholds(res.semaphoreThresholds);
+             }
+             if (typeof res.bankroll === 'number' && res.bankroll > 0) {
+               setBankroll(res.bankroll);
              }
              if (res.shadowBets) {
                setShadowBets(res.shadowBets);
@@ -1836,21 +1846,80 @@ export default function App() {
     return allEvaluatedSortedMatches;
   }, [allEvaluatedSortedMatches, top5EvaluatedMatches, filterCategory, validationSubFilter, matches, matchFeedbacks]);
 
-  const qualifyingBetsCount = useMemo(() => {
-    let count = 0;
-    const pool = filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches;
-    pool.forEach((m) => {
+  const activeGreenPicksSnapshot = useMemo(() => {
+    const picks: any[] = [];
+    allEvaluatedSortedMatches.forEach((m) => {
+      if (m.status === 'finished') return;
       const odds = oddsMap.get(m.id) || getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds);
-      if (odds.bestOptionP1.status === 'APOSTAR') count++;
-      if (odds.bestOptionP2.status === 'APOSTAR') count++;
+      const sched = getMatchScheduleInfo(m.isoDate, m.scheduledTime || 'Hoy');
+      const baseTime = `${sched.day} • ${sched.localTime} (Tu hora local)`;
+      const matchTime =
+        m.status === 'live'
+          ? `🔴 EN DIRECTO • ${baseTime}`
+          : sched.countdown
+          ? `${baseTime} • ${sched.countdown}`
+          : baseTime;
+      const riskLabel = riskSettings.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro';
+
+      [odds.bestOptionP1, odds.bestOptionP2].forEach((opt) => {
+        if (opt && opt.status === 'APOSTAR') {
+          picks.push({
+            matchId: m.id,
+            tournament: m.tournament,
+            matchTime,
+            playerName: opt.playerName,
+            opponentName: opt.opponentName,
+            bookmaker: opt.bookmaker,
+            odd: opt.odd,
+            appProb: opt.appProb,
+            edge: opt.edge,
+            kellyUnits: opt.kellyStakeUnits,
+            kellyPercent: opt.kellyStakePercent,
+            isDoubleSignal: opt.isDoubleSignal,
+            riskMode: riskLabel,
+          });
+        }
+      });
     });
-    return count;
-  }, [filterCategory, filteredMatches, top5EvaluatedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+    return picks.sort((a, b) => b.edge - a.edge);
+  }, [allEvaluatedSortedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+
+  const qualifyingBetsCount = activeGreenPicksSnapshot.length;
+
+  const lastSyncedGreenSignatureRef = useRef<string>('');
+  useEffect(() => {
+    if (allEvaluatedSortedMatches.length === 0) return;
+    const actionableCount = allEvaluatedSortedMatches.filter((m) => m.status !== 'finished').length;
+    const sig = JSON.stringify({
+      picks: activeGreenPicksSnapshot.map((p) => `${p.matchId}_${p.playerName}_${p.odd}_${p.edge}_${p.riskMode}`),
+      count: actionableCount,
+      mode: riskSettings.activeMode,
+      greenEdge: semaphoreThresholds.greenEdge,
+      bankroll,
+    });
+    if (sig === lastSyncedGreenSignatureRef.current) return;
+    lastSyncedGreenSignatureRef.current = sig;
+
+    const email = getSavedSyncKey() || 'd.fabitto@gmail.com';
+    saveToCloud(
+      email,
+      weightsRef.current,
+      feedbackLogsRef.current,
+      undefined,
+      pushSettingsRef.current,
+      shadowBetsRef.current,
+      activeGreenPicksSnapshot,
+      actionableCount
+    ).catch(() => {});
+  }, [activeGreenPicksSnapshot, allEvaluatedSortedMatches, riskSettings, semaphoreThresholds, bankroll]);
 
   const displayedMatches = useMemo(() => {
     if (oddsStatusFilter === 'all') return filteredMatches;
 
-    return filteredMatches.filter((match) => {
+    // When filtering by Semaphore status (e.g. 🟢 APOSTAR), search across all circuit matches so it matches the Semaphore table & Telegram alerts 100%
+    const sourcePool = allEvaluatedSortedMatches;
+
+    return sourcePool.filter((match) => {
       const odds = oddsMap.get(match.id) || getOrCreateMatchOdds(match, oddsMap, bankroll, riskSettings, semaphoreThresholds);
       if (!odds) return false;
 
@@ -1868,7 +1937,7 @@ export default function App() {
       }
       return true;
     });
-  }, [filteredMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+  }, [filteredMatches, allEvaluatedSortedMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
 
   return (
     <ErrorBoundary>
@@ -2250,18 +2319,12 @@ export default function App() {
               onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
               onRefreshOdds={fetchOddsForCurrentMatches}
               isLoading={isLoadingOdds}
-              topMatches={filterCategory === 'all' ? filteredMatches : top5EvaluatedMatches}
+              topMatches={allEvaluatedSortedMatches}
               statusFilter={oddsStatusFilter}
               onStatusFilterChange={(f) => setOddsStatusFilter(f)}
               riskSettings={riskSettings}
               semaphoreThresholds={semaphoreThresholds}
-              title={
-                filterCategory === 'all'
-                  ? `🎯 Cuadro de Semáforo & Cuotas de Mercado (Todos los ${filteredMatches.length} Partidos)`
-                  : filterCategory === 'top5'
-                  ? '🎯 Cuadro de Semáforo & Cuotas de Mercado (Top 5)'
-                  : '🎯 Apuestas Recomendadas (Top 5 Oficial)'
-              }
+              title={`🎯 Cuadro de Semáforo & Cuotas de Mercado (${allEvaluatedSortedMatches.length} Partidos del Circuito)`}
             />
           )}
 

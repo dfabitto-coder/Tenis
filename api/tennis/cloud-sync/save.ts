@@ -71,7 +71,11 @@ export default async function handler(req: any, res: any) {
       bankroll,
       riskSettings,
       semaphoreThresholds,
-      shadowBets, // <-- AGREGADO AQUÍ
+      shadowBets,
+      activeGreenPicks,
+      activeEvaluatedCount,
+      activeGreenUpdatedAtMs,
+      oddsApiKey,
     } = req.body || {};
 
     if (!syncKey) {
@@ -93,7 +97,11 @@ export default async function handler(req: any, res: any) {
           bankroll,
           riskSettings,
           semaphoreThresholds,
-          shadowBets: shadowBets || [], // <-- AGREGADO AQUÍ
+          shadowBets: shadowBets || [],
+          activeGreenPicks,
+          activeEvaluatedCount,
+          activeGreenUpdatedAtMs,
+          oddsApiKey,
           lastSyncedAt: now,
         });
 
@@ -159,7 +167,11 @@ export default async function handler(req: any, res: any) {
       bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
       riskSettings: riskSettings || existingRecord.riskSettings,
       semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
-      shadowBets: shadowBets || existingRecord.shadowBets || [], // <-- AGREGADO AQUÍ
+      shadowBets: shadowBets || existingRecord.shadowBets || [],
+      activeGreenPicks: Array.isArray(activeGreenPicks) ? activeGreenPicks : existingRecord.activeGreenPicks,
+      activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : existingRecord.activeEvaluatedCount,
+      activeGreenUpdatedAtMs: typeof activeGreenUpdatedAtMs === 'number' ? activeGreenUpdatedAtMs : existingRecord.activeGreenUpdatedAtMs,
+      oddsApiKey: oddsApiKey !== undefined ? oddsApiKey : existingRecord.oddsApiKey,
       lastSyncedAt: now,
       createdAt: existingRecord.createdAt || now,
     };

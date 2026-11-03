@@ -42,42 +42,53 @@ export default async function handler(req: any, res: any) {
       });
     }
 
-    const [atpRes, wtaRes] = await Promise.all([
-      fetch(
-        `https://api.the-odds-api.com/v4/sports/tennis_atp/odds/?apiKey=${encodeURIComponent(
-          apiKey
-        )}&regions=eu,us,uk&markets=h2h`
-      ).catch(() => null),
-      fetch(
-        `https://api.the-odds-api.com/v4/sports/tennis_wta/odds/?apiKey=${encodeURIComponent(
-          apiKey
-        )}&regions=eu,us,uk&markets=h2h`
-      ).catch(() => null),
-    ]);
+    const sportsRes = await fetch(
+      `https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(cacheKey)}`
+    ).catch(() => null);
 
     const events: any[] = [];
     let remaining: string | null = null;
     let used: string | null = null;
 
-    if (atpRes && atpRes.ok) {
-      remaining = atpRes.headers.get('x-requests-remaining') || remaining;
-      used = atpRes.headers.get('x-requests-used') || used;
-      const atpData = await atpRes.json();
-      if (Array.isArray(atpData)) events.push(...atpData);
-    }
-    if (wtaRes && wtaRes.ok) {
-      remaining = wtaRes.headers.get('x-requests-remaining') || remaining;
-      used = wtaRes.headers.get('x-requests-used') || used;
-      const wtaData = await wtaRes.json();
-      if (Array.isArray(wtaData)) events.push(...wtaData);
+    if (sportsRes && sportsRes.ok) {
+      const sportsData = await sportsRes.json();
+      const activeTennisKeys = Array.isArray(sportsData)
+        ? sportsData
+            .filter((sport: any) => sport.group === 'Tennis' && sport.active)
+            .map((sport: any) => sport.key)
+        : [];
+
+      if (activeTennisKeys.length > 0) {
+        const fetchPromises = activeTennisKeys.map((key: string) =>
+          fetch(
+            `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
+              cacheKey
+            )}&regions=eu,us,uk&markets=h2h`
+          ).catch(() => null)
+        );
+
+        const results = await Promise.all(fetchPromises);
+        for (const rRes of results) {
+          if (rRes && rRes.ok) {
+            remaining = rRes.headers.get('x-requests-remaining') || remaining;
+            used = rRes.headers.get('x-requests-used') || used;
+            const data = await rRes.json();
+            if (Array.isArray(data)) {
+              events.push(...data);
+            }
+          }
+        }
+      }
     }
 
-    serverlessOddsCache[cacheKey] = {
-      timestamp: now,
-      data: events,
-      remaining,
-      used,
-    };
+    if (events.length > 0) {
+      serverlessOddsCache[cacheKey] = {
+        timestamp: now,
+        data: events,
+        remaining,
+        used,
+      };
+    }
 
     return res.status(200).json({
       success: true,

@@ -22,7 +22,7 @@ import {
 } from './src/services/upstashService.js';
 import checkOddsCronHandler from './api/cron/check-odds.js';
 import pushSubscribeHandler from './api/push/subscribe.js';
-import { runCronCheckOddsAndNotify } from './src/services/webPushServerService.js';
+import { runCronCheckOddsAndNotify, fetchOddsEventsWithQuotaProtection } from './src/services/webPushServerService.js';
 
 dotenv.config();
 
@@ -557,53 +557,25 @@ app.get('/api/tennis/odds', async (req: Request, res: Response) => {
       });
     }
 
-    // Single request per sport covering EU, US and UK bookmakers (DraftKings, FanDuel, Pinnacle, Bet365, 1xBet, etc.)
-    const [atpRes, wtaRes] = await Promise.all([
-      fetch(
-        `https://api.the-odds-api.com/v4/sports/tennis_atp/odds/?apiKey=${encodeURIComponent(
-          apiKey
-        )}&regions=eu,us,uk&markets=h2h`
-      ).catch(() => null),
-      fetch(
-        `https://api.the-odds-api.com/v4/sports/tennis_wta/odds/?apiKey=${encodeURIComponent(
-          apiKey
-        )}&regions=eu,us,uk&markets=h2h`
-      ).catch(() => null),
-    ]);
+    const { events, remaining, used, fromCache } = await fetchOddsEventsWithQuotaProtection(cacheKey);
 
-    const events: any[] = [];
-    let remaining: string | null = null;
-    let used: string | null = null;
-
-    if (atpRes && atpRes.ok) {
-      remaining = atpRes.headers.get('x-requests-remaining') || remaining;
-      used = atpRes.headers.get('x-requests-used') || used;
-      const atpData: any = await atpRes.json();
-      if (Array.isArray(atpData)) events.push(...atpData);
+    if (events.length > 0) {
+      serverOddsCache[cacheKey] = {
+        timestamp: now,
+        data: events,
+        remaining: remaining !== null ? String(remaining) : null,
+        used: used !== null ? String(used) : null,
+      };
     }
-    if (wtaRes && wtaRes.ok) {
-      remaining = wtaRes.headers.get('x-requests-remaining') || remaining;
-      used = wtaRes.headers.get('x-requests-used') || used;
-      const wtaData: any = await wtaRes.json();
-      if (Array.isArray(wtaData)) events.push(...wtaData);
-    }
-
-    // Cache results
-    serverOddsCache[cacheKey] = {
-      timestamp: now,
-      data: events,
-      remaining,
-      used,
-    };
 
     res.json({
       success: true,
       events,
       count: events.length,
-      fromCache: false,
-      requestsRemaining: remaining,
-      requestsUsed: used,
-      source: 'The Odds API',
+      fromCache,
+      requestsRemaining: remaining !== null ? String(remaining) : null,
+      requestsUsed: used !== null ? String(used) : null,
+      source: fromCache ? 'The Odds API (Caché Servidor Protegido)' : 'The Odds API',
     });
   } catch (err: any) {
     console.error('Error fetching odds:', err);
@@ -856,6 +828,11 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
       bankroll,
       riskSettings,
       semaphoreThresholds,
+      shadowBets,
+      activeGreenPicks,
+      activeEvaluatedCount,
+      activeGreenUpdatedAtMs,
+      oddsApiKey,
     } = req.body || {};
 
     if (!syncKey || typeof syncKey !== 'string') {
@@ -928,12 +905,15 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
       bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
       riskSettings: riskSettings || existingRecord.riskSettings,
       semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
+      shadowBets: shadowBets || existingRecord.shadowBets || [],
+      activeGreenPicks: Array.isArray(activeGreenPicks) ? activeGreenPicks : existingRecord.activeGreenPicks,
+      activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : existingRecord.activeEvaluatedCount,
+      activeGreenUpdatedAtMs: typeof activeGreenUpdatedAtMs === 'number' ? activeGreenUpdatedAtMs : existingRecord.activeGreenUpdatedAtMs,
+      oddsApiKey: oddsApiKey !== undefined ? oddsApiKey : existingRecord.oddsApiKey,
       lastSyncedAt: now,
       updatedAt: now,
       createdAt: existingRecord.createdAt || now,
     };
-
-    saveCloudSyncDB(db);
 
     saveCloudSyncDB(db);
 
@@ -950,6 +930,11 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
           bankroll,
           riskSettings,
           semaphoreThresholds,
+          shadowBets: shadowBets || existingRecord.shadowBets || [],
+          activeGreenPicks: Array.isArray(activeGreenPicks) ? activeGreenPicks : existingRecord.activeGreenPicks,
+          activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : existingRecord.activeEvaluatedCount,
+          activeGreenUpdatedAtMs: typeof activeGreenUpdatedAtMs === 'number' ? activeGreenUpdatedAtMs : existingRecord.activeGreenUpdatedAtMs,
+          oddsApiKey: oddsApiKey !== undefined ? oddsApiKey : existingRecord.oddsApiKey,
           lastSyncedAt: now,
         });
       } catch (err) {

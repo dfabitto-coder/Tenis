@@ -23,7 +23,11 @@ export interface CloudSyncPayload {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
-  shadowBets?: any[]; // <-- AGREGADO
+  shadowBets?: any[];
+  activeGreenPicks?: any[];
+  activeEvaluatedCount?: number;
+  activeGreenUpdatedAtMs?: number;
+  oddsApiKey?: string;
   appVersion?: string;
   syncedAt?: string;
 }
@@ -39,7 +43,11 @@ export interface CloudSyncResponse {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
-  shadowBets?: any[]; // <-- AGREGADO
+  shadowBets?: any[];
+  activeGreenPicks?: any[];
+  activeEvaluatedCount?: number;
+  activeGreenUpdatedAtMs?: number;
+  oddsApiKey?: string;
   isNewAccount?: boolean;
   storage?: string;
 }
@@ -102,11 +110,20 @@ export async function saveToCloud(
   feedbackLogs: FeedbackLogEntry[],
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
   pushSettings?: PushNotificationSettings,
-  shadowBets?: any[] // <-- AGREGADO
+  shadowBets?: any[],
+  activeGreenPicks?: any[],
+  activeEvaluatedCount?: number
 ): Promise<CloudSyncResponse> {
   const normalizedKey = syncKey.trim().toLowerCase();
   if (!normalizedKey) {
     throw new Error('Debes ingresar tu correo electrónico para sincronizar.');
+  }
+
+  let savedOddsKey = '';
+  if (typeof window !== 'undefined') {
+    try {
+      savedOddsKey = localStorage.getItem('tenis_odds_api_key') || '';
+    } catch {}
   }
 
   const payload: CloudSyncPayload = {
@@ -118,7 +135,15 @@ export async function saveToCloud(
     bankroll: getSavedBankroll(),
     riskSettings: loadRiskProfileSettings(),
     semaphoreThresholds: loadSemaphoreThresholds(),
-    shadowBets: shadowBets || [], // <-- AGREGADO
+    shadowBets: shadowBets || [],
+    ...(Array.isArray(activeGreenPicks)
+      ? {
+          activeGreenPicks,
+          activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : undefined,
+          activeGreenUpdatedAtMs: Date.now(),
+        }
+      : {}),
+    ...(savedOddsKey ? { oddsApiKey: savedOddsKey } : {}),
     appVersion: '2.5.0',
     syncedAt: new Date().toISOString(),
   };
@@ -171,7 +196,11 @@ export async function saveToCloud(
         bankroll: payload.bankroll,
         riskSettings: payload.riskSettings,
         semaphoreThresholds: payload.semaphoreThresholds,
-        shadowBets: payload.shadowBets, // <-- AGREGADO
+        shadowBets: payload.shadowBets,
+        activeGreenPicks: payload.activeGreenPicks,
+        activeEvaluatedCount: payload.activeEvaluatedCount,
+        activeGreenUpdatedAtMs: payload.activeGreenUpdatedAtMs,
+        oddsApiKey: payload.oddsApiKey,
         lastSyncedAt: payload.syncedAt,
       } as any);
       if (directOk) {
