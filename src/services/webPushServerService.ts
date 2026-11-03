@@ -965,8 +965,12 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   if (globalApostarPicks.length > 0) {
     // Restauramos process.env con fallback a tus valores
-    const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
-    const chatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
+    // [FIX] Limpiamos cualquier espacio, salto de línea o comilla invisible que Vercel haya metido
+    const rawToken = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
+    const rawChatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
+    
+    const token = rawToken.replace(/['"]/g, '').trim();
+    const chatId = rawChatId.replace(/['"]/g, '').trim();
     
     if (token && chatId) {
       for (const pick of globalApostarPicks) {
