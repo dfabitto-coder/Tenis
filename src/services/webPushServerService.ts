@@ -308,18 +308,15 @@ export async function fetchOddsEventsWithQuotaProtection(customApiKey?: string):
   let used: number | null = null;
 
   try {
-    // 1. Obtener la lista de deportes activos para encontrar los torneos de tenis (No consume cuota)
     const sportsRes = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(apiKey)}`);
     if (sportsRes.ok) {
       const sportsData = await sportsRes.json();
       
-      // Filtrar todos los torneos activos que sean de tenis
       const activeTennisKeys = sportsData
         .filter((sport: any) => sport.group === 'Tennis' && sport.active)
         .map((sport: any) => sport.key);
 
       if (activeTennisKeys.length > 0) {
-        // 2. Consultar las cuotas para cada torneo de tenis activo
         const fetchPromises = activeTennisKeys.map((key: string) =>
           fetch(
             `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
@@ -637,7 +634,6 @@ export async function runCronCheckOddsAndNotify(options?: {
     ...(options?.overridePushSettings || {}),
   };
 
-  // [FIX] Sanitizar Modo Sombra: eliminar apuestas fantasma sin telegramMessageId
   if (cloudProfile?.shadowBets && Array.isArray(cloudProfile.shadowBets)) {
     const before = cloudProfile.shadowBets.length;
     cloudProfile.shadowBets = cloudProfile.shadowBets.filter(
@@ -659,7 +655,6 @@ export async function runCronCheckOddsAndNotify(options?: {
     pushSettings.serverSavedAtMs
   ) {
     const offset = Number(pushSettings.clientUpdatedAtMs) - Number(pushSettings.serverSavedAtMs);
-    // [FIX] Si el desfase es mayor a 1 día (24h), ignorarlo.
     const MAX_ALLOWED_OFFSET_MS = 24 * 60 * 60 * 1000; 
     
     if (!isNaN(offset) && Math.abs(offset) < MAX_ALLOWED_OFFSET_MS) {
@@ -758,13 +753,11 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
 
-  // [FIX] Diagnóstico
   console.log(`[Diagnóstico] Ahora: ${nowIso}`);
   console.log(`[Diagnóstico] Partidos ESPN recibidos: ${allRawMatches.length}`);
   console.log(`[Diagnóstico] Eventos con cuotas disponibles: ${externalEvents.length}`);
   console.log(`[Diagnóstico] Cache de odds: ${fromCache ? 'SÍ' : 'NO'}`);
 
-  // --- FIX 1: ELIMINAR PARTIDOS DUPLICADOS DE LA LISTA DE ESPN ---
   const uniqueMatchesMap = new Map<string, TennisMatch>();
   for (const m of allRawMatches) {
     if (m.status !== 'live' && m.status !== 'finished') {
@@ -883,7 +876,6 @@ export async function runCronCheckOddsAndNotify(options?: {
 
       const rec = comparison.recommendedPick;
 
-      // Log de diagnóstico por partido
       if (availableBookmakers.length > 0) {
         const statusLog = rec?.status || 'NONE';
         const edgeLog = rec?.edge != null ? Number(rec.edge).toFixed(2) : 'N/A';
@@ -933,7 +925,6 @@ export async function runCronCheckOddsAndNotify(options?: {
     referenceBankroll
   );
 
-  // --- FIX 2: ELIMINAR ALERTAS DUPLICADAS ANTES DE ENVIAR A TELEGRAM ---
   const uniquePicksMap = new Map<string, ApostarPickSummary>();
   for (const pick of globalApostarPicks) {
       const key = `${pick.matchId}_${pick.playerName}`;
@@ -943,7 +934,6 @@ export async function runCronCheckOddsAndNotify(options?: {
   }
   globalApostarPicks = Array.from(uniquePicksMap.values());
 
-  // --- FIX 3: MEMORIA ESTRICTA ---
   const previouslyNotified = new Set<string>(pushSettings.lastNotifiedMatchIds || []);
   const picksBeforeDedup = globalApostarPicks.length;
 
@@ -957,15 +947,10 @@ export async function runCronCheckOddsAndNotify(options?: {
     );
   }
 
-  // [FIX] SE ELIMINÓ EL LÍMITE DE 3 MENSAJES.
-  // Ahora se enviarán todos los partidos en APOSTAR, con una pausa entre ellos para evitar bloqueos.
-
   let notificationsSent = 0;
   const newlyNotifiedIds: string[] = [];
 
   if (globalApostarPicks.length > 0) {
-    // Restauramos process.env con fallback a tus valores
-    // [FIX] Limpiamos cualquier espacio, salto de línea o comilla invisible que Vercel haya metido
     const rawToken = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
     const rawChatId = process.env.TELEGRAM_CHAT_ID || '5768108940';
     
@@ -1009,8 +994,6 @@ export async function runCronCheckOddsAndNotify(options?: {
             console.error(
               `[Telegram] ❌ Mensaje NO entregado. Status=${response.status}. Body=${errorBody}. Saltando Modo Sombra.`
             );
-            
-            // Si Telegram nos bloquea por spam (429), hacemos una pausa más larga
             if (response.status === 429) {
               console.warn('[Telegram] Rate limit alcanzado. Esperando 5 segundos...');
               await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -1050,15 +1033,12 @@ export async function runCronCheckOddsAndNotify(options?: {
                   }
               }
           }
-
-          // [FIX] PAUSA DE 2 SEGUNDOS ENTRE MENSAJES PARA EVITAR BLOQUEO DE TELEGRAM
+          
           await new Promise((resolve) => setTimeout(resolve, 2000));
           
         } catch (e) {
           console.warn('[Telegram] Error sending cron alert:', e);
-          // Pausa también en caso de error de red
           await new Promise((resolve) => setTimeout(resolve, 2000));
-        }
         }
       }
     }
