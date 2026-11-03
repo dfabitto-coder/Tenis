@@ -1056,6 +1056,9 @@ export async function runCronCheckOddsAndNotify(options?: {
           
         } catch (e) {
           console.warn('[Telegram] Error sending cron alert:', e);
+          // Pausa también en caso de error de red
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
         }
       }
     }
