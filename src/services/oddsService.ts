@@ -10,7 +10,7 @@
  * - Strict anti-burn cache (25 min TTL) to protect the 500 requests/month free limit.
  * 
  * Criteria:
- * - 🟢 APOSTAR: App Probability > Implied Odds Probability by >= +4.2%
+ * - 🟢 APOSTAR: App Probability > Implied Odds Probability by >= +4.2% (y <= +15% para evitar errores de datos)
  * - 🟡 DUDOSO: Advantage between +2.0% and +4.2%
  * - 🔴 NO APOSTAR: Advantage < +2.0% (no mathematical edge)
  * 
@@ -27,6 +27,7 @@ export type RiskProfileMode = 'value_puro' | 'favoritos_seguros';
 
 export interface ValuePuroConfig {
   minEdge: number; // default: 4.2
+  maxEdge: number; // default: 15.0 (Filtro anti-errores de API)
   minOdd: number;  // default: 1.01
   maxOdd: number;  // default: 15.0
 }
@@ -36,6 +37,7 @@ export interface FavoritosSegurosConfig {
   minOdd: number;       // default: 1.30
   maxOdd: number;       // default: 1.65
   minEdge: number;      // default: 1.0
+  maxEdge: number;      // default: 15.0
 }
 
 export interface RiskProfileSettings {
@@ -51,6 +53,7 @@ export interface SemaphoreThresholds {
 
 export const DEFAULT_VALUE_PURO_CONFIG: ValuePuroConfig = {
   minEdge: 4.2,
+  maxEdge: 15.0,
   minOdd: 1.01,
   maxOdd: 15.0,
 };
@@ -60,6 +63,7 @@ export const DEFAULT_FAVORITOS_SEGUROS_CONFIG: FavoritosSegurosConfig = {
   minOdd: 1.30,
   maxOdd: 1.65,
   minEdge: 1.0,
+  maxEdge: 15.0,
 };
 
 export const DEFAULT_RISK_PROFILE_SETTINGS: RiskProfileSettings = {
@@ -136,25 +140,25 @@ export function saveSemaphoreThresholds(thresholds: SemaphoreThresholds): void {
 }
 
 export interface BookmakerQuote {
-  p1: number; // Decimal odd for Player 1
-  p2: number; // Decimal odd for Player 2
+  p1: number;
+  p2: number;
 }
 
 export interface BookmakerDetail {
-  key: string;      // e.g. 'draftkings', 'pinnacle', 'bet365', 'fanduel', '1xbet'
-  name: string;     // Clean display name (e.g. 'DraftKings')
-  p1: number;       // Odd for Player 1
-  p2: number;       // Odd for Player 2
-  isOutlierP1?: boolean; // Tarea 2: Cuota atípica (>20% discrepancia con la mediana del resto)
-  isOutlierP2?: boolean; // Tarea 2: Cuota atípica (>20% discrepancia con la mediana del resto)
+  key: string;
+  name: string;
+  p1: number;
+  p2: number;
+  isOutlierP1?: boolean;
+  isOutlierP2?: boolean;
   outlierReasonP1?: string;
   outlierReasonP2?: string;
 }
 
 export interface ConsensusQuote {
-  p1: number;       // Average odd for Player 1 across available bookmakers
-  p2: number;       // Average odd for Player 2 across available bookmakers
-  count: number;    // Number of available bookmakers for this match
+  p1: number;
+  p2: number;
+  count: number;
   impliedProbP1: number;
   impliedProbP2: number;
 }
@@ -163,40 +167,38 @@ export interface PinnacleBenchmark {
   hasPinnacle: boolean;
   pinnacleP1: number;
   pinnacleP2: number;
-  pinnacleVigPercent: number; // Margen de comisión de Pinnacle (ej. 2.4%)
-  fairOddP1: number;          // Cuota justa de Pinnacle sin margen para Jugador 1
-  fairOddP2: number;          // Cuota justa de Pinnacle sin margen para Jugador 2
-  fairProbP1: number;         // Probabilidad real implícita desmargenada (%)
-  fairProbP2: number;         // Probabilidad real implícita desmargenada (%)
-  beatPinnacleP1: boolean;    // true si la mejor cuota de mercado supera la cuota justa de Pinnacle
-  beatPinnacleP2: boolean;    // true si la mejor cuota de mercado supera la cuota justa de Pinnacle
-  pinnacleEdgeP1: number;     // Ventaja sobre cuota justa Pinnacle (%)
-  pinnacleEdgeP2: number;     // Ventaja sobre cuota justa Pinnacle (%)
+  pinnacleVigPercent: number;
+  fairOddP1: number;
+  fairOddP2: number;
+  fairProbP1: number;
+  fairProbP2: number;
+  beatPinnacleP1: boolean;
+  beatPinnacleP2: boolean;
+  pinnacleEdgeP1: number;
+  pinnacleEdgeP2: number;
 }
 
 export interface PlayerBetOption {
   playerName: string;
   opponentName: string;
-  appProb: number;          // Model predicted win probability (%)
-  bookmaker: string;        // Bookmaker offering the best odd (e.g. 'DraftKings', 'Pinnacle', 'Bet365')
-  odd: number;              // The best decimal odd found across all bookmakers
-  consensusOdd: number;     // The average market odd from the consensus
-  impliedProb: number;      // Implied probability of the best odd: (1 / odd) * 100
-  edge: number;             // Value Edge (%): appProb - impliedProb
-  status: BetStatus;        // 'APOSTAR' | 'DUDOSO' | 'NO_APOSTAR'
-  kellyStakeUnits: number;  // 1/4 Kelly suggested amount in units
-  kellyStakePercent: number;// 1/4 Kelly suggested percentage of bankroll
-  // Tarea 2: Validación de Discrepancia Máxima
-  isOutlierOdd?: boolean;          // Cuota Atípica detectada (>20% discrepancia)
-  usedConsensusForStake?: boolean; // Se utilizó la media del consenso para el Kelly Stake
-  outlierWarning?: string;         // Aviso informativo para el apostador
-  // Pinnacle Fair Odds Benchmark
-  pinnacleFairOdd: number;  // Cuota justa sin margen de Pinnacle
-  pinnacleEdge: number;     // Ventaja porcentual sobre la cuota justa de Pinnacle: (odd/fairOdd - 1) * 100
-  beatsPinnacleFair: boolean; // Si la cuota de la casa supera la cuota justa de Pinnacle (ineficiencia de mercado)
-  isDoubleSignal: boolean;  // Doble señal: El modelo proyecta valor (APOSTAR) Y bate la cuota justa de Pinnacle
-  satisfiesActiveProfile?: boolean; // Cumple con todos los filtros del perfil de riesgo activo
-  profileFailureReasons?: string[]; // Motivos si no cumple el perfil de riesgo
+  appProb: number;
+  bookmaker: string;
+  odd: number;
+  consensusOdd: number;
+  impliedProb: number;
+  edge: number;
+  status: BetStatus;
+  kellyStakeUnits: number;
+  kellyStakePercent: number;
+  isOutlierOdd?: boolean;
+  usedConsensusForStake?: boolean;
+  outlierWarning?: string;
+  pinnacleFairOdd: number;
+  pinnacleEdge: number;
+  beatsPinnacleFair: boolean;
+  isDoubleSignal: boolean;
+  satisfiesActiveProfile?: boolean;
+  profileFailureReasons?: string[];
 }
 
 export interface MatchOddsComparison {
@@ -204,28 +206,28 @@ export interface MatchOddsComparison {
   tournament: string;
   player1Name: string;
   player2Name: string;
-  availableBookmakers: BookmakerDetail[]; // Only bookmakers that have odds for this match
-  consensus: ConsensusQuote;              // Average consensus across bookmakers
-  pinnacle: BookmakerQuote;               // Kept for backward compatibility
-  bet365: BookmakerQuote;                 // Kept for backward compatibility
-  pinnacleBenchmark: PinnacleBenchmark;   // Benchmark Sharp de Cuota Justa Desmargenada de Pinnacle
-  bestOptionP1: PlayerBetOption;          // Value calculation using the BEST odd for P1
-  bestOptionP2: PlayerBetOption;          // Value calculation using the BEST odd for P2
-  recommendedPick: PlayerBetOption | null;// Best recommended bet for this match
+  availableBookmakers: BookmakerDetail[];
+  consensus: ConsensusQuote;
+  pinnacle: BookmakerQuote;
+  bet365: BookmakerQuote;
+  pinnacleBenchmark: PinnacleBenchmark;
+  bestOptionP1: PlayerBetOption;
+  bestOptionP2: PlayerBetOption;
+  recommendedPick: PlayerBetOption | null;
   isLiveApi: boolean;
   sourceLabel: string;
   updatedAt: string;
-  requestsRemaining?: number | null;      // Remaining quota out of 500 req/month
-  requestsUsed?: number | null;           // Requests used this month
+  requestsRemaining?: number | null;
+  requestsUsed?: number | null;
 }
 
 export const ODDS_STORAGE_KEY = 'tenis_odds_api_key';
 export const BANKROLL_STORAGE_KEY = 'tenis_bankroll_units';
 export const ODDS_CACHE_STORAGE_KEY = 'tenis_odds_api_events_cache_v3';
 export const DEFAULT_BANKROLL = 1000;
-export const MAX_STAKE_PERCENT = 0.03; // Max 3% per bet
-export const KELLY_FRACTION = 0.25;    // 1/4 Kelly
-export const CLIENT_CACHE_TTL_MS = 25 * 60 * 1000; // 25 minutes cache to strictly preserve 500 req/month
+export const MAX_STAKE_PERCENT = 0.03;
+export const KELLY_FRACTION = 0.25;
+export const CLIENT_CACHE_TTL_MS = 25 * 60 * 1000;
 
 export const BOOKMAKER_DISPLAY_NAMES: Record<string, string> = {
   pinnacle: 'Pinnacle',
@@ -257,7 +259,6 @@ export function getSavedOddsApiKey(): string {
 export function saveOddsApiKey(key: string): void {
   try {
     localStorage.setItem(ODDS_STORAGE_KEY, key.trim());
-    // Invalidate cache on key change
     localStorage.removeItem(ODDS_CACHE_STORAGE_KEY);
   } catch {}
 }
@@ -279,31 +280,12 @@ export function saveBankroll(amount: number): void {
   } catch {}
 }
 
-/**
- * Calculates mathematical edge:
- * Edge (%) = App Probability (%) - Implied Bookmaker Probability (%)
- */
 export function calculateEdge(appProbPercent: number, decimalOdd: number): number {
   if (decimalOdd <= 1.01) return 0;
   const impliedProb = (1 / decimalOdd) * 100;
   return Math.round((appProbPercent - impliedProb) * 10) / 10;
 }
 
-/**
- * Evaluates whether a bet option satisfies all criteria of the chosen Risk Profile mode:
- * - Modo "Value Puro":
- *    * Ventaja mínima (Edge): default +4.2%
- *    * Cuota mínima: default 1.01
- *    * Cuota máxima: default 15.0
- * - Modo "Favoritos Seguros":
- *    * Probabilidad mínima del modelo: default 65%
- *    * Cuota mínima: default 1.30
- *    * Cuota máxima: default 1.65
- *    * Ventaja mínima (Edge): default +1%
- * 
- * Regla de negocio:
- * "Si el usuario elige un modo, la app SOLO marcará 🟢 APOSTAR si el partido cumple con TODOS esos filtros configurados. Si no cumple, será 🔴 NO APOSTAR."
- */
 export function evaluateRiskProfile(
   option: { appProb: number; odd: number; edge: number },
   riskSettings?: RiskProfileSettings
@@ -312,9 +294,13 @@ export function evaluateRiskProfile(
   const reasons: string[] = [];
 
   if (settings.activeMode === 'value_puro') {
-    const { minEdge, minOdd, maxOdd } = settings.valuePuro;
+    const { minEdge, maxEdge, minOdd, maxOdd } = settings.valuePuro;
     if (option.edge < minEdge) {
       reasons.push(`Ventaja (${option.edge >= 0 ? '+' : ''}${option.edge}%) < mín (+${minEdge}%)`);
+    }
+    // [FIX] Filtro anti-errores: Si el Edge es absurdamente alto, es un error de la API.
+    if (option.edge > maxEdge) {
+      reasons.push(`Ventaja (${option.edge >= 0 ? '+' : ''}${option.edge}%) > máx (+${maxEdge}%) (Posible error de datos)`);
     }
     if (option.odd < minOdd) {
       reasons.push(`Cuota (@${option.odd.toFixed(2)}) < mín (@${minOdd.toFixed(2)})`);
@@ -324,7 +310,7 @@ export function evaluateRiskProfile(
     }
     return { satisfies: reasons.length === 0, failureReasons: reasons };
   } else {
-    const { minModelProb, minOdd, maxOdd, minEdge } = settings.favoritosSeguros;
+    const { minModelProb, minOdd, maxOdd, minEdge, maxEdge } = settings.favoritosSeguros;
     if (option.appProb < minModelProb) {
       reasons.push(`Probabilidad (${option.appProb}%) < mín (${minModelProb}%)`);
     }
@@ -337,19 +323,13 @@ export function evaluateRiskProfile(
     if (option.edge < minEdge) {
       reasons.push(`Ventaja (${option.edge >= 0 ? '+' : ''}${option.edge}%) < mín (+${minEdge}%)`);
     }
+    if (option.edge > maxEdge) {
+      reasons.push(`Ventaja (${option.edge >= 0 ? '+' : ''}${option.edge}%) > máx (+${maxEdge}%) (Posible error de datos)`);
+    }
     return { satisfies: reasons.length === 0, failureReasons: reasons };
   }
 }
 
-/**
- * Classifies the bet according to the exact user criteria and active risk profile:
- * - When a risk profile is active:
- *   SOLO marcará 🟢 APOSTAR si cumple con TODOS los filtros configurados. Si no cumple, será 🔴 NO APOSTAR.
- * - Global semaphore thresholds (configurable):
- *   🟢 APOSTAR: Edge >= greenEdge (default 4.2%)
- *   🟡 DUDOSO: Edge >= yellowEdge (default 2.0%) y < greenEdge
- *   🔴 NO APOSTAR: Edge < yellowEdge
- */
 export function getBetStatus(
   edge: number,
   appProb?: number,
@@ -368,12 +348,9 @@ export function getBetStatus(
     if (evalResult.satisfies) {
       return 'APOSTAR';
     }
-    // If it did NOT satisfy all filters of the active risk profile:
-    // TAREA 2: "Si el usuario elige un modo, la app SOLO marcará 🟢 APOSTAR si el partido cumple con TODOS esos filtros configurados. Si no cumple, será 🔴 NO APOSTAR."
-    // TAREA 3: In Value Puro mode, if edge is in the yellow zone [yellowEdge, minEdge) and odds are within range:
     if (currentRisk.activeMode === 'value_puro') {
-      const { minOdd, maxOdd } = currentRisk.valuePuro;
-      if (odd >= minOdd && odd <= maxOdd && edge >= yellow && edge < currentRisk.valuePuro.minEdge) {
+      const { minOdd, maxOdd, maxEdge } = currentRisk.valuePuro;
+      if (odd >= minOdd && odd <= maxOdd && edge >= yellow && edge < currentRisk.valuePuro.minEdge && edge <= maxEdge) {
         return 'DUDOSO';
       }
     }
@@ -385,17 +362,6 @@ export function getBetStatus(
   return 'NO_APOSTAR';
 }
 
-/**
- * 1/4 Fractional Kelly Staking
- * 
- * Formula:
- * b = odd - 1
- * p = appProb / 100
- * q = 1 - p
- * Full Kelly: f* = (b*p - q) / b
- * 1/4 Kelly: f = f* * 0.25
- * Stake = clamp(f, 0, 0.03) * Bankroll
- */
 export function calculateQuarterKellyStake(
   appProbPercent: number,
   decimalOdd: number,
@@ -424,9 +390,6 @@ export function calculateQuarterKellyStake(
   return { units, percent };
 }
 
-/**
- * Normalizes player name for fuzzy matching against The Odds API
- */
 function cleanPlayerName(name: string): string {
   return name
     .toLowerCase()
@@ -436,6 +399,7 @@ function cleanPlayerName(name: string): string {
     .trim();
 }
 
+// [FIX] Mejora en la detección de nombres (soporta "Ruud, Casper" o "Casper Ruud")
 function nameMatches(fullName: string, targetName: string): boolean {
   const c1 = cleanPlayerName(fullName);
   const c2 = cleanPlayerName(targetName);
@@ -444,20 +408,27 @@ function nameMatches(fullName: string, targetName: string): boolean {
   const tokens1 = c1.split(/\s+/).filter(Boolean);
   const tokens2 = c2.split(/\s+/).filter(Boolean);
 
+  if (tokens1.length === 0 || tokens2.length === 0) return false;
+
   const lastName1 = tokens1[tokens1.length - 1];
   const lastName2 = tokens2[tokens2.length - 1];
 
   if (lastName1 && lastName2 && lastName1 === lastName2) {
     return true;
   }
+
+  // Detectar si el nombre viene invertido ("Lastname Firstname" vs "Firstname Lastname")
+  if (tokens1.length >= 2 && tokens2.length >= 2) {
+    const firstName1 = tokens1[0];
+    const firstName2 = tokens2[0];
+    if (lastName1 === firstName2 && firstName1 === lastName2) {
+      return true;
+    }
+  }
+
   return false;
 }
 
-/**
- * Generates realistic deterministic consensus quotes across multiple bookmakers
- * (Pinnacle, Bet365, DraftKings, FanDuel, 1xBet, BetMGM) with their characteristic vig
- * when the live API quota is exhausted or matches are not yet posted on bookmaker boards.
- */
 export function generateDeterministicMarketOdds(
   p1Prob: number,
   matchId: string
@@ -471,12 +442,11 @@ export function generateDeterministicMarketOdds(
     hash = (hash << 5) - hash + matchId.charCodeAt(i);
     hash |= 0;
   }
-  const variance = ((Math.abs(hash) % 100) - 50) / 1000; // -0.05 to +0.05
+  const variance = ((Math.abs(hash) % 100) - 50) / 1000;
 
   const marketProbP1 = Math.max(0.15, Math.min(0.85, (p1Prob / 100) + variance));
   const marketProbP2 = 1.0 - marketProbP1;
 
-  // Bookmaker margins (vig)
   const bookies = [
     { key: 'pinnacle', name: 'Pinnacle', vig: 1.024, bias: 0 },
     { key: 'bet365', name: 'Bet365', vig: 1.050, bias: 0.005 },
@@ -509,9 +479,6 @@ export function generateDeterministicMarketOdds(
   };
 }
 
-/**
- * Builds or retrieves the complete Odds Comparison object for any match
- */
 export function getOrCreateMatchOdds(
   match: TennisMatch,
   oddsMap?: Map<string, MatchOddsComparison>,
@@ -546,9 +513,6 @@ export function calculateMedian(values: number[]): number {
     : Math.round(((sorted[mid - 1] + sorted[mid]) / 2) * 100) / 100;
 }
 
-/**
- * Builds the complete multi-bookmaker consensus and best-odd comparison object for a match
- */
 export function buildMatchOddsComparison(
   match: TennisMatch,
   availableBookmakers: BookmakerDetail[],
@@ -566,20 +530,16 @@ export function buildMatchOddsComparison(
   const p1AppProb = isP1Favored ? match.aiPrediction.winProbability : Math.round((100 - match.aiPrediction.winProbability) * 10) / 10;
   const p2AppProb = Math.round((100 - p1AppProb) * 10) / 10;
 
-  // Ensure there is at least one bookmaker
   const rawBookies = availableBookmakers.length > 0
     ? availableBookmakers
     : generateDeterministicMarketOdds(p1AppProb, match.id).bookmakers;
 
-  // TAREA 2: Validación de Discrepancia Máxima (>20% de la mediana del resto de las casas)
   const safeBookies: BookmakerDetail[] = rawBookies.map((b) => {
-    // Mediana del resto de casas para Jugador 1
     const othersP1 = rawBookies.filter((x) => x.key !== b.key).map((x) => x.p1);
     const medianRestP1 = othersP1.length > 0 ? calculateMedian(othersP1) : b.p1;
     const discP1 = medianRestP1 > 0 ? Math.abs(b.p1 - medianRestP1) / medianRestP1 : 0;
     const isOutlierP1 = discP1 > 0.20 && rawBookies.length >= 2;
 
-    // Mediana del resto de casas para Jugador 2
     const othersP2 = rawBookies.filter((x) => x.key !== b.key).map((x) => x.p2);
     const medianRestP2 = othersP2.length > 0 ? calculateMedian(othersP2) : b.p2;
     const discP2 = medianRestP2 > 0 ? Math.abs(b.p2 - medianRestP2) / medianRestP2 : 0;
@@ -598,7 +558,6 @@ export function buildMatchOddsComparison(
     };
   });
 
-  // 1. Calculate Consensus Average (Promedio del Consenso excluyendo valores anómalos cuando sea posible)
   const nonOutliersP1 = safeBookies.filter((b) => !b.isOutlierP1);
   const cleanListP1 = nonOutliersP1.length > 0 ? nonOutliersP1 : safeBookies;
   const avgP1 = Math.round((cleanListP1.reduce((acc, b) => acc + b.p1, 0) / cleanListP1.length) * 100) / 100;
@@ -615,13 +574,11 @@ export function buildMatchOddsComparison(
     impliedProbP2: Math.round((1 / avgP2) * 1000) / 10,
   };
 
-  // 2. Select the BEST odd available for Player 1: Ignora cuotas atípicas
   const validP1Candidates = safeBookies.filter((b) => !b.isOutlierP1);
   const bestP1Bookie = validP1Candidates.length > 0
     ? validP1Candidates.reduce((max, b) => b.p1 > max.p1 ? b : max, validP1Candidates[0])
     : safeBookies.reduce((max, b) => b.p1 > max.p1 ? b : max, safeBookies[0]);
 
-  // 3. Select the BEST odd available for Player 2: Ignora cuotas atípicas
   const validP2Candidates = safeBookies.filter((b) => !b.isOutlierP2);
   const bestP2Bookie = validP2Candidates.length > 0
     ? validP2Candidates.reduce((max, b) => b.p2 > max.p2 ? b : max, validP2Candidates[0])
@@ -630,8 +587,6 @@ export function buildMatchOddsComparison(
   const p1HasOutlier = safeBookies.some((b) => b.isOutlierP1);
   const p2HasOutlier = safeBookies.some((b) => b.isOutlierP2);
 
-  // 4. Value and Kelly calculations for Player 1
-  // Si hay discrepancia extrema (>20%), se usa la media del consenso para dimensionar el stake de Kelly
   const p1BestOdd = bestP1Bookie.p1;
   const p1StakeOdd = (p1HasOutlier || bestP1Bookie.isOutlierP1) ? avgP1 : p1BestOdd;
   const p1Implied = Math.round((1 / p1BestOdd) * 1000) / 10;
@@ -665,7 +620,6 @@ export function buildMatchOddsComparison(
     isDoubleSignal: false,
   };
 
-  // 5. Value and Kelly calculations for Player 2
   const p2BestOdd = bestP2Bookie.p2;
   const p2StakeOdd = (p2HasOutlier || bestP2Bookie.isOutlierP2) ? avgP2 : p2BestOdd;
   const p2Implied = Math.round((1 / p2BestOdd) * 1000) / 10;
@@ -699,8 +653,6 @@ export function buildMatchOddsComparison(
     isDoubleSignal: false,
   };
 
-  // 6. Pinnacle Fair Odds Benchmark (Sharp Benchmark)
-  // Find Pinnacle quotes or use best sharp baseline
   const pinQuote = safeBookies.find((b) => b.key === 'pinnacle') || {
     key: 'pinnacle',
     name: 'Pinnacle',
@@ -709,10 +661,6 @@ export function buildMatchOddsComparison(
   };
   const b365Quote = safeBookies.find((b) => b.key === 'bet365') || safeBookies[Math.min(1, safeBookies.length - 1)];
 
-  // Multiplicative De-Vig model on Pinnacle odds:
-  // Margin = (1 / p1) + (1 / p2)
-  // Fair Prob = (1 / p) / Margin
-  // Fair Odd = 1 / Fair Prob
   const pinRawMargin = (1 / pinQuote.p1) + (1 / pinQuote.p2);
   const pinVigPercent = Math.max(0.5, Math.round((pinRawMargin - 1) * 1000) / 10);
   const fairProbP1 = ((1 / pinQuote.p1) / pinRawMargin) * 100;
@@ -720,7 +668,6 @@ export function buildMatchOddsComparison(
   const fairOddP1 = Math.round((100 / fairProbP1) * 100) / 100;
   const fairOddP2 = Math.round((100 / fairProbP2) * 100) / 100;
 
-  // Comparison between market best odd and Pinnacle Fair Odd
   const beatPinnacleP1 = p1BestOdd > fairOddP1;
   const beatPinnacleP2 = p2BestOdd > fairOddP2;
   const pinnacleEdgeP1 = Math.round(((p1BestOdd / fairOddP1 - 1) * 100) * 10) / 10;
@@ -751,7 +698,6 @@ export function buildMatchOddsComparison(
     pinnacleEdgeP2,
   };
 
-  // 7. Select Recommended Pick (prioritizing double signals if available)
   let recommendedPick: PlayerBetOption | null = null;
   if (bestOptionP1.isDoubleSignal && !bestOptionP2.isDoubleSignal) {
     recommendedPick = bestOptionP1;
@@ -766,7 +712,6 @@ export function buildMatchOddsComparison(
   } else if (bestOptionP1.status === 'DUDOSO' || bestOptionP2.status === 'DUDOSO') {
     recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
   } else {
-    // Both red / no value
     recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
   }
 
@@ -801,10 +746,6 @@ let oddsMemoryCache: {
   data: new Map(),
 };
 
-/**
- * Fetches and compares odds across all available real bookmakers
- * Strictly enforces cache to prevent exhausting the 500 requests/month limit.
- */
 export async function getOddsForMatches(
   matches: TennisMatch[],
   bankroll: number = DEFAULT_BANKROLL,
@@ -817,12 +758,10 @@ export async function getOddsForMatches(
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
   const settingsKey = JSON.stringify({ r: currentRisk, s: currentSemaphore, b: bankroll });
 
-  // Return in-memory cache if fresh and settings match
   if (!forceRefresh && oddsMemoryCache.data.size > 0 && now - oddsMemoryCache.timestamp < CLIENT_CACHE_TTL_MS && oddsMemoryCache.cacheKey === settingsKey) {
     return oddsMemoryCache.data;
   }
 
-  // Check localStorage persistent cache
   let cachedEvents: any[] = [];
   let cachedQuota: { remaining: number | null; used: number | null } | undefined;
   if (!forceRefresh) {
@@ -860,7 +799,6 @@ export async function getOddsForMatches(
             used: data.requestsUsed ? parseInt(data.requestsUsed, 10) : null,
           };
 
-          // Save to localStorage with timestamp
           try {
             localStorage.setItem(
               ODDS_CACHE_STORAGE_KEY,
@@ -873,11 +811,8 @@ export async function getOddsForMatches(
           } catch {}
         }
       }
-    } catch (err) {
-      // Backend silent fallback
-    }
+    } catch (err) {}
 
-    // Direct client fetch only if user provided API key and backend returned no events
     if (externalEvents.length === 0 && userApiKey) {
       try {
         const [atpRes, wtaRes] = await Promise.all([
@@ -925,9 +860,7 @@ export async function getOddsForMatches(
             );
           } catch {}
         }
-      } catch {
-        // Fallback
-      }
+      } catch {}
     }
   }
 
