@@ -275,7 +275,7 @@ export function evaluateRiskProfile(
   const reasons: string[] = [];
 
   // [FIX] CORTAFUEGOS: Si la ventaja es mayor al 15%, es un error de la API. Lo bloqueamos.
-  if (option.edge > 15.0) {
+  if (option.edge > 7.0) {
     return {
       satisfies: false,
       failureReasons: [`Ventaja Irreal (+${option.edge}%) > Límite (15%). Posible error de datos.`]
@@ -322,7 +322,7 @@ export function getBetStatus(
   semaphoreThresholds?: SemaphoreThresholds
 ): BetStatus {
   // [FIX] Cortafuegos de seguridad
-  if (edge > 15.0) return 'NO_APOSTAR';
+  if (edge > 7.0) return 'NO_APOSTAR';
 
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : undefined);
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
