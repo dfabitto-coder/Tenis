@@ -1,22 +1,22 @@
 import { ModelWeights, TennisMatch, FeedbackLogEntry, AIPrediction } from '../types/tennis.js';
 
 export const DEFAULT_MODEL_WEIGHTS: ModelWeights = {
-  surfaceElo: 0.14,          // 1. Elo Rating específico en la superficie actual
-  surfaceH2H: 0.12,          // H2H específico en la superficie del partido
-  fatigueRest: 0.11,         // Desgaste físico / fatiga acumulada
-  breakPointClutch: 0.10,    // 2. Factor 'Clutch' en bolas de break bajo presión
-  returnPressure: 0.09,      // Presión al resto y puntos ganados al 2º saque
-  serveMetrics: 0.08,        // 1er servicio y aces por partido
-  surfaceWinRate: 0.07,      // % victorias en la superficie del torneo
-  ranking: 0.06,             // Diferencial de ranking ATP/WTA
-  restDays: 0.05,            // 3. Días de descanso / gap de viaje y recuperación
-  recentForm: 0.04,          // Racha últimos 10 encuentros
-  weatherSensitivity: 0.04,  // 4. Sensibilidad al viento y altitud en pista exterior
-  handMatchup: 0.03,         // Dinámica táctica zurdo vs diestro
-  liveMomentum: 0.03,        // 5. Índice de inercia y momentum de juegos/sets recientes
-  courtPace: 0.02,           // Velocidad de la pista (CPI)
-  tournamentStakes: 0.02,    // Puntos a defender y carrera a las ATP Finals
-  learningRate: 0.008,       // Tasa de aprendizaje conservadora (0.008) para máxima estabilidad
+  surfaceElo: 0.26,          // [FIX] Aumentado drásticamente: El Elo es el rey
+  ranking: 0.15,             // [FIX] Aumentado: El ranking ATP importa mucho
+  surfaceWinRate: 0.10,      // [FIX] Aumentado: Win rate en la superficie
+  recentForm: 0.08,          // Racha reciente
+  fatigueRest: 0.07,         // Desgaste físico
+  surfaceH2H: 0.07,          // H2H en la superficie
+  serveMetrics: 0.06,        // 1er servicio y aces
+  returnPressure: 0.05,      // Presión al resto
+  breakPointClutch: 0.05,    // Factor Clutch
+  restDays: 0.03,            // Días de descanso
+  liveMomentum: 0.03,        // Momentum
+  handMatchup: 0.02,         // Zurdo vs Diestro
+  courtPace: 0.01,           // Velocidad de pista
+  weatherSensitivity: 0.01,  // [FIX] Reducido: El viento no debería cambiar el modelo
+  tournamentStakes: 0.01,    // [FIX] Reducido
+  learningRate: 0.005,       // [FIX] Tasa de aprendizaje más conservadora
   iterationsCount: 0,
   miniBatchCount: 0,
   accumulatedGradients: {},
@@ -48,7 +48,6 @@ const WEIGHT_FEATURE_KEYS: (keyof ModelWeights)[] = [
 
 /**
  * Ensures loaded weights stay within a conservative ±25% corridor around empirical baseline
- * and caps the learningRate to <= 0.01 so legacy profiles are automatically stabilized.
  */
 export function stabilizeModelWeights(raw: Partial<ModelWeights>): ModelWeights {
   const merged: ModelWeights = {
@@ -66,8 +65,8 @@ export function stabilizeModelWeights(raw: Partial<ModelWeights>): ModelWeights 
   for (const k of WEIGHT_FEATURE_KEYS) {
     const defVal = (DEFAULT_MODEL_WEIGHTS[k] as number) ?? 0.06;
     const curVal = typeof merged[k] === 'number' ? (merged[k] as number) : defVal;
-    const minCorridor = Math.max(0.015, defVal * 0.75);
-    const maxCorridor = Math.min(0.18, defVal * 1.25);
+    const minCorridor = Math.max(0.005, defVal * 0.75);
+    const maxCorridor = Math.min(0.35, defVal * 1.25); // Límite superior aumentado para el Elo
     const clamped = Math.max(minCorridor, Math.min(maxCorridor, curVal));
     (merged as any)[k] = clamped;
     sum += clamped;
@@ -146,12 +145,12 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
 } {
   const { player1, player2, h2h, courtConditions } = match;
 
-  // 1. Surface Elo Rating Advantage (Baseline ~2000 Elo)
+  // 1. Surface Elo Rating Advantage
   const rank1 = typeof player1.stats?.rank === 'number' ? player1.stats.rank : ((player1 as any)?.rank || 50);
   const rank2 = typeof player2.stats?.rank === 'number' ? player2.stats.rank : ((player2 as any)?.rank || 50);
   const elo1 = player1.stats?.surfaceElo ?? Math.max(1600, 2200 - rank1 * 6);
   const elo2 = player2.stats?.surfaceElo ?? Math.max(1600, 2200 - rank2 * 6);
-  const surfaceEloAdv = isNaN(elo1) || isNaN(elo2) ? 0 : Math.max(-1, Math.min(1, (elo1 - elo2) / 250));
+  const surfaceEloAdv = isNaN(elo1) || isNaN(elo2) ? 0 : Math.max(-1, Math.min(1, (elo1 - elo2) / 300)); // [FIX] Divisor ajustado a 300
 
   // 2. Surface-specific H2H
   const p1Wins = h2h.surfaceP1Wins ?? 0;
@@ -168,45 +167,45 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   // 3. Fatigue / Rest Index (Lower fatigue index is better)
   const f1 = player1.stats.fatigueIndex ?? 25;
   const f2 = player2.stats.fatigueIndex ?? 25;
-  const fatigueAdv = Math.max(-1, Math.min(1, (f2 - f1) / 35));
+  const fatigueAdv = Math.max(-1, Math.min(1, (f2 - f1) / 40));
 
-  // 4. Break Point Clutch Factor (% converted / saved under pressure)
+  // 4. Break Point Clutch Factor
   const clutch1 = player1.stats.breakPointClutch ?? Math.round(((player1.stats.breakPointsSavedPercentage ?? 62) + 40) / 1.6);
   const clutch2 = player2.stats.breakPointClutch ?? Math.round(((player2.stats.breakPointsSavedPercentage ?? 62) + 40) / 1.6);
-  const breakPointClutchAdv = Math.max(-1, Math.min(1, (clutch1 - clutch2) / 18));
+  const breakPointClutchAdv = Math.max(-1, Math.min(1, (clutch1 - clutch2) / 20));
 
   // 5. Return Pressure & 2nd Serve Points Won
   const p1ReturnPower = ((player1.stats.returnPointsWon ?? 38) + (player1.stats.secondServePointsWon ?? 51)) / 2;
   const p2ReturnPower = ((player2.stats.returnPointsWon ?? 38) + (player2.stats.secondServePointsWon ?? 51)) / 2;
-  const returnPressureAdv = Math.max(-1, Math.min(1, (p1ReturnPower - p2ReturnPower) / 8));
+  const returnPressureAdv = Math.max(-1, Math.min(1, (p1ReturnPower - p2ReturnPower) / 10));
 
   // 6. Serve Power & Break Defense
   const p1Serve = ((player1.stats.firstServePercentage ?? 64) + (player1.stats.breakPointsSavedPercentage ?? 62)) / 2;
   const p2Serve = ((player2.stats.firstServePercentage ?? 64) + (player2.stats.breakPointsSavedPercentage ?? 62)) / 2;
-  const serveMetricsAdv = Math.max(-1, Math.min(1, (p1Serve - p2Serve) / 12));
+  const serveMetricsAdv = Math.max(-1, Math.min(1, (p1Serve - p2Serve) / 15));
 
   // 7. Surface Win Rate %
   const surfDiff = ((player1.stats.surfaceWinRate ?? 65) - (player2.stats.surfaceWinRate ?? 65)) / 100;
-  const surfaceWinRateAdv = Math.max(-1, Math.min(1, surfDiff * 2.2));
+  const surfaceWinRateAdv = Math.max(-1, Math.min(1, surfDiff * 1.8));
 
   // 8. Ranking log ratio
   const rankRatio = Math.log((player2.stats.rank || 40) / (player1.stats.rank || 40)) / Math.log(10);
-  const rankingAdv = Math.max(-1, Math.min(1, rankRatio));
+  const rankingAdv = Math.max(-1, Math.min(1, rankRatio * 1.2));
 
   // 9. Rest Gap & Travel Recovery
   const rest1 = player1.stats.restDays ?? 2;
   const rest2 = player2.stats.restDays ?? 2;
-  const restDaysAdv = Math.max(-1, Math.min(1, (rest1 - rest2) / 3));
+  const restDaysAdv = Math.max(-1, Math.min(1, (rest1 - rest2) / 4));
 
   // 10. Recent Form (last 10)
   const formDiff = ((player1.stats.overallWinRateLast10 ?? 60) - (player2.stats.overallWinRateLast10 ?? 60)) / 100;
-  const recentFormAdv = Math.max(-1, Math.min(1, formDiff * 1.8));
+  const recentFormAdv = Math.max(-1, Math.min(1, formDiff * 1.5));
 
   // 11. Weather, Wind & Altitude Sensitivity on outdoor courts
   const isOutdoor = !courtConditions?.isIndoor;
   const sens1 = player1.stats.windAltitudeSensitivity ?? 35;
   const sens2 = player2.stats.windAltitudeSensitivity ?? 35;
-  const weatherSensitivityAdv = isOutdoor ? Math.max(-1, Math.min(1, (sens2 - sens1) / 30)) : 0;
+  const weatherSensitivityAdv = isOutdoor ? Math.max(-1, Math.min(1, (sens2 - sens1) / 40)) : 0;
 
   // 12. Hand Matchup (Left-handed advantage vs Right-handed)
   let handMatchupAdv = 0;
@@ -221,17 +220,17 @@ export function calculateMatchFeatureAdvantage(match: TennisMatch): {
   // 13. Live Momentum & In-Game Dynamic
   const mom1 = player1.stats.liveMomentumIndex ?? 50;
   const mom2 = player2.stats.liveMomentumIndex ?? 50;
-  const liveMomentumAdv = Math.max(-1, Math.min(1, (mom1 - mom2) / 35));
+  const liveMomentumAdv = Math.max(-1, Math.min(1, (mom1 - mom2) / 40));
 
-  // 14. Court Pace (Fast court amplifies big servers; slow court favors baseliners)
+  // 14. Court Pace
   const isFastCourt = courtConditions?.paceIndex?.includes('Rápida') || match.surface === 'Hard';
   const aceDiff = (player1.stats.acesPerMatch ?? 5) - (player2.stats.acesPerMatch ?? 5);
-  const courtPaceAdv = isFastCourt ? Math.max(-0.6, Math.min(0.6, aceDiff / 10)) : 0;
+  const courtPaceAdv = isFastCourt ? Math.max(-0.6, Math.min(0.6, aceDiff / 12)) : 0;
 
-  // 15. Tournament Stakes / Points to Defend / Race to Finals
+  // 15. Tournament Stakes
   const p1Stakes = (player1.stats.pointsToDefend ?? 90) + (player1.stats.raceToTurinRank && player1.stats.raceToTurinRank <= 10 ? 150 : 0);
   const p2Stakes = (player2.stats.pointsToDefend ?? 90) + (player2.stats.raceToTurinRank && player2.stats.raceToTurinRank <= 10 ? 150 : 0);
-  const tournamentStakesAdv = Math.max(-0.5, Math.min(0.5, (p1Stakes - p2Stakes) / 300));
+  const tournamentStakesAdv = Math.max(-0.5, Math.min(0.5, (p1Stakes - p2Stakes) / 400));
 
   return {
     surfaceEloAdv,
@@ -263,23 +262,23 @@ export function computeMatchPrediction(
 
   // Weighted score favoring Player 1 (positive) or Player 2 (negative)
   let weightedScore =
-    (weights.surfaceElo ?? 0.14) * adv.surfaceEloAdv +
+    (weights.surfaceElo ?? 0.26) * adv.surfaceEloAdv +
     weights.surfaceH2H * adv.surfaceH2HAdv +
     weights.fatigueRest * adv.fatigueAdv +
-    (weights.breakPointClutch ?? 0.10) * adv.breakPointClutchAdv +
+    (weights.breakPointClutch ?? 0.05) * adv.breakPointClutchAdv +
     weights.returnPressure * adv.returnPressureAdv +
     weights.serveMetrics * adv.serveMetricsAdv +
     weights.surfaceWinRate * adv.surfaceWinRateAdv +
     weights.ranking * adv.rankingAdv +
-    (weights.restDays ?? 0.05) * adv.restDaysAdv +
+    (weights.restDays ?? 0.03) * adv.restDaysAdv +
     weights.recentForm * adv.recentFormAdv +
-    (weights.weatherSensitivity ?? 0.04) * adv.weatherSensitivityAdv +
+    (weights.weatherSensitivity ?? 0.01) * adv.weatherSensitivityAdv +
     weights.handMatchup * adv.handMatchupAdv +
     (weights.liveMomentum ?? 0.03) * adv.liveMomentumAdv +
     weights.courtPace * adv.courtPaceAdv +
     weights.tournamentStakes * adv.tournamentStakesAdv;
 
-  // Real-time Medical & Injury Alert Impact from internet search
+  // Real-time Medical & Injury Alert Impact
   if (match.injuryAlert && match.injuryAlert.hasIssue) {
     const penalty = (match.injuryAlert.impactPercentage || 8) / 30;
     const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -291,46 +290,50 @@ export function computeMatchPrediction(
     }
   }
 
-  // Logistic sigmoid
-  const k = 2.4;
+  // [FIX] Logistic sigmoid más suave (k=2.0) para evitar extremos irreales
+  const k = 2.0;
   const probP1 = 1 / (1 + Math.exp(-k * weightedScore));
 
   const p1IsPredicted = probP1 >= 0.5;
   const rawWinProb = p1IsPredicted ? probP1 : 1 - probP1;
-  const winProbability = Math.round((0.52 + (rawWinProb - 0.5) * 0.85) * 1000) / 10;
+  
+  // [FIX] Calibración ajustada: quitamos el +0.52 artificial que inflaba a los underdogs
+  // y usamos 0.50. Además, suavizamos la probabilidad para que no llegue a extremos.
+  const calibratedProb = 0.50 + (rawWinProb - 0.50) * 0.85;
+  const winProbability = Math.round(calibratedProb * 1000) / 10;
 
   const predictedWinner = p1IsPredicted ? match.player1 : match.player2;
   const rival = p1IsPredicted ? match.player2 : match.player1;
 
   const sumWeights =
-    (weights.surfaceElo ?? 0.14) +
+    (weights.surfaceElo ?? 0.26) +
     weights.surfaceH2H +
     weights.fatigueRest +
-    (weights.breakPointClutch ?? 0.10) +
+    (weights.breakPointClutch ?? 0.05) +
     weights.returnPressure +
     weights.serveMetrics +
     weights.surfaceWinRate +
     weights.ranking +
-    (weights.restDays ?? 0.05) +
+    (weights.restDays ?? 0.03) +
     weights.recentForm +
-    (weights.weatherSensitivity ?? 0.04) +
+    (weights.weatherSensitivity ?? 0.01) +
     weights.handMatchup +
     (weights.liveMomentum ?? 0.03) +
     weights.courtPace +
     weights.tournamentStakes;
 
   const featureContributions = {
-    surfaceElo: Math.round(((weights.surfaceElo ?? 0.14) / sumWeights) * 100),
+    surfaceElo: Math.round(((weights.surfaceElo ?? 0.26) / sumWeights) * 100),
     h2hSurface: Math.round((weights.surfaceH2H / sumWeights) * 100),
     fatigueRest: Math.round((weights.fatigueRest / sumWeights) * 100),
-    breakPointClutch: Math.round(((weights.breakPointClutch ?? 0.10) / sumWeights) * 100),
+    breakPointClutch: Math.round(((weights.breakPointClutch ?? 0.05) / sumWeights) * 100),
     returnPressure: Math.round((weights.returnPressure / sumWeights) * 100),
     serveMetrics: Math.round((weights.serveMetrics / sumWeights) * 100),
     surfaceWinRate: Math.round((weights.surfaceWinRate / sumWeights) * 100),
     ranking: Math.round((weights.ranking / sumWeights) * 100),
-    restDays: Math.round(((weights.restDays ?? 0.05) / sumWeights) * 100),
+    restDays: Math.round(((weights.restDays ?? 0.03) / sumWeights) * 100),
     recentForm: Math.round((weights.recentForm / sumWeights) * 100),
-    weatherSensitivity: Math.round(((weights.weatherSensitivity ?? 0.04) / sumWeights) * 100),
+    weatherSensitivity: Math.round(((weights.weatherSensitivity ?? 0.01) / sumWeights) * 100),
     handMatchup: Math.round((weights.handMatchup / sumWeights) * 100),
     liveMomentum: Math.round(((weights.liveMomentum ?? 0.03) / sumWeights) * 100),
   };
@@ -340,7 +343,7 @@ export function computeMatchPrediction(
 
   const expectedSets = winProbability >= 74 ? '2 - 0' : '2 - 1';
 
-  // Construct comprehensive tactical key factor bullets based on the 11+ variables
+  // Construct comprehensive tactical key factor bullets based on the variables
   const keyFactors: string[] = [];
 
   // 1. Surface Elo
@@ -424,7 +427,7 @@ export function computeMatchPrediction(
     `🏆 Motivación & Ranking: Diferencial ATP/WTA (#${predictedWinner.stats.rank} vs #${rival.stats.rank}) y puntos críticos en juego.`
   );
 
-  // 10. Medical / Injury Alert from internet search
+  // 10. Medical / Injury Alert
   if (match.injuryAlert && match.injuryAlert.hasIssue) {
     keyFactors.push(
       `🚨 Búsqueda en Internet: ${match.injuryAlert.headline} (${match.injuryAlert.details}). Impacto estimado: -${match.injuryAlert.impactPercentage}% en probabilidad para ${match.injuryAlert.playerName}.`
@@ -454,7 +457,6 @@ export function updateWeightsWithFeedback(
   actualWinnerId?: string
 ): { updatedWeights: ModelWeights; logEntry: FeedbackLogEntry } {
   const adv = calculateMatchFeatureAdvantage(match);
-  // 1. Tasa de Aprendizaje Conservadora: acotada estrictamente a <= 0.01 (por defecto 0.008)
   const lr =
     typeof currentWeights.learningRate === 'number' &&
     currentWeights.learningRate > 0 &&
@@ -508,11 +510,8 @@ export function updateWeightsWithFeedback(
     'tournamentStakes',
   ];
 
-  // Predicted probability in [0.50, 0.95]
   const predictedProb = Math.max(0.50, Math.min(0.95, (match.aiPrediction.winProbability || 65) / 100));
 
-  // 2. Regularización Bayesiana Reforzada - Weight Shrinkage (L2 Drift Penalty)
-  // Fuerza de retorno firme hacia DEFAULT_MODEL_WEIGHTS (lambda = 0.22) + tope de paso máximo (±0.003)
   const lambdaShrinkage = 0.22;
   const maxStepDelta = 0.003;
 
@@ -540,29 +539,23 @@ export function updateWeightsWithFeedback(
 
     nextBatchCount += 1;
 
-    // 3. Mini-Batch Gradient Descent: Solo recalibrar los pesos cada MINI_BATCH_SIZE (5) partidos
     if (nextBatchCount >= MINI_BATCH_SIZE) {
       batchApplied = true;
       for (const key of keys) {
         const defaultVal = DEFAULT_MODEL_WEIGHTS[key] ?? 0.06;
         const currentVal = currentWeights[key] ?? defaultVal;
 
-        // Promedio del gradiente en los 5 partidos del Mini-Batch
         const meanGrad = (prevGradients[key] || 0) / MINI_BATCH_SIZE;
-        // Paso de gradiente conservador con tope estricto
         const rawDelta = lr * meanGrad;
         const dataDelta = Math.max(-maxStepDelta, Math.min(maxStepDelta, rawDelta));
-        // Penalización L2 (Weight Shrinkage) hacia el conocimiento base empírico
         const driftPenalty = -lambdaShrinkage * (currentVal - defaultVal);
 
-        // Corredor conservador (±25% respecto al peso base a priori)
-        const minCorridor = Math.max(0.015, defaultVal * 0.75);
-        const maxCorridor = Math.min(0.18, defaultVal * 1.25);
+        const minCorridor = Math.max(0.005, defaultVal * 0.75);
+        const maxCorridor = Math.min(0.35, defaultVal * 1.25);
         const updatedVal = currentVal + dataDelta + driftPenalty;
         newWeights[key] = Math.max(minCorridor, Math.min(maxCorridor, updatedVal));
       }
 
-      // Normalizar para que los 15 pesos sumen exactamente 1.000 (100%)
       const sum = keys.reduce((acc, k) => acc + (newWeights[k] ?? 0.05), 0);
       keys.forEach((k) => {
         newWeights[k] = Math.round(((newWeights[k] ?? 0.05) / sum) * 1000) / 1000;
@@ -571,7 +564,6 @@ export function updateWeightsWithFeedback(
       newWeights.miniBatchCount = 0;
       newWeights.accumulatedGradients = {};
     } else {
-      // Conservar los pesos intactos mientras se completa el Mini-Batch de 5 partidos
       newWeights.miniBatchCount = nextBatchCount;
       newWeights.accumulatedGradients = prevGradients;
     }
