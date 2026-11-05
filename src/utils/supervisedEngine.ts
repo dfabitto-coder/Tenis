@@ -278,17 +278,15 @@ export function computeMatchPrediction(
     }
   }
 
-  // [FIX] Curva Sigmoidea MUCHO más plana (k=1.2) para evitar saltos extremos.
-  const k = 1.2;
+  //[FIX] Curva más definida para que los Top players tengan su probabilidad real
+  const k = 1.8;
   const probP1 = 1 / (1 + Math.exp(-k * weightedScore));
 
   const p1IsPredicted = probP1 >= 0.5;
   const rawWinProb = p1IsPredicted ? probP1 : 1 - probP1;
   
-  // [FIX] Contracción fuerte hacia el 50%. 
-  // Si el modelo calcula 78%, lo bajamos drásticamente a ~63% para que sea realista.
-  const calibratedProb = 0.50 + (rawWinProb - 0.50) * 0.45;
-  
+  // [FIX] Calibración ajustada. Ya no aplastamos las probabilidades hacia el 50%.
+  const calibratedProb = 0.50 + (rawWinProb - 0.50) * 0.85;  
   // [FIX] Tope de seguridad: La probabilidad del modelo nunca dirá más de 75% ni menos de 30% (excepto walkovers)
   const clampedProb = Math.max(0.30, Math.min(0.75, calibratedProb));
   
