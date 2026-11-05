@@ -562,10 +562,12 @@ export function buildMatchOddsComparison(
   const p1HasOutlier = safeBookies.some((b) => b.isOutlierP1);
   const p2HasOutlier = safeBookies.some((b) => b.isOutlierP2);
 
+  // 4. Value and Kelly calculations for Player 1
   const p1BestOdd = bestP1Bookie.p1;
-  const p1StakeOdd = (p1HasOutlier || bestP1Bookie.isOutlierP1) ? avgP1 : p1BestOdd;
-  const p1Implied = Math.round((1 / p1BestOdd) * 1000) / 10;
-  const p1Edge = calculateEdge(p1AppProb, p1BestOdd);
+  const p1StakeOdd = avgP1; // [FIX] Usamos el consenso para el Kelly
+  const p1Implied = Math.round((1 / avgP1) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
+  // [FIX] Calculamos el Edge usando el promedio del mercado (avgP1) para que sea realista
+  const p1Edge = calculateEdge(p1AppProb, avgP1); 
   const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore);
   const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore);
   const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1StakeOdd, bankroll);
@@ -574,8 +576,8 @@ export function buildMatchOddsComparison(
     playerName: match.player1.name,
     opponentName: match.player2.name,
     appProb: p1AppProb,
-    bookmaker: bestP1Bookie.name,
-    odd: p1BestOdd,
+    bookmaker: 'Consenso General',
+    odd: avgP1,
     consensusOdd: avgP1,
     impliedProb: p1Implied,
     edge: p1Edge,
@@ -596,9 +598,10 @@ export function buildMatchOddsComparison(
   };
 
   const p2BestOdd = bestP2Bookie.p2;
-  const p2StakeOdd = (p2HasOutlier || bestP2Bookie.isOutlierP2) ? avgP2 : p2BestOdd;
-  const p2Implied = Math.round((1 / p2BestOdd) * 1000) / 10;
-  const p2Edge = calculateEdge(p2AppProb, p2BestOdd);
+  const p2StakeOdd = avgP2; // [FIX] Usamos el consenso para el Kelly
+  const p2Implied = Math.round((1 / avgP2) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
+  // [FIX] Calculamos el Edge usando el promedio del mercado (avgP2)
+  const p2Edge = calculateEdge(p2AppProb, avgP2);
   const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore);
   const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore);
   const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2StakeOdd, bankroll);
@@ -607,8 +610,8 @@ export function buildMatchOddsComparison(
     playerName: match.player2.name,
     opponentName: match.player1.name,
     appProb: p2AppProb,
-    bookmaker: bestP2Bookie.name,
-    odd: p2BestOdd,
+    bookmaker: 'Consenso General',
+    odd: avgP2,
     consensusOdd: avgP2,
     impliedProb: p2Implied,
     edge: p2Edge,
