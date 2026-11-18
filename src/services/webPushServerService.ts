@@ -1039,7 +1039,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           : `Ningún partido nuevo en 🟢 APOSTAR en este corte (Perfil: ${activeModeName}).`;
 
       const summaryText =
-        `🎾<b>TENIS</b>\n` +
+        `🎾<b> TENIS</b>\n` +
         `• Partidos pre-partido evaluados: <b>${rawMatches.length}</b>\n` +
         `• Resultado: ${emptyReason}`;
 
