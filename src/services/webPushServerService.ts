@@ -972,7 +972,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     if (globalApostarPicks.length > 0) {
       for (const pick of globalApostarPicks) {
         const text =
-          `🟢 <b>OPORTUNIDAD DETECTADA: APOSTAR</b>\n<i>Tenis • Alerta Automática</i>\n\n` +
+          `🟢 <b>Oportunidad detectada: </b>\n<i>TENIS</i>\n\n` +
           `🎾 <b>Partido:</b> ${pick.playerName} vs ${pick.opponentName}\n` +
           `🏆 <b>Torneo:</b> ${pick.tournament || 'ATP / WTA Tour'}\n` +
           `🕒 <b>Hora:</b> ${pick.matchTime || 'Hoy • Próximamente (Tu hora local)'}\n` +
@@ -1039,7 +1039,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           : `Ningún partido nuevo en 🟢 APOSTAR en este corte (Perfil: ${activeModeName}).`;
 
       const summaryText =
-        `🔍 <b>Escaneo AcePredict completado</b>\n` +
+        ` 🎾<b>TENIS</b>\n` +
         `• Partidos pre-partido evaluados: <b>${rawMatches.length}</b>\n` +
         `• Resultado: ${emptyReason}`;
 
