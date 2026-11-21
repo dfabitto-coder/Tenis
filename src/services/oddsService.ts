@@ -71,7 +71,7 @@ export function loadRiskProfileSettings(): RiskProfileSettings {
           favoritosSeguros: { ...DEFAULT_FAVORITOS_SEGUROS_CONFIG, ...parsed.favoritosSeguros },
         };
       }
-    } catch {}
+    } catch { }
   }
   return {
     activeMode: 'value_puro',
@@ -86,8 +86,8 @@ export function saveRiskProfileSettings(settings: RiskProfileSettings): void {
       localStorage.setItem(RISK_PROFILE_STORAGE_KEY, JSON.stringify(settings));
       import('../utils/notifications.js')
         .then((mod) => mod.syncWebPushProfileToServer({ riskSettings: settings }))
-        .catch(() => {});
-    } catch {}
+        .catch(() => { });
+    } catch { }
   }
 }
 
@@ -102,7 +102,7 @@ export function loadSemaphoreThresholds(): SemaphoreThresholds {
           yellowEdge: typeof parsed.yellowEdge === 'number' ? parsed.yellowEdge : DEFAULT_SEMAPHORE_THRESHOLDS.yellowEdge,
         };
       }
-    } catch {}
+    } catch { }
   }
   return { ...DEFAULT_SEMAPHORE_THRESHOLDS };
 }
@@ -113,8 +113,8 @@ export function saveSemaphoreThresholds(thresholds: SemaphoreThresholds): void {
       localStorage.setItem(SEMAPHORE_STORAGE_KEY, JSON.stringify(thresholds));
       import('../utils/notifications.js')
         .then((mod) => mod.syncWebPushProfileToServer({ semaphoreThresholds: thresholds }))
-        .catch(() => {});
-    } catch {}
+        .catch(() => { });
+    } catch { }
   }
 }
 
@@ -239,7 +239,7 @@ export function saveOddsApiKey(key: string): void {
   try {
     localStorage.setItem(ODDS_STORAGE_KEY, key.trim());
     localStorage.removeItem(ODDS_CACHE_STORAGE_KEY);
-  } catch {}
+  } catch { }
 }
 
 export function getSavedBankroll(): number {
@@ -249,14 +249,14 @@ export function getSavedBankroll(): number {
       const num = parseFloat(val);
       if (!isNaN(num) && num > 0) return num;
     }
-  } catch {}
+  } catch { }
   return DEFAULT_BANKROLL;
 }
 
 export function saveBankroll(amount: number): void {
   try {
     localStorage.setItem(BANKROLL_STORAGE_KEY, String(Math.max(10, amount)));
-  } catch {}
+  } catch { }
 }
 
 export function calculateEdge(appProbPercent: number, decimalOdd: number): number {
@@ -403,7 +403,7 @@ function nameMatches(fullName: string, targetName: string): boolean {
   const c1 = cleanPlayerName(fullName);
   const c2 = cleanPlayerName(targetName);
   if (c1 === c2) return true;
-  
+
   const tokens1 = c1.split(/\s+/).filter(Boolean);
   const tokens2 = c2.split(/\s+/).filter(Boolean);
 
@@ -579,8 +579,8 @@ export function buildMatchOddsComparison(
   const p1StakeOdd = avgP1; // [FIX] Usamos el consenso para el Kelly
   const p1Implied = Math.round((1 / avgP1) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
   // [FIX] Calculamos el Edge usando el promedio del mercado (avgP1) para que sea realista
-  const p1Edge = calculateEdge(p1AppProb, avgP1); 
-  
+  const p1Edge = calculateEdge(p1AppProb, avgP1);
+
   // [FIX] AÑADIDO isLiveApi a las llamadas
   const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore, isLiveApi);
   const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore, isLiveApi);
@@ -590,7 +590,7 @@ export function buildMatchOddsComparison(
     playerName: match.player1.name,
     opponentName: match.player2.name,
     appProb: p1AppProb,
-    bookmaker: 'Consenso General',
+    bookmaker: !isLiveApi ? 'Estimado (Sin API)' : 'Consenso Real',
     odd: avgP1,
     consensusOdd: avgP1,
     impliedProb: p1Implied,
@@ -616,7 +616,7 @@ export function buildMatchOddsComparison(
   const p2Implied = Math.round((1 / avgP2) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
   // [FIX] Calculamos el Edge usando el promedio del mercado (avgP2)
   const p2Edge = calculateEdge(p2AppProb, avgP2);
-  
+
   // [FIX] AÑADIDO isLiveApi a las llamadas
   const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore, isLiveApi);
   const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore, isLiveApi);
@@ -626,7 +626,7 @@ export function buildMatchOddsComparison(
     playerName: match.player2.name,
     opponentName: match.player1.name,
     appProb: p2AppProb,
-    bookmaker: 'Consenso General',
+    bookmaker: !isLiveApi ? 'Estimado (Sin API)' : 'Consenso Real',
     odd: avgP2,
     consensusOdd: avgP2,
     impliedProb: p2Implied,
@@ -785,7 +785,7 @@ export async function getOddsForMatches(
           cachedQuota = parsed.quota;
         }
       }
-    } catch {}
+    } catch { }
   }
 
   const userApiKey = getSavedOddsApiKey();
@@ -819,10 +819,10 @@ export async function getOddsForMatches(
                 quota: quotaInfo,
               })
             );
-          } catch {}
+          } catch { }
         }
       }
-    } catch (err) {}
+    } catch (err) { }
 
     if (externalEvents.length === 0 && userApiKey) {
       try {
@@ -838,8 +838,8 @@ export async function getOddsForMatches(
           const sportsData = await sportsRes.json();
           const activeTennisKeys = Array.isArray(sportsData)
             ? sportsData
-                .filter((sport: any) => sport.group === 'Tennis' && sport.active)
-                .map((sport: any) => sport.key)
+              .filter((sport: any) => sport.group === 'Tennis' && sport.active)
+              .map((sport: any) => sport.key)
             : [];
 
           if (activeTennisKeys.length > 0) {
@@ -877,9 +877,9 @@ export async function getOddsForMatches(
                 quota: quotaInfo,
               })
             );
-          } catch {}
+          } catch { }
         }
-      } catch {}
+      } catch { }
     }
   }
 
@@ -932,15 +932,15 @@ export async function getOddsForMatches(
     const bookiesToUse = isLive
       ? availableBookmakers
       : generateDeterministicMarketOdds(
-          match.aiPrediction.predictedWinnerId === match.player1.id
-            ? match.aiPrediction.winProbability
-            : 100 - match.aiPrediction.winProbability,
-          match.id
-        ).bookmakers;
+        match.aiPrediction.predictedWinnerId === match.player1.id
+          ? match.aiPrediction.winProbability
+          : 100 - match.aiPrediction.winProbability,
+        match.id
+      ).bookmakers;
 
     const sourceLabel = isLive
       ? `The Odds API (${bookiesToUse.length} casas: ${bookiesToUse.map((b) => b.name).join(', ')})`
-      : 'Consenso Multicasa (Pinnacle/Bet365/DraftKings/FanDuel/1xBet)';
+      : '⚠️ Estimado (API Agotada - Datos Falsos)';
 
     const comparison = buildMatchOddsComparison(
       match,

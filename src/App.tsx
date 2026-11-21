@@ -1975,6 +1975,28 @@ export default function App() {
           activeSyncEmail={activeSyncEmail}
           lastSyncedAt={lastSyncedAt}
         />
+                {/* CONTADOR DÍAS HASTA REINICIO API */}
+        {typeof window !== 'undefined' && (
+          <div className="bg-blue-900/20 border border-blue-500/30 rounded-xl p-2.5 mb-3 flex items-center justify-between text-xs text-blue-200 mx-auto max-w-5xl px-3 sm:px-6">
+            <div className="flex items-center space-x-2">
+              <Clock className="w-4 h-4 text-blue-400 shrink-0" />
+              <span className="font-bold">Reinicio The Odds API:</span>
+              <span className="text-blue-300 font-mono bg-blue-950/50 px-2 py-0.5 rounded border border-blue-500/30">
+                {(() => {
+                  const now = new Date();
+                  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                  const diffTime = nextMonth.getTime() - now.getTime();
+                  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                  return `${diffDays} días`;
+                })()}
+              </span>
+            </div>
+            <span className="text-[10px] text-blue-400 hidden sm:inline opacity-80">
+              Las cuotas reales volverán automáticamente
+            </span>
+          </div>
+        )}
+
         {/* BOTÓN DE EMERGENCIA: SOLO PARA LIMPIAR DATOS VIEJOS DEL MÓVIL */}
         {typeof window !== 'undefined' && (
           <div className="fixed bottom-20 right-4 z-50">
@@ -1990,7 +2012,7 @@ export default function App() {
               className="bg-red-600 text-white p-3 rounded-full shadow-lg border-2 border-white animate-bounce"
               title="Limpiar datos fantasma"
             >
-              🧹
+               🆑
             </button>
           </div>
         )}
