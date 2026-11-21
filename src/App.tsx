@@ -1981,7 +1981,7 @@ export default function App() {
             <div className="flex items-center space-x-2">
               <Clock className="w-4 h-4 text-blue-400 shrink-0" />
               <span className="font-bold">Reinicio The Odds API:</span>
-              <span className="text-blue-300 font-mono bg-blue-950/50 px-2 py-0.5 rounded border border-blue-500/30">
+              <span className="text-black-300 font-mono bg-blue-950/50 px-2 py-0.5 rounded border border-blue-500/30">
                 {(() => {
                   const now = new Date();
                   const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -2318,7 +2318,6 @@ export default function App() {
             />
           )}
 
-          {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
           {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
             {(() => {
