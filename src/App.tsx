@@ -2318,32 +2318,56 @@ export default function App() {
             />
           )}
 
+          {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
-            <RecommendedBetsSection
-              oddsMap={oddsMap}
-              bankroll={bankroll}
-              apiKey={oddsApiKey}
-              onUpdateBankroll={(newBank) => {
-                setBankroll(newBank);
-                const email = getSavedSyncKey();
-                if (email) {
-                  (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
-                    .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
-                    .catch(() => { });
-                }
-              }}
-              onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
-              onRefreshOdds={fetchOddsForCurrentMatches}
-              isLoading={isLoadingOdds}
-              topMatches={top5EvaluatedMatches}
-              statusFilter={oddsStatusFilter}
-              onStatusFilterChange={(f) => setOddsStatusFilter(f)}
-              riskSettings={riskSettings}
-              semaphoreThresholds={semaphoreThresholds}
-              title="🎯 Apuestas Recomendadas (Top 5)"
-            />
+            {(() => {
+              // Verificamos si ALGUNA de las odds en el mapa es real antes de mostrar la sección
+              const hasRealOdds = Array.from(oddsMap.values()).some((odd) => odd.isLiveApi);
+              
+              if (!hasRealOdds && oddsMap.size > 0) {
+                // Si no hay odds reales, mostramos un aviso en lugar de la sección de apuestas
+                return (
+                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 mb-3 text-center">
+                    <Clock className="w-8 h-8 mx-auto text-amber-500 mb-2" />
+                    <h3 className="text-sm font-bold text-amber-800 dark:text-amber-200">
+                      Esperando Cuotas Reales
+                    </h3>
+                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
+                      La API de cuotas está agotada hasta el día 1 del próximo mes. 
+                      Mostrando solo predicciones del modelo sin análisis de valor ni apuestas recomendadas.
+                    </p>
+                  </div>
+                );
+              }
+              
+              // Si hay odds reales (o el mapa está vacío y cargando), mostramos la sección normal
+              return (
+                <RecommendedBetsSection
+                  oddsMap={oddsMap}
+                  bankroll={bankroll}
+                  apiKey={oddsApiKey}
+                  onUpdateBankroll={(newBank) => {
+                    setBankroll(newBank);
+                    const email = getSavedSyncKey();
+                    if (email) {
+                      (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
+                        .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
+                        .catch(() => { });
+                    }
+                  }}
+                  onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
+                  onRefreshOdds={fetchOddsForCurrentMatches}
+                  isLoading={isLoadingOdds}
+                  topMatches={top5EvaluatedMatches}
+                  statusFilter={oddsStatusFilter}
+                  onStatusFilterChange={(f) => setOddsStatusFilter(f)}
+                  riskSettings={riskSettings}
+                  semaphoreThresholds={semaphoreThresholds}
+                  title=" Apuestas Recomendadas (Top 5)"
+                />
+              );
+            })()}
           )}
-
           {oddsStatusFilter !== 'all' && (
             <div className="flex items-center justify-between p-2.5 mb-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 shadow-xs">
               <div className="flex items-center space-x-2">
