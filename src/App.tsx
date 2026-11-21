@@ -165,7 +165,7 @@ export default function App() {
         }
       } catch (e) {}
     }
-    return cleanAndDeduplicateMatches(INITIAL_REAL_MATCHES);
+    return []; // <-- [FIX] Empezar vacío, sin datos históricos falsos
   });
 
   // Top 5 persistent validation queue (strictly Top 5 matches saved for user feedback and outcome verification)
@@ -942,10 +942,9 @@ export default function App() {
       }
 
       if (incomingMatches.length === 0) {
-        incomingMatches = INITIAL_REAL_MATCHES.map((m) => ({
-          ...m,
-          aiPrediction: computeMatchPrediction(m, weights),
-        }));
+        // [FIX] No cargar datos históricos falsos. Si no hay partidos reales, mostrar vacío.
+        console.warn('No se encontraron partidos reales en ESPN. Mostrando lista vacía.');
+        incomingMatches = []; 
       }
 
       if (incomingMatches.length > 0) {
