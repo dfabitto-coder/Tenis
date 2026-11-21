@@ -1,5 +1,6 @@
 /**
  * Tennis Odds & Value Betting Engine (Multi-Bookmaker Consenso & Best Odds)
+ * [FIX] Si no hay datos reales (isLiveApi = false), NO genera cuotas sintéticas.
  */
 
 import { TennisMatch } from '../types/tennis';
@@ -9,16 +10,16 @@ export type BetStatus = 'APOSTAR' | 'DUDOSO' | 'NO_APOSTAR';
 export type RiskProfileMode = 'value_puro' | 'favoritos_seguros';
 
 export interface ValuePuroConfig {
-  minEdge: number; // default: 4.2
-  minOdd: number;  // default: 1.01
-  maxOdd: number;  // default: 15.0
+  minEdge: number;
+  minOdd: number;
+  maxOdd: number;
 }
 
 export interface FavoritosSegurosConfig {
-  minModelProb: number; // default: 65
-  minOdd: number;       // default: 1.30
-  maxOdd: number;       // default: 1.65
-  minEdge: number;      // default: 1.0
+  minModelProb: number;
+  minOdd: number;
+  maxOdd: number;
+  minEdge: number;
 }
 
 export interface RiskProfileSettings {
@@ -28,8 +29,8 @@ export interface RiskProfileSettings {
 }
 
 export interface SemaphoreThresholds {
-  greenEdge: number;  // default: 4.2
-  yellowEdge: number; // default: 2.0
+  greenEdge: number;
+  yellowEdge: number;
 }
 
 export const DEFAULT_VALUE_PURO_CONFIG: ValuePuroConfig = {
@@ -269,25 +270,24 @@ export function evaluateRiskProfile(
   option: { appProb: number; odd: number; edge: number },
   riskSettings?: RiskProfileSettings,
   semaphoreThresholds?: SemaphoreThresholds,
-  isLiveApi: boolean = true // <-- [FIX] AÑADIDO
+  isLiveApi: boolean = true
 ): { satisfies: boolean; failureReasons: string[] } {
   const settings = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
   const reasons: string[] = [];
 
-  // [FIX] BLOQUEO DE CUOTAS SINTÉTICAS
+  // BLOQUEO DE CUOTAS SINTÉTICAS
   if (!isLiveApi) {
     return {
       satisfies: false,
-      failureReasons: ['Cuotas no disponibles en tiempo real (Modo Sintético)'],
+      failureReasons: ['Esperando cuotas reales de la API'],
     };
   }
 
-  // [FIX] CORTAFUEGOS: Si la ventaja es mayor al 7.0%, es un error de la API o dato corrupto. Lo bloqueamos.
   if (option.edge > 7.0) {
     return {
       satisfies: false,
-      failureReasons: [`Ventaja Irreal (+${option.edge}%) > Límite (7.0%). Posible error de datos.`]
+      failureReasons: [`Ventaja Irreal (+${option.edge}%) > Límite (7.0%).`]
     };
   }
 
@@ -328,12 +328,9 @@ export function getBetStatus(
   odd?: number,
   riskSettings?: RiskProfileSettings,
   semaphoreThresholds?: SemaphoreThresholds,
-  isLiveApi: boolean = true // <-- [FIX] AÑADIDO
+  isLiveApi: boolean = true
 ): BetStatus {
-  // [FIX] BLOQUEO INMEDIATO SI ES SINTÉTICO
   if (!isLiveApi) return 'NO_APOSTAR';
-
-  // [FIX] CORTAFUEGOS DE SEGURIDAD
   if (edge > 7.0) return 'NO_APOSTAR';
 
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : undefined);
@@ -416,6 +413,7 @@ function nameMatches(fullName: string, targetName: string): boolean {
   return false;
 }
 
+// Generador de fallback SOLO si es estrictamente necesario para estructura, pero marcado como falso
 export function generateDeterministicMarketOdds(
   p1Prob: number,
   matchId: string
@@ -430,7 +428,6 @@ export function generateDeterministicMarketOdds(
     hash |= 0;
   }
   const variance = ((Math.abs(hash) % 100) - 50) / 1000;
-
   const marketProbP1 = Math.max(0.15, Math.min(0.85, (p1Prob / 100) + variance));
   const marketProbP2 = 1.0 - marketProbP1;
 
@@ -448,22 +445,13 @@ export function generateDeterministicMarketOdds(
     const adjP2 = 1 - adjP1;
     const odd1 = Math.round(Math.max(1.05, Math.min(18.0, 1 / (adjP1 * b.vig))) * 100) / 100;
     const odd2 = Math.round(Math.max(1.05, Math.min(18.0, 1 / (adjP2 * b.vig))) * 100) / 100;
-    return {
-      key: b.key,
-      name: b.name,
-      p1: odd1,
-      p2: odd2,
-    };
+    return { key: b.key, name: b.name, p1: odd1, p2: odd2 };
   });
 
   const pin = bookmakers.find((b) => b.key === 'pinnacle') || bookmakers[0];
   const b365 = bookmakers.find((b) => b.key === 'bet365') || bookmakers[1];
 
-  return {
-    bookmakers,
-    pinnacle: { p1: pin.p1, p2: pin.p2 },
-    bet365: { p1: b365.p1, p2: b365.p2 },
-  };
+  return { bookmakers, pinnacle: { p1: pin.p1, p2: pin.p2 }, bet365: { p1: b365.p1, p2: b365.p2 } };
 }
 
 export function getOrCreateMatchOdds(
@@ -478,12 +466,14 @@ export function getOrCreateMatchOdds(
   }
   const isP1Favored = match.aiPrediction.predictedWinnerId === match.player1.id;
   const p1Prob = isP1Favored ? match.aiPrediction.winProbability : 100 - match.aiPrediction.winProbability;
+  
+  // Pasamos false explícitamente para indicar que son datos sintéticos
   const fallback = generateDeterministicMarketOdds(p1Prob, match.id);
   return buildMatchOddsComparison(
     match,
     fallback.bookmakers,
-    false,
-    'Consenso Multicasa (Pinnacle/Bet365/DraftKings/FanDuel)',
+    false, // isLiveApi = false
+    '⚠️ Estimado (API Agotada)',
     bankroll,
     undefined,
     riskSettings,
@@ -510,6 +500,53 @@ export function buildMatchOddsComparison(
   riskSettings?: RiskProfileSettings,
   semaphoreThresholds?: SemaphoreThresholds
 ): MatchOddsComparison {
+  
+  // [FIX] SI NO HAY DATOS REALES, DEVOLVEMOS UN OBJETO VACÍO/SIN VALOR PARA NO ENGAÑAR
+  if (!isLiveApi) {
+    const isP1Favored = match.aiPrediction.predictedWinnerId === match.player1.id;
+    const p1AppProb = isP1Favored ? match.aiPrediction.winProbability : Math.round((100 - match.aiPrediction.winProbability) * 10) / 10;
+    const p2AppProb = Math.round((100 - p1AppProb) * 10) / 10;
+
+    return {
+      matchId: match.id,
+      tournament: match.tournament,
+      player1Name: match.player1.name,
+      player2Name: match.player2.name,
+      availableBookmakers: [],
+      consensus: { p1: 0, p2: 0, count: 0, impliedProbP1: 0, impliedProbP2: 0 },
+      pinnacle: { p1: 0, p2: 0 },
+      bet365: { p1: 0, p2: 0 },
+      pinnacleBenchmark: {
+        hasPinnacle: false, pinnacleP1: 0, pinnacleP2: 0, pinnacleVigPercent: 0,
+        fairOddP1: 0, fairOddP2: 0, fairProbP1: 0, fairProbP2: 0,
+        beatPinnacleP1: false, beatPinnacleP2: false, pinnacleEdgeP1: 0, pinnacleEdgeP2: 0
+      },
+      bestOptionP1: {
+        playerName: match.player1.name, opponentName: match.player2.name,
+        appProb: p1AppProb, bookmaker: 'Sin Datos Reales', odd: 0, consensusOdd: 0,
+        impliedProb: 0, edge: 0, status: 'NO_APOSTAR',
+        kellyStakeUnits: 0, kellyStakePercent: 0,
+        pinnacleFairOdd: 0, pinnacleEdge: 0, beatsPinnacleFair: false, isDoubleSignal: false,
+        profileFailureReasons: ['Esperando cuotas reales de la API']
+      },
+      bestOptionP2: {
+        playerName: match.player2.name, opponentName: match.player1.name,
+        appProb: p2AppProb, bookmaker: 'Sin Datos Reales', odd: 0, consensusOdd: 0,
+        impliedProb: 0, edge: 0, status: 'NO_APOSTAR',
+        kellyStakeUnits: 0, kellyStakePercent: 0,
+        pinnacleFairOdd: 0, pinnacleEdge: 0, beatsPinnacleFair: false, isDoubleSignal: false,
+        profileFailureReasons: ['Esperando cuotas reales de la API']
+      },
+      recommendedPick: null,
+      isLiveApi: false,
+      sourceLabel: 'Sin datos de mercado (API Agotada)',
+      updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      requestsRemaining: quotaInfo?.remaining ?? null,
+      requestsUsed: quotaInfo?.used ?? null,
+    };
+  }
+
+  // --- LÓGICA NORMAL SI HAY DATOS REALES (isLiveApi = true) ---
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
 
@@ -517,9 +554,13 @@ export function buildMatchOddsComparison(
   const p1AppProb = isP1Favored ? match.aiPrediction.winProbability : Math.round((100 - match.aiPrediction.winProbability) * 10) / 10;
   const p2AppProb = Math.round((100 - p1AppProb) * 10) / 10;
 
-  const rawBookies = availableBookmakers.length > 0
-    ? availableBookmakers
-    : generateDeterministicMarketOdds(p1AppProb, match.id).bookmakers;
+  const rawBookies = availableBookmakers.length > 0 ? availableBookmakers : [];
+  
+  // Si por algún motivo llegamos aquí sin bookies reales (raro), usamos fallback pero marcamos como falso internamente
+  if (rawBookies.length === 0) {
+     // Esto no debería pasar si isLiveApi es true, pero por seguridad:
+     return buildMatchOddsComparison(match, [], false, sourceLabel, bankroll, quotaInfo, riskSettings, semaphoreThresholds);
+  }
 
   const safeBookies: BookmakerDetail[] = rawBookies.map((b) => {
     const othersP1 = rawBookies.filter((x) => x.key !== b.key).map((x) => x.p1);
@@ -534,14 +575,9 @@ export function buildMatchOddsComparison(
 
     return {
       ...b,
-      isOutlierP1,
-      isOutlierP2,
-      outlierReasonP1: isOutlierP1
-        ? `Cuota Atípica: ${b.p1} difiere ${(discP1 * 100).toFixed(1)}% de la mediana (${medianRestP1.toFixed(2)})`
-        : undefined,
-      outlierReasonP2: isOutlierP2
-        ? `Cuota Atípica: ${b.p2} difiere ${(discP2 * 100).toFixed(1)}% de la mediana (${medianRestP2.toFixed(2)})`
-        : undefined,
+      isOutlierP1, isOutlierP2,
+      outlierReasonP1: isOutlierP1 ? `Cuota Atípica: ${b.p1} difiere ${(discP1 * 100).toFixed(1)}%` : undefined,
+      outlierReasonP2: isOutlierP2 ? `Cuota Atípica: ${b.p2} difiere ${(discP2 * 100).toFixed(1)}%` : undefined,
     };
   });
 
@@ -554,9 +590,7 @@ export function buildMatchOddsComparison(
   const avgP2 = Math.round((cleanListP2.reduce((acc, b) => acc + b.p2, 0) / cleanListP2.length) * 100) / 100;
 
   const consensus: ConsensusQuote = {
-    p1: avgP1,
-    p2: avgP2,
-    count: safeBookies.length,
+    p1: avgP1, p2: avgP2, count: safeBookies.length,
     impliedProbP1: Math.round((1 / avgP1) * 1000) / 10,
     impliedProbP2: Math.round((1 / avgP2) * 1000) / 10,
   };
@@ -574,82 +608,50 @@ export function buildMatchOddsComparison(
   const p1HasOutlier = safeBookies.some((b) => b.isOutlierP1);
   const p2HasOutlier = safeBookies.some((b) => b.isOutlierP2);
 
-  // 4. Value and Kelly calculations for Player 1
   const p1BestOdd = bestP1Bookie.p1;
-  const p1StakeOdd = avgP1; // [FIX] Usamos el consenso para el Kelly
-  const p1Implied = Math.round((1 / avgP1) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
-  // [FIX] Calculamos el Edge usando el promedio del mercado (avgP1) para que sea realista
+  const p1StakeOdd = avgP1;
+  const p1Implied = Math.round((1 / avgP1) * 1000) / 10;
   const p1Edge = calculateEdge(p1AppProb, avgP1);
 
-  // [FIX] AÑADIDO isLiveApi a las llamadas
-  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore, isLiveApi);
-  const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore, isLiveApi);
+  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore, true);
+  const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore, true);
   const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1StakeOdd, bankroll);
 
   const bestOptionP1: PlayerBetOption = {
-    playerName: match.player1.name,
-    opponentName: match.player2.name,
-    appProb: p1AppProb,
-    bookmaker: !isLiveApi ? 'Estimado (Sin API)' : 'Consenso Real',
-    odd: avgP1,
-    consensusOdd: avgP1,
-    impliedProb: p1Implied,
-    edge: p1Edge,
-    status: p1Status,
+    playerName: match.player1.name, opponentName: match.player2.name,
+    appProb: p1AppProb, bookmaker: 'Consenso Real', odd: avgP1, consensusOdd: avgP1,
+    impliedProb: p1Implied, edge: p1Edge, status: p1Status,
     kellyStakeUnits: p1Status === 'APOSTAR' ? p1Kelly.units : 0,
     kellyStakePercent: p1Status === 'APOSTAR' ? p1Kelly.percent : 0,
-    isOutlierOdd: p1HasOutlier,
-    usedConsensusForStake: p1HasOutlier,
-    outlierWarning: p1HasOutlier
-      ? `Cuota Atípica detectada (>20% discrepancia). Stake de Kelly calculado con la media del consenso (${avgP1}) para proteger el bankroll.`
-      : undefined,
-    satisfiesActiveProfile: p1Eval.satisfies,
-    profileFailureReasons: p1Eval.failureReasons,
-    pinnacleFairOdd: 0,
-    pinnacleEdge: 0,
-    beatsPinnacleFair: false,
-    isDoubleSignal: false,
+    isOutlierOdd: p1HasOutlier, usedConsensusForStake: p1HasOutlier,
+    outlierWarning: p1HasOutlier ? `Cuota Atípica detectada. Stake calculado con consenso.` : undefined,
+    satisfiesActiveProfile: p1Eval.satisfies, profileFailureReasons: p1Eval.failureReasons,
+    pinnacleFairOdd: 0, pinnacleEdge: 0, beatsPinnacleFair: false, isDoubleSignal: false,
   };
 
   const p2BestOdd = bestP2Bookie.p2;
-  const p2StakeOdd = avgP2; // [FIX] Usamos el consenso para el Kelly
-  const p2Implied = Math.round((1 / avgP2) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
-  // [FIX] Calculamos el Edge usando el promedio del mercado (avgP2)
+  const p2StakeOdd = avgP2;
+  const p2Implied = Math.round((1 / avgP2) * 1000) / 10;
   const p2Edge = calculateEdge(p2AppProb, avgP2);
 
-  // [FIX] AÑADIDO isLiveApi a las llamadas
-  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore, isLiveApi);
-  const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore, isLiveApi);
+  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore, true);
+  const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore, true);
   const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2StakeOdd, bankroll);
 
   const bestOptionP2: PlayerBetOption = {
-    playerName: match.player2.name,
-    opponentName: match.player1.name,
-    appProb: p2AppProb,
-    bookmaker: !isLiveApi ? 'Estimado (Sin API)' : 'Consenso Real',
-    odd: avgP2,
-    consensusOdd: avgP2,
-    impliedProb: p2Implied,
-    edge: p2Edge,
-    status: p2Status,
+    playerName: match.player2.name, opponentName: match.player1.name,
+    appProb: p2AppProb, bookmaker: 'Consenso Real', odd: avgP2, consensusOdd: avgP2,
+    impliedProb: p2Implied, edge: p2Edge, status: p2Status,
     kellyStakeUnits: p2Status === 'APOSTAR' ? p2Kelly.units : 0,
     kellyStakePercent: p2Status === 'APOSTAR' ? p2Kelly.percent : 0,
-    isOutlierOdd: p2HasOutlier,
-    usedConsensusForStake: p2HasOutlier,
-    outlierWarning: p2HasOutlier
-      ? `Cuota Atípica detectada (>20% discrepancia). Stake de Kelly calculado con la media del consenso (${avgP2}) para proteger el bankroll.`
-      : undefined,
-    satisfiesActiveProfile: p2Eval.satisfies,
-    profileFailureReasons: p2Eval.failureReasons,
-    pinnacleFairOdd: 0,
-    pinnacleEdge: 0,
-    beatsPinnacleFair: false,
-    isDoubleSignal: false,
+    isOutlierOdd: p2HasOutlier, usedConsensusForStake: p2HasOutlier,
+    outlierWarning: p2HasOutlier ? `Cuota Atípica detectada. Stake calculado con consenso.` : undefined,
+    satisfiesActiveProfile: p2Eval.satisfies, profileFailureReasons: p2Eval.failureReasons,
+    pinnacleFairOdd: 0, pinnacleEdge: 0, beatsPinnacleFair: false, isDoubleSignal: false,
   };
 
   const pinQuote = safeBookies.find((b) => b.key === 'pinnacle') || {
-    key: 'pinnacle',
-    name: 'Pinnacle',
+    key: 'pinnacle', name: 'Pinnacle',
     p1: Math.round((1 / ((p1AppProb / 100) * 1.024)) * 100) / 100,
     p2: Math.round((1 / ((p2AppProb / 100) * 1.024)) * 100) / 100,
   };
@@ -679,71 +681,41 @@ export function buildMatchOddsComparison(
 
   const pinnacleBenchmark: PinnacleBenchmark = {
     hasPinnacle: safeBookies.some((b) => b.key === 'pinnacle'),
-    pinnacleP1: pinQuote.p1,
-    pinnacleP2: pinQuote.p2,
-    pinnacleVigPercent: pinVigPercent,
-    fairOddP1,
-    fairOddP2,
-    fairProbP1: Math.round(fairProbP1 * 10) / 10,
-    fairProbP2: Math.round(fairProbP2 * 10) / 10,
-    beatPinnacleP1,
-    beatPinnacleP2,
-    pinnacleEdgeP1,
-    pinnacleEdgeP2,
+    pinnacleP1: pinQuote.p1, pinnacleP2: pinQuote.p2, pinnacleVigPercent: pinVigPercent,
+    fairOddP1, fairOddP2,
+    fairProbP1: Math.round(fairProbP1 * 10) / 10, fairProbP2: Math.round(fairProbP2 * 10) / 10,
+    beatPinnacleP1, beatPinnacleP2, pinnacleEdgeP1, pinnacleEdgeP2,
   };
 
   if (match.status === 'finished') {
-    const reason = 'Partido Finalizado (No apostar)';
-    bestOptionP1.status = 'NO_APOSTAR';
-    bestOptionP1.kellyStakeUnits = 0;
-    bestOptionP1.kellyStakePercent = 0;
-    bestOptionP1.isDoubleSignal = false;
-    bestOptionP1.satisfiesActiveProfile = false;
+    const reason = 'Partido Finalizado';
+    bestOptionP1.status = 'NO_APOSTAR'; bestOptionP1.kellyStakeUnits = 0; bestOptionP1.kellyStakePercent = 0;
+    bestOptionP1.isDoubleSignal = false; bestOptionP1.satisfiesActiveProfile = false;
     bestOptionP1.profileFailureReasons = [reason];
-
-    bestOptionP2.status = 'NO_APOSTAR';
-    bestOptionP2.kellyStakeUnits = 0;
-    bestOptionP2.kellyStakePercent = 0;
-    bestOptionP2.isDoubleSignal = false;
-    bestOptionP2.satisfiesActiveProfile = false;
+    bestOptionP2.status = 'NO_APOSTAR'; bestOptionP2.kellyStakeUnits = 0; bestOptionP2.kellyStakePercent = 0;
+    bestOptionP2.isDoubleSignal = false; bestOptionP2.satisfiesActiveProfile = false;
     bestOptionP2.profileFailureReasons = [reason];
   }
 
   let recommendedPick: PlayerBetOption | null = null;
-  if (bestOptionP1.isDoubleSignal && !bestOptionP2.isDoubleSignal) {
-    recommendedPick = bestOptionP1;
-  } else if (!bestOptionP1.isDoubleSignal && bestOptionP2.isDoubleSignal) {
-    recommendedPick = bestOptionP2;
-  } else if (bestOptionP1.status === 'APOSTAR' && bestOptionP2.status === 'APOSTAR') {
-    recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
-  } else if (bestOptionP1.status === 'APOSTAR') {
-    recommendedPick = bestOptionP1;
-  } else if (bestOptionP2.status === 'APOSTAR') {
-    recommendedPick = bestOptionP2;
-  } else if (bestOptionP1.status === 'DUDOSO' || bestOptionP2.status === 'DUDOSO') {
-    recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
-  } else {
-    recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
-  }
+  if (bestOptionP1.isDoubleSignal && !bestOptionP2.isDoubleSignal) recommendedPick = bestOptionP1;
+  else if (!bestOptionP1.isDoubleSignal && bestOptionP2.isDoubleSignal) recommendedPick = bestOptionP2;
+  else if (bestOptionP1.status === 'APOSTAR' && bestOptionP2.status === 'APOSTAR') recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
+  else if (bestOptionP1.status === 'APOSTAR') recommendedPick = bestOptionP1;
+  else if (bestOptionP2.status === 'APOSTAR') recommendedPick = bestOptionP2;
+  else if (bestOptionP1.status === 'DUDOSO' || bestOptionP2.status === 'DUDOSO') recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
+  else recommendedPick = bestOptionP1.edge >= bestOptionP2.edge ? bestOptionP1 : bestOptionP2;
 
   return {
-    matchId: match.id,
-    tournament: match.tournament,
-    player1Name: match.player1.name,
-    player2Name: match.player2.name,
-    availableBookmakers: safeBookies,
-    consensus,
+    matchId: match.id, tournament: match.tournament,
+    player1Name: match.player1.name, player2Name: match.player2.name,
+    availableBookmakers: safeBookies, consensus,
     pinnacle: { p1: pinQuote.p1, p2: pinQuote.p2 },
     bet365: { p1: b365Quote.p1, p2: b365Quote.p2 },
-    pinnacleBenchmark,
-    bestOptionP1,
-    bestOptionP2,
-    recommendedPick,
-    isLiveApi,
-    sourceLabel,
+    pinnacleBenchmark, bestOptionP1, bestOptionP2, recommendedPick,
+    isLiveApi: true, sourceLabel,
     updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    requestsRemaining: quotaInfo?.remaining ?? null,
-    requestsUsed: quotaInfo?.used ?? null,
+    requestsRemaining: quotaInfo?.remaining ?? null, requestsUsed: quotaInfo?.used ?? null,
   };
 }
 
@@ -752,10 +724,7 @@ let oddsMemoryCache: {
   data: Map<string, MatchOddsComparison>;
   quotaInfo?: { remaining: number | null; used: number | null };
   cacheKey?: string;
-} = {
-  timestamp: 0,
-  data: new Map(),
-};
+} = { timestamp: 0, data: new Map() };
 
 export async function getOddsForMatches(
   matches: TennisMatch[],
@@ -795,10 +764,7 @@ export async function getOddsForMatches(
 
   if (externalEvents.length === 0) {
     try {
-      const url = userApiKey
-        ? `/api/tennis/odds?apiKey=${encodeURIComponent(userApiKey)}`
-        : `/api/tennis/odds`;
-
+      const url = userApiKey ? `/api/tennis/odds?apiKey=${encodeURIComponent(userApiKey)}` : `/api/tennis/odds`;
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = await res.json();
@@ -809,16 +775,8 @@ export async function getOddsForMatches(
             remaining: data.requestsRemaining ? parseInt(data.requestsRemaining, 10) : null,
             used: data.requestsUsed ? parseInt(data.requestsUsed, 10) : null,
           };
-
           try {
-            localStorage.setItem(
-              ODDS_CACHE_STORAGE_KEY,
-              JSON.stringify({
-                timestamp: now,
-                events: externalEvents,
-                quota: quotaInfo,
-              })
-            );
+            localStorage.setItem(ODDS_CACHE_STORAGE_KEY, JSON.stringify({ timestamp: now, events: externalEvents, quota: quotaInfo }));
           } catch { }
         }
       }
@@ -826,10 +784,7 @@ export async function getOddsForMatches(
 
     if (externalEvents.length === 0 && userApiKey) {
       try {
-        const sportsRes = await fetch(
-          `https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(userApiKey)}`
-        ).catch(() => null);
-
+        const sportsRes = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(userApiKey)}`).catch(() => null);
         const events: any[] = [];
         let remaining: number | null = null;
         let used: number | null = null;
@@ -837,18 +792,12 @@ export async function getOddsForMatches(
         if (sportsRes && sportsRes.ok) {
           const sportsData = await sportsRes.json();
           const activeTennisKeys = Array.isArray(sportsData)
-            ? sportsData
-              .filter((sport: any) => sport.group === 'Tennis' && sport.active)
-              .map((sport: any) => sport.key)
+            ? sportsData.filter((sport: any) => sport.group === 'Tennis' && sport.active).map((sport: any) => sport.key)
             : [];
 
           if (activeTennisKeys.length > 0) {
             const fetchPromises = activeTennisKeys.map((key: string) =>
-              fetch(
-                `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
-                  userApiKey
-                )}&regions=eu,us,uk&markets=h2h`
-              ).catch(() => null)
+              fetch(`https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(userApiKey)}&regions=eu,us,uk&markets=h2h`).catch(() => null)
             );
             const results = await Promise.all(fetchPromises);
             for (const rRes of results) {
@@ -869,14 +818,7 @@ export async function getOddsForMatches(
           isFromLiveFeed = true;
           quotaInfo = { remaining, used };
           try {
-            localStorage.setItem(
-              ODDS_CACHE_STORAGE_KEY,
-              JSON.stringify({
-                timestamp: now,
-                events: externalEvents,
-                quota: quotaInfo,
-              })
-            );
+            localStorage.setItem(ODDS_CACHE_STORAGE_KEY, JSON.stringify({ timestamp: now, events: externalEvents, quota: quotaInfo }));
           } catch { }
         }
       } catch { }
@@ -888,42 +830,30 @@ export async function getOddsForMatches(
   for (const match of matches) {
     const p1Name = match.player1.name;
     const p2Name = match.player2.name;
-
     let matchedEvent: any = null;
+
     if (externalEvents.length > 0) {
       matchedEvent = externalEvents.find((evt) => {
         const h = evt.home_team || '';
         const a = evt.away_team || '';
-        return (
-          (nameMatches(h, p1Name) && nameMatches(a, p2Name)) ||
-          (nameMatches(h, p2Name) && nameMatches(a, p1Name))
-        );
+        return (nameMatches(h, p1Name) && nameMatches(a, p2Name)) || (nameMatches(h, p2Name) && nameMatches(a, p1Name));
       });
     }
 
     const availableBookmakers: BookmakerDetail[] = [];
-
     if (matchedEvent && Array.isArray(matchedEvent.bookmakers)) {
       for (const b of matchedEvent.bookmakers) {
         const key = (b.key || '').toLowerCase();
         const market = b.markets?.find((m: any) => m.key === 'h2h');
         if (!market || !Array.isArray(market.outcomes)) continue;
-
-        let o1 = 0;
-        let o2 = 0;
+        let o1 = 0, o2 = 0;
         for (const out of market.outcomes) {
           if (nameMatches(out.name, p1Name)) o1 = out.price;
           else if (nameMatches(out.name, p2Name)) o2 = out.price;
         }
-
         if (o1 > 1.01 && o2 > 1.01) {
           const displayName = BOOKMAKER_DISPLAY_NAMES[key] || b.title || key;
-          availableBookmakers.push({
-            key,
-            name: displayName,
-            p1: o1,
-            p2: o2,
-          });
+          availableBookmakers.push({ key, name: displayName, p1: o1, p2: o2 });
         }
       }
     }
@@ -932,36 +862,20 @@ export async function getOddsForMatches(
     const bookiesToUse = isLive
       ? availableBookmakers
       : generateDeterministicMarketOdds(
-        match.aiPrediction.predictedWinnerId === match.player1.id
-          ? match.aiPrediction.winProbability
-          : 100 - match.aiPrediction.winProbability,
-        match.id
-      ).bookmakers;
+          match.aiPrediction.predictedWinnerId === match.player1.id ? match.aiPrediction.winProbability : 100 - match.aiPrediction.winProbability,
+          match.id
+        ).bookmakers;
 
     const sourceLabel = isLive
-      ? `The Odds API (${bookiesToUse.length} casas: ${bookiesToUse.map((b) => b.name).join(', ')})`
-      : '⚠️ Estimado (API Agotada - Datos Falsos)';
+      ? `The Odds API (${bookiesToUse.length} casas)`
+      : '⚠️ Estimado (API Agotada)';
 
     const comparison = buildMatchOddsComparison(
-      match,
-      bookiesToUse,
-      isLive,
-      sourceLabel,
-      bankroll,
-      quotaInfo,
-      currentRisk,
-      currentSemaphore
+      match, bookiesToUse, isLive, sourceLabel, bankroll, quotaInfo, currentRisk, currentSemaphore
     );
-
     result.set(match.id, comparison);
   }
 
-  oddsMemoryCache = {
-    timestamp: now,
-    data: result,
-    quotaInfo,
-    cacheKey: settingsKey,
-  };
-
+  oddsMemoryCache = { timestamp: now, data: result, quotaInfo, cacheKey: settingsKey };
   return result;
 }
