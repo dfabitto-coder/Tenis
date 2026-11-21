@@ -23,7 +23,7 @@ export const DEFAULT_MODEL_WEIGHTS: ModelWeights = {
   lastUpdated: new Date().toISOString(),
 };
 
-export const MINI_BATCH_SIZE = 5;
+export const MINI_BATCH_SIZE = 100;
 
 const STORAGE_KEY_WEIGHTS = 'acepredict_model_weights_v3';
 const STORAGE_KEY_LOGS = 'acepredict_feedback_logs_v3';
