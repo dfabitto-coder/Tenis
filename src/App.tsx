@@ -1354,8 +1354,8 @@ export default function App() {
                 {
                   title: `⏰ Partido Iniciando • ${m.tournament}`,
                   body: `${m.player1.name} vs ${m.player2.name} comienza ${(pushSettings.advanceMinutes ?? 15) === 0
-                      ? 'ahora mismo'
-                      : `en menos de ${pushSettings.advanceMinutes || 15} min`
+                    ? 'ahora mismo'
+                    : `en menos de ${pushSettings.advanceMinutes || 15} min`
                     } en ${m.court}.`,
                   icon: '/pwa-192x192.png',
                 },
@@ -1975,7 +1975,7 @@ export default function App() {
           activeSyncEmail={activeSyncEmail}
           lastSyncedAt={lastSyncedAt}
         />
-                {/* CONTADOR DÍAS HASTA REINICIO API */}
+        {/* CONTADOR DÍAS HASTA REINICIO API */}
         {typeof window !== 'undefined' && (
           <div className="bg-blue-900/20 border border-blue-500/30 rounded-xl p-2.5 mb-3 flex items-center justify-between text-xs text-blue-200 mx-auto max-w-5xl px-3 sm:px-6">
             <div className="flex items-center space-x-2">
@@ -2012,7 +2012,7 @@ export default function App() {
               className="bg-red-600 text-white p-3 rounded-full shadow-lg border-2 border-white animate-bounce"
               title="Limpiar datos fantasma"
             >
-               🆑
+              🆑
             </button>
           </div>
         )}
@@ -2080,8 +2080,8 @@ export default function App() {
                 <button
                   onClick={() => setCircuitFilter('all')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${circuitFilter === 'all'
-                      ? 'bg-slate-900 text-white dark:bg-emerald-600 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-slate-900 text-white dark:bg-emerald-600 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   <Trophy className="w-3.5 h-3.5" />
@@ -2091,8 +2091,8 @@ export default function App() {
                 <button
                   onClick={() => setCircuitFilter('atp')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${circuitFilter === 'atp'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-blue-400" />
@@ -2102,8 +2102,8 @@ export default function App() {
                 <button
                   onClick={() => setCircuitFilter('wta')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center space-x-1.5 ${circuitFilter === 'wta'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                 >
                   <span className="w-2 h-2 rounded-full bg-purple-400" />
@@ -2118,8 +2118,8 @@ export default function App() {
                     setOddsStatusFilter('all');
                   }}
                   className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1 ${filterCategory === 'top5'
-                      ? 'bg-indigo-600 text-white shadow-xs font-bold'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-indigo-600 text-white shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   title="Los 5 mejores pronósticos con mayor probabilidad y fiabilidad de la jornada"
                 >
@@ -2131,8 +2131,8 @@ export default function App() {
                     setOddsStatusFilter('all');
                   }}
                   className={`px-2.5 py-1 rounded-md transition shrink-0 ${filterCategory === 'all'
-                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   title="Todos los partidos que predice el modelo en el circuito (el modelo aprende de cada uno)"
                 >
@@ -2144,8 +2144,8 @@ export default function App() {
                     setOddsStatusFilter('all');
                   }}
                   className={`px-2.5 py-1 rounded-md transition shrink-0 ${filterCategory === 'live'
-                      ? 'bg-rose-500 text-white font-bold'
-                      : 'text-slate-500 hover:text-rose-500'
+                    ? 'bg-rose-500 text-white font-bold'
+                    : 'text-slate-500 hover:text-rose-500'
                     }`}
                   title="Partidos en directo ordenados por mayor probabilidad"
                 >
@@ -2157,8 +2157,8 @@ export default function App() {
                     setOddsStatusFilter('all');
                   }}
                   className={`px-2.5 py-1 rounded-md transition shrink-0 flex items-center space-x-1.5 ${filterCategory === 'pending'
-                      ? 'bg-emerald-600 text-white shadow-xs font-bold'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   title="Top 5 mejores partidos evaluados automáticamente para apuestas recomendadas y validación"
                 >
@@ -2227,8 +2227,8 @@ export default function App() {
                   <button
                     onClick={() => setValidationSubFilter('pending')}
                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${validationSubFilter === 'pending'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
                       }`}
                   >
                     Top 5 Evaluados ({top5EvaluatedMatches.length})
@@ -2236,8 +2236,8 @@ export default function App() {
                   <button
                     onClick={() => setValidationSubFilter('completed')}
                     className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition ${validationSubFilter === 'completed'
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
                       }`}
                   >
                     Historial Validados ({completedMatchesCount})
@@ -2320,10 +2320,10 @@ export default function App() {
 
           {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
-            {(() => {
+            (() => {
               // Verificamos si ALGUNA de las odds en el mapa es real antes de mostrar la sección
               const hasRealOdds = Array.from(oddsMap.values()).some((odd) => odd.isLiveApi);
-              
+
               if (!hasRealOdds && oddsMap.size > 0) {
                 // Si no hay odds reales, mostramos un aviso en lugar de la sección de apuestas
                 return (
@@ -2333,13 +2333,13 @@ export default function App() {
                       Esperando Cuotas Reales
                     </h3>
                     <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                      La API de cuotas está agotada hasta el día 1 del próximo mes. 
+                      La API de cuotas está agotada hasta el día 1 del próximo mes.
                       Mostrando solo predicciones del modelo sin análisis de valor ni apuestas recomendadas.
                     </p>
                   </div>
                 );
               }
-              
+
               // Si hay odds reales (o el mapa está vacío y cargando), mostramos la sección normal
               return (
                 <RecommendedBetsSection
@@ -2366,7 +2366,7 @@ export default function App() {
                   title=" Apuestas Recomendadas (Top 5)"
                 />
               );
-            })()}
+            })()
           )}
           {oddsStatusFilter !== 'all' && (
             <div className="flex items-center justify-between p-2.5 mb-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-xs text-indigo-900 dark:text-indigo-200 shadow-xs">
