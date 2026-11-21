@@ -268,17 +268,26 @@ export function calculateEdge(appProbPercent: number, decimalOdd: number): numbe
 export function evaluateRiskProfile(
   option: { appProb: number; odd: number; edge: number },
   riskSettings?: RiskProfileSettings,
-  semaphoreThresholds?: SemaphoreThresholds
+  semaphoreThresholds?: SemaphoreThresholds,
+  isLiveApi: boolean = true // <-- [FIX] AÑADIDO
 ): { satisfies: boolean; failureReasons: string[] } {
   const settings = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
   const reasons: string[] = [];
 
-  // [FIX] CORTAFUEGOS: Si la ventaja es mayor al 15%, es un error de la API. Lo bloqueamos.
+  // [FIX] BLOQUEO DE CUOTAS SINTÉTICAS
+  if (!isLiveApi) {
+    return {
+      satisfies: false,
+      failureReasons: ['Cuotas no disponibles en tiempo real (Modo Sintético)'],
+    };
+  }
+
+  // [FIX] CORTAFUEGOS: Si la ventaja es mayor al 7.0%, es un error de la API o dato corrupto. Lo bloqueamos.
   if (option.edge > 7.0) {
     return {
       satisfies: false,
-      failureReasons: [`Ventaja Irreal (+${option.edge}%) > Límite (15%). Posible error de datos.`]
+      failureReasons: [`Ventaja Irreal (+${option.edge}%) > Límite (7.0%). Posible error de datos.`]
     };
   }
 
@@ -294,7 +303,6 @@ export function evaluateRiskProfile(
     if (option.odd > maxOdd) {
       reasons.push(`Cuota (@${option.odd.toFixed(2)}) > máx (@${maxOdd.toFixed(2)})`);
     }
-    // [FIX] SE ELIMINÓ EL BLOQUEO DE appProb < 50. Ahora SÍ permite Underdogs.
     return { satisfies: reasons.length === 0, failureReasons: reasons };
   } else {
     const { minModelProb, minOdd, maxOdd, minEdge } = settings.favoritosSeguros;
@@ -319,9 +327,13 @@ export function getBetStatus(
   appProb?: number,
   odd?: number,
   riskSettings?: RiskProfileSettings,
-  semaphoreThresholds?: SemaphoreThresholds
+  semaphoreThresholds?: SemaphoreThresholds,
+  isLiveApi: boolean = true // <-- [FIX] AÑADIDO
 ): BetStatus {
-  // [FIX] Cortafuegos de seguridad
+  // [FIX] BLOQUEO INMEDIATO SI ES SINTÉTICO
+  if (!isLiveApi) return 'NO_APOSTAR';
+
+  // [FIX] CORTAFUEGOS DE SEGURIDAD
   if (edge > 7.0) return 'NO_APOSTAR';
 
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : undefined);
@@ -331,7 +343,7 @@ export function getBetStatus(
   const yellow = currentSemaphore.yellowEdge ?? 2.0;
 
   if (currentRisk && appProb !== undefined && odd !== undefined) {
-    const evalResult = evaluateRiskProfile({ appProb, odd, edge }, currentRisk, currentSemaphore);
+    const evalResult = evaluateRiskProfile({ appProb, odd, edge }, currentRisk, currentSemaphore, isLiveApi);
     if (evalResult.satisfies) {
       return 'APOSTAR';
     }
@@ -568,8 +580,10 @@ export function buildMatchOddsComparison(
   const p1Implied = Math.round((1 / avgP1) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
   // [FIX] Calculamos el Edge usando el promedio del mercado (avgP1) para que sea realista
   const p1Edge = calculateEdge(p1AppProb, avgP1); 
-  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore);
-  const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore);
+  
+  // [FIX] AÑADIDO isLiveApi a las llamadas
+  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore, isLiveApi);
+  const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore, isLiveApi);
   const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1StakeOdd, bankroll);
 
   const bestOptionP1: PlayerBetOption = {
@@ -602,8 +616,10 @@ export function buildMatchOddsComparison(
   const p2Implied = Math.round((1 / avgP2) * 1000) / 10; // [FIX] Probabilidad implícita del consenso
   // [FIX] Calculamos el Edge usando el promedio del mercado (avgP2)
   const p2Edge = calculateEdge(p2AppProb, avgP2);
-  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore);
-  const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore);
+  
+  // [FIX] AÑADIDO isLiveApi a las llamadas
+  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore, isLiveApi);
+  const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore, isLiveApi);
   const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2StakeOdd, bankroll);
 
   const bestOptionP2: PlayerBetOption = {
