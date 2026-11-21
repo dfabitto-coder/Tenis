@@ -169,29 +169,28 @@ export default function App() {
   });
 
   // Top 5 persistent validation queue (strictly Top 5 matches saved for user feedback and outcome verification)
-  const [validationTop10, setValidationTop10] = useState<TennisMatch[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(STORAGE_KEY_TOP10_VALIDATION);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const pending = parsed.filter((m: TennisMatch) => m.userFeedback === 'pending');
-            const completed = parsed
-              .filter((m: TennisMatch) => m.userFeedback !== 'pending')
-              .map((m: TennisMatch) => ({
-                ...m,
-                status: 'finished' as const,
-                scheduledTime: m.finalScore ? `Finalizado (${m.finalScore})` : 'Finalizado',
-              }));
-            return [...cleanAndDeduplicateMatches(pending).slice(0, 5), ...completed];
-          }
+const [validationTop10, setValidationTop10] = useState<TennisMatch[]>(() => {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_TOP10_VALIDATION);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const pending = parsed.filter((m: TennisMatch) => m.userFeedback === 'pending');
+          const completed = parsed
+            .filter((m: TennisMatch) => m.userFeedback !== 'pending')
+            .map((m: TennisMatch) => ({
+              ...m,
+              status: 'finished' as const,
+              scheduledTime: m.finalScore ? `Finalizado (${m.finalScore})` : 'Finalizado',
+            }));
+          return [...cleanAndDeduplicateMatches(pending).slice(0, 5), ...completed];
         }
-      } catch (e) {}
-    }
-    return sortMatchesByProbability(cleanAndDeduplicateMatches(INITIAL_REAL_MATCHES)).slice(0, 5);
-  });
-
+      }
+    } catch (e) {}
+  }
+  return []; // <-- [FIX] Arrancar vacío, sin datos históricos falsos
+});
   // Purge phantom/stale matches while preserving all validated historical records
   useEffect(() => {
     setMatches((prev) => {
