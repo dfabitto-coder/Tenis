@@ -2318,6 +2318,7 @@ export default function App() {
             />
           )}
 
+          {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
           {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
             {(() => {
