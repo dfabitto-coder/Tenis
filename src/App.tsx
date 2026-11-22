@@ -279,24 +279,51 @@ export default function App() {
     matches.forEach((m) => allMatchesMap.set(m.id, m));
     const finalPool = Array.from(allMatchesMap.values());
 
-    if (finalPool.length === 0) return;
+    if (finalPool.length === 0) {
+      showToast('No hay partidos cargados para obtener cuotas.');
+      return;
+    }
 
     setIsLoadingOdds(true);
     try {
+      // Verificar si hay una API Key configurada
+      if (!oddsApiKey || oddsApiKey.trim() === '') {
+        showToast('⚠️ Por favor, introduce una API Key válida de The Odds API primero.');
+        setIsLoadingOdds(false);
+        return;
+      }
+
+      console.log('🔄 Intentando obtener cuotas con API Key:', oddsApiKey.substring(0, 5) + '...');
+
       const results = await getOddsForMatches(
         finalPool,
         bankroll,
-        false,
+        true, // Forzar refresh para probar la key nueva
         riskSettings,
         semaphoreThresholds
       );
+
+      console.log('✅ Cuotas obtenidas:', results.size, 'partidos');
+
+      // Verificar si alguna cuota es real (isLiveApi = true)
+      const hasRealOdds = Array.from(results.values()).some((odd) => odd.isLiveApi);
+
+      if (!hasRealOdds) {
+        showToast('⚠️ La API respondió, pero no devolvió cuotas reales. Revisa tu clave o el saldo.');
+      } else {
+        showToast('✅ Cuotas reales actualizadas correctamente!');
+      }
+
       setOddsMap(results);
     } catch (e) {
-      console.warn('Could not refresh odds:', e);
+      console.error('❌ Error al obtener cuotas:', e);
+      showToast(`Error al conectar con la API: ${e instanceof Error ? e.message : 'Desconocido'}`);
+      // Limpiar el mapa para evitar mostrar datos viejos
+      setOddsMap(new Map());
     } finally {
       setIsLoadingOdds(false);
     }
-  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds]);
+  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds, oddsApiKey, showToast]);
 
   useEffect(() => {
     fetchOddsForCurrentMatches();
@@ -2364,8 +2391,8 @@ export default function App() {
               <div className="flex flex-col items-end min-w-[100px]">
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Créditos API</span>
                 <div className={`text-sm font-mono font-bold ${(oddsMap.values().next().value?.requestsRemaining ?? 0) < 100
-                    ? 'text-red-500'
-                    : 'text-emerald-500'
+                  ? 'text-red-500'
+                  : 'text-emerald-500'
                   }`}>
                   {oddsMap.values().next().value?.requestsRemaining ?? '---'}
                 </div>
