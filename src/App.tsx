@@ -53,7 +53,7 @@ import {
 import { playSuccessChime, playMissChime } from './utils/audioChime';
 import { getSavedSyncKey, getLastSyncedTime, saveToCloud, loadFromCloud } from './services/cloudSyncService';
 import { subscribeToNotificationBanners, AppNotificationPayload, triggerNotification, registerServiceWorker } from './utils/notifications';
-import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target, KeyRound } from 'lucide-react';
+import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target, Key } from 'lucide-react';
 
 const STORAGE_KEY_MATCHES = 'acepredict_upcoming_matches_v2';
 const STORAGE_KEY_TOP10_VALIDATION = 'acepredict_top10_validation_v2';
@@ -2361,7 +2361,7 @@ export default function App() {
           <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 mb-3 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex-1 w-full">
               <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 flex items-center gap-1">
-                <KeyRound className="w-3 h-3" /> The Odds API Key
+                <Key className="w-3 h-3" /> The Odds API Key
               </label>
               <div className="flex gap-2">
                 <input
