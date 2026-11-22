@@ -40,6 +40,7 @@ import {
   getOddsForMatches,
   MatchOddsComparison,
   getSavedOddsApiKey,
+  saveOddsApiKey, // <-- Importado para guardar la key desde la UI
   getSavedBankroll,
   getOrCreateMatchOdds,
   loadRiskProfileSettings,
@@ -52,7 +53,7 @@ import {
 import { playSuccessChime, playMissChime } from './utils/audioChime';
 import { getSavedSyncKey, getLastSyncedTime, saveToCloud, loadFromCloud } from './services/cloudSyncService';
 import { subscribeToNotificationBanners, AppNotificationPayload, triggerNotification, registerServiceWorker } from './utils/notifications';
-import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target } from 'lucide-react';
+import { Clock, ShieldCheck, Trophy, Sparkles, X, CheckCircle2, Bot, Trash2, RefreshCw, Target, KeyRound } from 'lucide-react';
 
 const STORAGE_KEY_MATCHES = 'acepredict_upcoming_matches_v2';
 const STORAGE_KEY_TOP10_VALIDATION = 'acepredict_top10_validation_v2';
@@ -598,7 +599,7 @@ export default function App() {
                   localStorage.setItem(clientSlotKey, '1');
                   if (data.notificationsSent > 0) {
                     showToast(
-                      `📲 Alerta programada (${slot}) enviada a Telegram (${data.notificationsSent} partido(s) 🟢 APOSTAR)`
+                      ` Alerta programada (${slot}) enviada a Telegram (${data.notificationsSent} partido(s) 🟢 APOSTAR)`
                     );
                   }
                 }
@@ -882,7 +883,7 @@ export default function App() {
         showToast(
           top5Count > 0
             ? `🤖 [Auto-Validación]: ${count} partido(s) validados (${top5Count} en Top 5). Modelo calibrado a Iteración #${curWeights.iterationsCount}.`
-            : `🤖 [Aprendizaje Global]: ${count} partido(s) del circuito validados. Modelo recalibrado a Iteración #${curWeights.iterationsCount}.`
+            : ` [Aprendizaje Global]: ${count} partido(s) del circuito validados. Modelo recalibrado a Iteración #${curWeights.iterationsCount}.`
         );
       }
 
@@ -1268,7 +1269,7 @@ export default function App() {
 
             if (force) {
               showToast(
-                `🚨 Búsqueda en Internet: ${data.alerts.length} reporte(s) médico(s) detectados y ponderados.`
+                ` Búsqueda en Internet: ${data.alerts.length} reporte(s) médico(s) detectados y ponderados.`
               );
             }
 
@@ -1352,7 +1353,7 @@ export default function App() {
               notifiedEventsRef.current.add(key);
               triggerNotification(
                 {
-                  title: `⏰ Partido Iniciando • ${m.tournament}`,
+                  title: ` Partido Iniciando • ${m.tournament}`,
                   body: `${m.player1.name} vs ${m.player2.name} comienza ${(pushSettings.advanceMinutes ?? 15) === 0
                     ? 'ahora mismo'
                     : `en menos de ${pushSettings.advanceMinutes || 15} min`
@@ -1930,7 +1931,7 @@ export default function App() {
         {pushBanner && (
           <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-900/95 dark:bg-slate-900/95 text-white p-3.5 rounded-2xl shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-in slide-in-from-top duration-300 flex items-start space-x-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-xs font-bold text-base">
-              🎾
+              
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between">
@@ -2318,6 +2319,55 @@ export default function App() {
             />
           )}
 
+          {/* CONFIGURACIÓN DE API KEY Y CRÉDITOS */}
+          {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
+            <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 mb-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex-1 w-full">
+                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 flex items-center gap-1">
+                  <KeyRound className="w-3 h-3" /> The Odds API Key
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={oddsApiKey}
+                    onChange={(e) => {
+                      const newVal = e.target.value;
+                      setOddsApiKey(newVal);
+                      saveOddsApiKey(newVal); // Guarda automáticamente
+                    }}
+                    placeholder="Pega tu API Key aquí..."
+                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition"
+                  />
+                  <button
+                    onClick={() => fetchOddsForCurrentMatches()}
+                    disabled={isLoadingOdds}
+                    className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition disabled:opacity-50 flex items-center gap-1"
+                  >
+                    {isLoadingOdds ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                    <span>Probar</span>
+                  </button>
+                </div>
+              </div>
+              
+              {/* MOSTRAR CRÉDITOS DISPONIBLES */}
+              {oddsMap.size > 0 && (
+                <div className="flex flex-col items-end min-w-[100px]">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Créditos API</span>
+                  <div className={`text-sm font-mono font-bold ${
+                    (oddsMap.values().next().value?.requestsRemaining ?? 0) < 100 
+                      ? 'text-red-500' 
+                      : 'text-emerald-500'
+                  }`}>
+                    {oddsMap.values().next().value?.requestsRemaining ?? '---'}
+                  </div>
+                  <span className="text-[9px] text-slate-400">
+                     {oddsMap.values().next().value?.requestsRemaining === null ? 'Sin conexión' : 'restantes'}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
             (() => {
@@ -2378,10 +2428,10 @@ export default function App() {
                     {oddsStatusFilter === 'double_signal'
                       ? '⭐ Doble Señal (Modelo + Pinnacle)'
                       : oddsStatusFilter === 'apostar'
-                        ? '🟢 Solo APOSTAR (+4.2%)'
+                        ? ' Solo APOSTAR (+4.2%)'
                         : oddsStatusFilter === 'dudoso'
                           ? '🟡 Solo DUDOSO'
-                          : '🔴 Solo NO APOSTAR'}
+                          : ' Solo NO APOSTAR'}
                   </strong>{' '}
                   ({displayedMatches.length} partidos encontrados)
                 </span>
