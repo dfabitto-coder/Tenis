@@ -1931,7 +1931,7 @@ export default function App() {
         {pushBanner && (
           <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[94%] max-w-md bg-slate-900/95 dark:bg-slate-900/95 text-white p-3.5 rounded-2xl shadow-2xl border border-emerald-500/40 backdrop-blur-md animate-in slide-in-from-top duration-300 flex items-start space-x-3">
             <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center text-white shrink-0 shadow-xs font-bold text-base">
-              
+
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between">
@@ -1985,10 +1985,22 @@ export default function App() {
               <span className="text-slate-900 dark:text-white font-mono bg-blue-100 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-500/30">
                 {(() => {
                   const now = new Date();
-                  const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-                  const diffTime = nextMonth.getTime() - now.getTime();
-                  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                  return `${diffDays} días`;
+                  const currentDay = now.getDate();
+                  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+                  // Si estamos antes del día 1 del mes, mostramos los días restantes del mes actual
+                  // Si estamos después del día 1, mostramos los días hasta el próximo mes
+                  let diffDays;
+                  if (currentDay === 1) {
+                    diffDays = 0; // Hoy es día 1
+                  } else {
+                    // Calculamos días hasta el próximo día 1
+                    const nextFirstDay = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                    const diffTime = nextFirstDay.getTime() - now.getTime();
+                    diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                  }
+
+                  return diffDays === 0 ? 'Hoy' : `${diffDays} días`;
                 })()}
               </span>
             </div>
@@ -1997,7 +2009,6 @@ export default function App() {
             </span>
           </div>
         )}
-
         {/* BOTÓN DE EMERGENCIA: SOLO PARA LIMPIAR DATOS VIEJOS DEL MÓVIL */}
         {typeof window !== 'undefined' && (
           <div className="fixed bottom-20 right-4 z-50">
@@ -2319,54 +2330,51 @@ export default function App() {
             />
           )}
 
-          {/* CONFIGURACIÓN DE API KEY Y CRÉDITOS */}
-          {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
-            <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 mb-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex-1 w-full">
-                <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 flex items-center gap-1">
-                  <KeyRound className="w-3 h-3" /> The Odds API Key
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="password"
-                    value={oddsApiKey}
-                    onChange={(e) => {
-                      const newVal = e.target.value;
-                      setOddsApiKey(newVal);
-                      saveOddsApiKey(newVal); // Guarda automáticamente
-                    }}
-                    placeholder="Pega tu API Key aquí..."
-                    className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition"
-                  />
-                  <button
-                    onClick={() => fetchOddsForCurrentMatches()}
-                    disabled={isLoadingOdds}
-                    className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition disabled:opacity-50 flex items-center gap-1"
-                  >
-                    {isLoadingOdds ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                    <span>Probar</span>
-                  </button>
-                </div>
+          {/* CONFIGURACIÓN DE API KEY Y CRÉDITOS - SIEMPRE VISIBLE */}
+          <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-xl p-3 mb-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex-1 w-full">
+              <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase mb-1 flex items-center gap-1">
+                <KeyRound className="w-3 h-3" /> The Odds API Key
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={oddsApiKey}
+                  onChange={(e) => {
+                    const newVal = e.target.value;
+                    setOddsApiKey(newVal);
+                    saveOddsApiKey(newVal); // Guarda automáticamente
+                  }}
+                  placeholder="Pega tu API Key aquí..."
+                  className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition"
+                />
+                <button
+                  onClick={() => fetchOddsForCurrentMatches()}
+                  disabled={isLoadingOdds}
+                  className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition disabled:opacity-50 flex items-center gap-1"
+                >
+                  {isLoadingOdds ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                  <span>Probar</span>
+                </button>
               </div>
-              
-              {/* MOSTRAR CRÉDITOS DISPONIBLES */}
-              {oddsMap.size > 0 && (
-                <div className="flex flex-col items-end min-w-[100px]">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Créditos API</span>
-                  <div className={`text-sm font-mono font-bold ${
-                    (oddsMap.values().next().value?.requestsRemaining ?? 0) < 100 
-                      ? 'text-red-500' 
-                      : 'text-emerald-500'
-                  }`}>
-                    {oddsMap.values().next().value?.requestsRemaining ?? '---'}
-                  </div>
-                  <span className="text-[9px] text-slate-400">
-                     {oddsMap.values().next().value?.requestsRemaining === null ? 'Sin conexión' : 'restantes'}
-                  </span>
-                </div>
-              )}
             </div>
-          )}
+
+            {/* MOSTRAR CRÉDITOS DISPONIBLES */}
+            {oddsMap.size > 0 && (
+              <div className="flex flex-col items-end min-w-[100px]">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">Créditos API</span>
+                <div className={`text-sm font-mono font-bold ${(oddsMap.values().next().value?.requestsRemaining ?? 0) < 100
+                    ? 'text-red-500'
+                    : 'text-emerald-500'
+                  }`}>
+                  {oddsMap.values().next().value?.requestsRemaining ?? '---'}
+                </div>
+                <span className="text-[9px] text-slate-400">
+                  {oddsMap.values().next().value?.requestsRemaining === null ? 'Sin conexión' : 'restantes'}
+                </span>
+              </div>
+            )}
+          </div>
 
           {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
