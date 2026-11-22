@@ -273,6 +273,11 @@ export default function App() {
   const [isLoadingOdds, setIsLoadingOdds] = useState<boolean>(false);
   const [oddsStatusFilter, setOddsStatusFilter] = useState<OddsFilterType>('all');
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
   const fetchOddsForCurrentMatches = useCallback(async () => {
     const allMatchesMap = new Map<string, TennisMatch>();
     validationTop10.forEach((m) => allMatchesMap.set(m.id, m));
@@ -534,10 +539,6 @@ export default function App() {
     }
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  }, []);
 
   const handleUpdatePushSettings = useCallback((newSettings: PushNotificationSettings) => {
     const nowMs = newSettings.clientUpdatedAtMs || Date.now();
