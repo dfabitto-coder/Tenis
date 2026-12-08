@@ -515,12 +515,8 @@ app.get('/api/tennis/matches', async (req: Request, res: Response) => {
   }
 });
 
-// Server-side cache for The Odds API to strictly protect the 500 requests/month quota
-let serverOddsCache: { [key: string]: { timestamp: number; data: any; remaining: string | null; used: string | null } } = {};
-const ODDS_CACHE_TTL_MS = 25 * 60 * 1000; // 25 minutes TTL (max ~2 calls per hour per circuit = ~1400/month if continuous, well within limits for normal usage)
-
 // GET /api/tennis/odds
-// Fetches live multi-bookmaker odds (Pinnacle, Bet365, DraftKings, FanDuel, 1xBet, etc.) from The Odds API
+// Fetches live multi-bookmaker odds (Pinnacle, Bet365, DraftKings, FanDuel, 1xBet, etc.) with Redis cache & quota protection
 app.get('/api/tennis/odds', async (req: Request, res: Response) => {
   try {
     const apiKey =
@@ -529,44 +525,22 @@ app.get('/api/tennis/odds', async (req: Request, res: Response) => {
       process.env.VITE_ODDS_API_KEY ||
       '';
 
-    if (!apiKey) {
+    if (!apiKey || !apiKey.trim()) {
       return res.json({
         success: true,
         events: [],
         requestsRemaining: null,
         requestsUsed: null,
-        note: 'No API key configured for The Odds API. Using calibrated real-market multi-bookmaker consensus.',
+        note: 'No API key configured for The Odds API.',
       });
     }
 
-    const cacheKey = apiKey.trim();
-    const now = Date.now();
-    const cached = serverOddsCache[cacheKey];
-
-    // Return cached response if within TTL
-    if (cached && now - cached.timestamp < ODDS_CACHE_TTL_MS) {
-      return res.json({
-        success: true,
-        events: cached.data,
-        count: cached.data.length,
-        fromCache: true,
-        cacheAgeMinutes: Math.round((now - cached.timestamp) / 60000),
-        requestsRemaining: cached.remaining,
-        requestsUsed: cached.used,
-        source: 'The Odds API (Caché Servidor Protegido)',
+    const forceRefresh = req.query.force === '1' || req.query.force === 'true';
+    const { events, remaining, used, fromCache, errorStatus, blockedReason } =
+      await fetchOddsEventsWithQuotaProtection(apiKey.trim(), {
+        forceRefresh,
+        isAutomated: false,
       });
-    }
-
-    const { events, remaining, used, fromCache } = await fetchOddsEventsWithQuotaProtection(cacheKey);
-
-    if (events.length > 0) {
-      serverOddsCache[cacheKey] = {
-        timestamp: now,
-        data: events,
-        remaining: remaining !== null ? String(remaining) : null,
-        used: used !== null ? String(used) : null,
-      };
-    }
 
     res.json({
       success: true,
@@ -575,7 +549,9 @@ app.get('/api/tennis/odds', async (req: Request, res: Response) => {
       fromCache,
       requestsRemaining: remaining !== null ? String(remaining) : null,
       requestsUsed: used !== null ? String(used) : null,
-      source: fromCache ? 'The Odds API (Caché Servidor Protegido)' : 'The Odds API',
+      errorStatus: errorStatus ?? null,
+      blockedReason: blockedReason ?? null,
+      source: fromCache ? 'The Odds API (Caché Redis Protegido)' : 'The Odds API',
     });
   } catch (err: any) {
     console.error('Error fetching odds:', err);
@@ -847,18 +823,32 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
       updateRealClockFromClient(pushSettings.clientUpdatedAtMs);
     }
 
+    // 1. Update local server JSON database first so local cache is always in sync
+    const db = getCloudSyncDB();
+    const existingRecord = db[key] || {};
+    const existingPush = existingRecord.pushSettings || {};
+    const scheduleUnchanged =
+      pushSettings &&
+      JSON.stringify(existingPush.checkHours || []) === JSON.stringify(pushSettings.checkHours || []) &&
+      Number(existingPush.checkFrequency || 3) === Number(pushSettings.checkFrequency || 3) &&
+      (existingPush.userTimeZone || 'America/Bogota') === (pushSettings.userTimeZone || 'America/Bogota');
+
     const enrichedPushSettings = pushSettings
       ? {
           ...pushSettings,
           serverSavedAtMs,
-          scheduleUpdatedAt: now,
-          lastExecutedSlots: pushSettings.lastExecutedSlots ?? {},
+          scheduleUpdatedAt: scheduleUnchanged
+            ? (existingPush.scheduleUpdatedAt || pushSettings.scheduleUpdatedAt || now)
+            : now,
+          lastExecutedSlots: scheduleUnchanged
+            ? { ...(existingPush.lastExecutedSlots || {}), ...(pushSettings.lastExecutedSlots || {}) }
+            : (pushSettings.lastExecutedSlots ?? {}),
+          lastNotifiedMatchIds: Array.from(
+            new Set([...(existingPush.lastNotifiedMatchIds || []), ...(pushSettings.lastNotifiedMatchIds || [])])
+          ).slice(0, 150),
         }
       : undefined;
 
-    // 1. Update local server JSON database first so local cache is always in sync
-    const db = getCloudSyncDB();
-    const existingRecord = db[key] || {};
     const existingLogs: any[] = Array.isArray(existingRecord.feedbackLogs) ? existingRecord.feedbackLogs : [];
     const incomingLogs: any[] = Array.isArray(feedbackLogs) ? feedbackLogs : [];
 
@@ -1155,15 +1145,16 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on port ${PORT}`);
 
-    // Background 15-second scheduler to trigger Telegram alerts at any exact HH:MM configured in Upstash Redis
+    // Background 60-second scheduler to trigger Telegram alerts at any exact HH:MM configured in Upstash Redis
     setInterval(() => {
       runCronCheckOddsAndNotify({
         forceResendAlreadyNotified: false,
         checkScheduleWindow: true,
+        isAutomated: true,
       }).catch((err) => {
         console.warn('[Background Scheduler] Warning:', err?.message || err);
       });
-    }, 15 * 1000);
+    }, 60 * 1000);
   });
 }
 

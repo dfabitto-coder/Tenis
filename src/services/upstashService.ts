@@ -239,13 +239,42 @@ export async function saveProfileToUpstash(profile: UserSyncProfile): Promise<bo
     finalWeights = { ...DEFAULT_MODEL_WEIGHTS, ...(existing?.weights || {}) };
   }
 
-  const incomingPush = profile.pushSettings
+  const existingPush = existing?.pushSettings;
+  const sameScheduleConfig =
+    existingPush &&
+    JSON.stringify({
+      h: existingPush.checkHours || [],
+      f: existingPush.checkFrequency || 3,
+      tz: existingPush.userTimeZone || 'America/Bogota',
+    }) ===
+      JSON.stringify({
+        h: profile.pushSettings?.checkHours || existingPush.checkHours || [],
+        f: profile.pushSettings?.checkFrequency || existingPush.checkFrequency || 3,
+        tz: profile.pushSettings?.userTimeZone || existingPush.userTimeZone || 'America/Bogota',
+      });
+
+  const mergedSlots = sameScheduleConfig
     ? {
-        ...(existing?.pushSettings || {}),
-        ...profile.pushSettings,
-        lastExecutedSlots: profile.pushSettings.lastExecutedSlots ?? existing?.pushSettings?.lastExecutedSlots ?? {},
+        ...(existingPush?.lastExecutedSlots || {}),
+        ...(profile.pushSettings?.lastExecutedSlots || {}),
       }
-    : existing?.pushSettings;
+    : (profile.pushSettings?.lastExecutedSlots ?? {});
+
+  const mergedNotified = Array.from(
+    new Set([
+      ...(((profile.pushSettings as any)?.lastNotifiedMatchIds as string[]) || []),
+      ...(((existingPush as any)?.lastNotifiedMatchIds as string[]) || []),
+    ])
+  ).slice(0, 100);
+
+  const incomingPush = profile.pushSettings
+    ? ({
+        ...(existingPush || {}),
+        ...profile.pushSettings,
+        lastExecutedSlots: mergedSlots,
+        lastNotifiedMatchIds: mergedNotified,
+      } as any)
+    : existingPush;
 
   const mergedProfile: UserSyncProfile = {
     syncKey,

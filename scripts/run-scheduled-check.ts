@@ -42,6 +42,7 @@ async function main() {
     const result = await runCronCheckOddsAndNotify({
       forceResendAlreadyNotified: force,
       checkScheduleWindow: !force,
+      isAutomated: true,
     });
 
     console.log('[Scheduled Check] Resultado de evaluación local:', JSON.stringify(result, null, 2));

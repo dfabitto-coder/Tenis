@@ -30,9 +30,12 @@ export default async function handler(req: any, res: any) {
     const overrideApiKey = req.body?.apiKey || (req.query?.apiKey as string) || undefined;
     const clientNowMs = typeof req.body?.clientNowMs === 'number' ? req.body.clientNowMs : undefined;
 
+    const isAutomated = Boolean(checkScheduleWindow || req.headers?.['x-vercel-cron']);
+
     const result = await runCronCheckOddsAndNotify({
       forceResendAlreadyNotified: forceResend,
       checkScheduleWindow,
+      isAutomated,
       targetEndpoint,
       overrideRiskSettings,
       overrideSemaphoreThresholds,

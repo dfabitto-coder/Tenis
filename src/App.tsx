@@ -270,6 +270,8 @@ export default function App() {
   const [oddsMap, setOddsMap] = useState<Map<string, MatchOddsComparison>>(new Map());
   const [bankroll, setBankroll] = useState<number>(() => getSavedBankroll());
   const [oddsApiKey, setOddsApiKey] = useState<string>(() => getSavedOddsApiKey());
+  const oddsApiKeyRef = useRef<string>(oddsApiKey);
+  oddsApiKeyRef.current = oddsApiKey;
   const [isLoadingOdds, setIsLoadingOdds] = useState<boolean>(false);
   const [oddsStatusFilter, setOddsStatusFilter] = useState<OddsFilterType>('all');
 
@@ -278,60 +280,60 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   }, []);
 
-  const fetchOddsForCurrentMatches = useCallback(async () => {
+  const fetchOddsForCurrentMatches = useCallback(async (force: boolean = false) => {
     const allMatchesMap = new Map<string, TennisMatch>();
     validationTop10.forEach((m) => allMatchesMap.set(m.id, m));
     matches.forEach((m) => allMatchesMap.set(m.id, m));
     const finalPool = Array.from(allMatchesMap.values());
 
     if (finalPool.length === 0) {
-      showToast('No hay partidos cargados para obtener cuotas.');
+      if (force) showToast('No hay partidos cargados para obtener cuotas.');
+      return;
+    }
+
+    const currentApiKey = oddsApiKeyRef.current;
+    if (!currentApiKey || currentApiKey.trim() === '') {
+      if (force) showToast('⚠️ Por favor, introduce una API Key válida de The Odds API primero.');
       return;
     }
 
     setIsLoadingOdds(true);
     try {
-      // Verificar si hay una API Key configurada
-      if (!oddsApiKey || oddsApiKey.trim() === '') {
-        showToast('⚠️ Por favor, introduce una API Key válida de The Odds API primero.');
-        setIsLoadingOdds(false);
-        return;
-      }
-
-      console.log('🔄 Intentando obtener cuotas con API Key:', oddsApiKey.substring(0, 5) + '...');
-
       const results = await getOddsForMatches(
         finalPool,
         bankroll,
-        true, // Forzar refresh para probar la key nueva
+        force,
         riskSettings,
         semaphoreThresholds
       );
 
-      console.log('✅ Cuotas obtenidas:', results.size, 'partidos');
-
-      // Verificar si alguna cuota es real (isLiveApi = true)
+      const firstEntry = results.values().next().value;
       const hasRealOdds = Array.from(results.values()).some((odd) => odd.isLiveApi);
 
-      if (!hasRealOdds) {
-        showToast('⚠️ La API respondió, pero no devolvió cuotas reales. Revisa tu clave o el saldo.');
-      } else {
-        showToast('✅ Cuotas reales actualizadas correctamente!');
+      if (force) {
+        if (firstEntry?.blockedReason) {
+          showToast(`⚠️ ${firstEntry.blockedReason}`);
+        } else if (!hasRealOdds) {
+          showToast('⚠️ La API respondió, pero no devolvió cuotas activas para estos partidos.');
+        } else {
+          showToast('✅ Cuotas reales actualizadas correctamente!');
+        }
       }
 
       setOddsMap(results);
     } catch (e) {
       console.error('❌ Error al obtener cuotas:', e);
-      showToast(`Error al conectar con la API: ${e instanceof Error ? e.message : 'Desconocido'}`);
-      // Limpiar el mapa para evitar mostrar datos viejos
+      if (force) {
+        showToast(`Error al conectar con la API: ${e instanceof Error ? e.message : 'Desconocido'}`);
+      }
       setOddsMap(new Map());
     } finally {
       setIsLoadingOdds(false);
     }
-  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds, oddsApiKey, showToast]);
+  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds, showToast]);
 
   useEffect(() => {
-    fetchOddsForCurrentMatches();
+    fetchOddsForCurrentMatches(false);
   }, [fetchOddsForCurrentMatches]);
 
   useEffect(() => {
@@ -2377,7 +2379,7 @@ export default function App() {
                   className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition"
                 />
                 <button
-                  onClick={() => fetchOddsForCurrentMatches()}
+                  onClick={() => fetchOddsForCurrentMatches(true)}
                   disabled={isLoadingOdds}
                   className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition disabled:opacity-50 flex items-center gap-1"
                 >
@@ -2411,7 +2413,14 @@ export default function App() {
               const hasRealOdds = Array.from(oddsMap.values()).some((odd) => odd.isLiveApi);
 
               if (!hasRealOdds && oddsMap.size > 0) {
-                // Si no hay odds reales, mostramos un aviso en lugar de la sección de apuestas
+                const firstEntry = oddsMap.values().next().value;
+                const rem = firstEntry?.requestsRemaining;
+                const bannerMessage = firstEntry?.blockedReason
+                  ? firstEntry.blockedReason
+                  : rem === 0
+                    ? 'La API de cuotas está agotada hasta el día 1 del próximo mes.'
+                    : 'No hay cuotas activas en The Odds API para estos partidos en este momento.';
+
                 return (
                   <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 mb-3 text-center">
                     <Clock className="w-8 h-8 mx-auto text-amber-500 mb-2" />
@@ -2419,8 +2428,7 @@ export default function App() {
                       Esperando Cuotas Reales
                     </h3>
                     <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                      La API de cuotas está agotada hasta el día 1 del próximo mes.
-                      Mostrando solo predicciones del modelo sin análisis de valor ni apuestas recomendadas.
+                      {bannerMessage} Mostrando solo predicciones del modelo sin análisis de valor ni apuestas recomendadas.
                     </p>
                   </div>
                 );
@@ -2442,7 +2450,7 @@ export default function App() {
                     }
                   }}
                   onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
-                  onRefreshOdds={fetchOddsForCurrentMatches}
+                  onRefreshOdds={() => fetchOddsForCurrentMatches(true)}
                   isLoading={isLoadingOdds}
                   topMatches={top5EvaluatedMatches}
                   statusFilter={oddsStatusFilter}

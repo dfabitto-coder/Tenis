@@ -2,7 +2,7 @@
   "framework": "vite",
   "crons": [
     {
-      "path": "/api/cron/check-odds",
+      "path": "/api/cron/check-odds?automated=1",
       "schedule": "0 10 * * *"
     }
   ],

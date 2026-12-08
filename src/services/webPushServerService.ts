@@ -7,6 +7,7 @@ import {
   saveProfileToUpstash,
   isUpstashConfigured,
   normalizeSyncKey,
+  getUpstashRedis,
 } from './upstashService.js';
 import { fetchUpcomingMatchesFromEspnDirect, getRealNowMs, updateRealClockFromClient } from './espnLiveService.js';
 import { computeMatchPrediction, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
@@ -21,7 +22,6 @@ import {
   BookmakerDetail,
 } from './oddsService.js';
 import { ModelWeights, TennisMatch } from '../types/tennis.js';
-import { INITIAL_REAL_MATCHES } from '../data/realTennisData.js';
 
 export const DEFAULT_VAPID_PUBLIC_KEY =
   'BOTJJVZA41ZUpyA_TIfN5x3D5RNadMtSfa3qhtoFjoXTAnqvs9kAiMFaEVy98NgldMe0JqNOJHa8t7Gb_hD8Hpo';
@@ -246,6 +246,9 @@ let cronOddsCache: {
   remaining: number | null;
   used: number | null;
   cacheKey: string;
+  cooldownUntil?: number;
+  errorStatus?: number | null;
+  blockedReason?: string;
 } = {
   timestamp: 0,
   events: [],
@@ -254,7 +257,20 @@ let cronOddsCache: {
   cacheKey: '',
 };
 
-const CRON_ODDS_CACHE_TTL_MS = 25 * 60 * 1000;
+const CRON_ODDS_CACHE_TTL_MS = 30 * 60 * 1000;
+const EMPTY_ODDS_CACHE_TTL_MS = 45 * 60 * 1000;
+const ERROR_COOLDOWN_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_DAILY_AUTO_CREDITS = 24;
+const MIN_RESERVE_CREDITS = 25;
+const dailyAutoCreditsMemory: Record<string, number> = {};
+
+function getKeyFingerprint(apiKey: string): string {
+  let hash = 0;
+  for (let i = 0; i < apiKey.length; i++) {
+    hash = ((hash << 5) - hash + apiKey.charCodeAt(i)) | 0;
+  }
+  return `${apiKey.slice(0, 4)}_${Math.abs(hash).toString(36)}`;
+}
 
 function cleanPlayerName(name: string): string {
   return name
@@ -276,90 +292,291 @@ function nameMatches(fullName: string, targetName: string): boolean {
   return Boolean(lastName1 && lastName2 && lastName1 === lastName2);
 }
 
-export async function fetchOddsEventsWithQuotaProtection(customApiKey?: string): Promise<{
+export async function fetchOddsEventsWithQuotaProtection(
+  customApiKey?: string,
+  options?: { forceRefresh?: boolean; isAutomated?: boolean }
+): Promise<{
   events: any[];
   remaining: number | null;
   used: number | null;
   fromCache: boolean;
+  errorStatus?: number | null;
+  blockedReason?: string;
 }> {
   const env = typeof process !== 'undefined' && process.env ? process.env : {};
   const apiKey = (customApiKey || env.ODDS_API_KEY || env.VITE_ODDS_API_KEY || '').trim();
   const now = Date.now();
+  const forceRefresh = Boolean(options?.forceRefresh);
+  const isAutomated = Boolean(options?.isAutomated);
 
   if (!apiKey) {
     return { events: [], remaining: null, used: null, fromCache: false };
   }
 
-  if (
-    cronOddsCache.events.length > 0 &&
-    cronOddsCache.cacheKey === apiKey &&
-    now - cronOddsCache.timestamp < CRON_ODDS_CACHE_TTL_MS
-  ) {
+  const keyTag = getKeyFingerprint(apiKey);
+  const redisCacheKey = `odds_api_cache_v2:${keyTag}`;
+  const todayUtc = new Date(now).toISOString().slice(0, 10);
+  const dailyCreditsKey = `odds_daily_credits_v1:${todayUtc}:${keyTag}`;
+  const redis = getUpstashRedis();
+
+  let dailyUsedCredits = Number(dailyAutoCreditsMemory[dailyCreditsKey] || 0);
+
+  // 1. Cooldown / L1 RAM cache & reserve check
+  if (cronOddsCache.cacheKey === apiKey) {
+    if (cronOddsCache.cooldownUntil && now < cronOddsCache.cooldownUntil) {
+      return {
+        events: cronOddsCache.events,
+        remaining: cronOddsCache.remaining,
+        used: cronOddsCache.used,
+        fromCache: true,
+        errorStatus: cronOddsCache.errorStatus ?? null,
+        blockedReason: cronOddsCache.blockedReason || 'Cooldown activo tras error de API',
+      };
+    }
+    if (
+      isAutomated &&
+      typeof cronOddsCache.remaining === 'number' &&
+      cronOddsCache.remaining <= MIN_RESERVE_CREDITS
+    ) {
+      return {
+        events: cronOddsCache.events,
+        remaining: cronOddsCache.remaining,
+        used: cronOddsCache.used,
+        fromCache: true,
+        blockedReason: `Reserva mínima protegida (${cronOddsCache.remaining} <= ${MIN_RESERVE_CREDITS} créditos).`,
+      };
+    }
+    const ramTtl = cronOddsCache.events.length > 0 ? CRON_ODDS_CACHE_TTL_MS : EMPTY_ODDS_CACHE_TTL_MS;
+    if ((!forceRefresh || isAutomated) && cronOddsCache.timestamp > 0 && now - cronOddsCache.timestamp < ramTtl) {
+      return {
+        events: cronOddsCache.events,
+        remaining: cronOddsCache.remaining,
+        used: cronOddsCache.used,
+        fromCache: true,
+      };
+    }
+  }
+
+  // 2. Shared L2 Upstash Redis cache & daily/reserve quota guard
+  if (redis) {
+    try {
+      const [remoteCached, remoteDaily] = await Promise.all([
+        redis.get<any>(redisCacheKey).catch(() => null),
+        redis.get<number>(dailyCreditsKey).catch(() => 0),
+      ]);
+      dailyUsedCredits = Number(remoteDaily || 0);
+
+      if (remoteCached && typeof remoteCached === 'object') {
+        if (remoteCached.cooldownUntil && now < Number(remoteCached.cooldownUntil)) {
+          cronOddsCache = {
+            timestamp: Number(remoteCached.timestamp || now),
+            events: Array.isArray(remoteCached.events) ? remoteCached.events : [],
+            remaining: remoteCached.remaining ?? null,
+            used: remoteCached.used ?? null,
+            cacheKey: apiKey,
+            cooldownUntil: Number(remoteCached.cooldownUntil),
+            errorStatus: remoteCached.errorStatus ?? null,
+            blockedReason: remoteCached.blockedReason,
+          };
+          return {
+            events: cronOddsCache.events,
+            remaining: cronOddsCache.remaining,
+            used: cronOddsCache.used,
+            fromCache: true,
+            errorStatus: cronOddsCache.errorStatus ?? null,
+            blockedReason: cronOddsCache.blockedReason,
+          };
+        }
+
+        const remoteEvents = Array.isArray(remoteCached.events) ? remoteCached.events : [];
+        const remoteTtl = remoteEvents.length > 0 ? CRON_ODDS_CACHE_TTL_MS : EMPTY_ODDS_CACHE_TTL_MS;
+        if ((!forceRefresh || isAutomated) && remoteCached.timestamp && now - Number(remoteCached.timestamp) < remoteTtl) {
+          cronOddsCache = {
+            timestamp: Number(remoteCached.timestamp),
+            events: remoteEvents,
+            remaining: remoteCached.remaining ?? null,
+            used: remoteCached.used ?? null,
+            cacheKey: apiKey,
+          };
+          return {
+            events: remoteEvents,
+            remaining: cronOddsCache.remaining,
+            used: cronOddsCache.used,
+            fromCache: true,
+          };
+        }
+
+        if (
+          isAutomated &&
+          typeof remoteCached.remaining === 'number' &&
+          remoteCached.remaining <= MIN_RESERVE_CREDITS
+        ) {
+          return {
+            events: remoteEvents,
+            remaining: remoteCached.remaining,
+            used: remoteCached.used ?? null,
+            fromCache: true,
+            blockedReason: `Reserva mínima protegida (${remoteCached.remaining} <= ${MIN_RESERVE_CREDITS} créditos).`,
+          };
+        }
+      }
+
+      if (isAutomated && dailyUsedCredits >= MAX_DAILY_AUTO_CREDITS) {
+        return {
+          events: [],
+          remaining: remoteCached?.remaining ?? cronOddsCache.remaining ?? null,
+          used: remoteCached?.used ?? cronOddsCache.used ?? null,
+          fromCache: true,
+          blockedReason: `Límite diario automático alcanzado (${dailyUsedCredits}/${MAX_DAILY_AUTO_CREDITS} créditos).`,
+        };
+      }
+    } catch (err) {
+      console.warn('[Cron Odds] Error leyendo caché/cuota en Redis:', err);
+    }
+  } else if (isAutomated && dailyUsedCredits >= MAX_DAILY_AUTO_CREDITS) {
     return {
-      events: cronOddsCache.events,
-      remaining: cronOddsCache.remaining,
-      used: cronOddsCache.used,
+      events: cronOddsCache.cacheKey === apiKey ? cronOddsCache.events : [],
+      remaining: cronOddsCache.cacheKey === apiKey ? cronOddsCache.remaining : null,
+      used: cronOddsCache.cacheKey === apiKey ? cronOddsCache.used : null,
       fromCache: true,
+      blockedReason: `Límite diario automático alcanzado (${dailyUsedCredits}/${MAX_DAILY_AUTO_CREDITS} créditos).`,
     };
   }
 
   const events: any[] = [];
   let remaining: number | null = null;
   let used: number | null = null;
+  let errorStatus: number | null = null;
+  let blockedReason: string | undefined;
+  let fetchedFromOddsApi = false;
+  let creditsSpentThisRun = 0;
 
   try {
-    // 1. Obtener la lista de deportes activos para encontrar los torneos de tenis (No consume cuota)
+    // 1. Obtener la lista de deportes activos para encontrar los torneos H2H de tenis (No consume cuota)
     const sportsRes = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(apiKey)}`);
-    if (sportsRes.ok) {
+    const sr = sportsRes.headers.get('x-requests-remaining');
+    const su = sportsRes.headers.get('x-requests-used');
+    if (sr !== null && sr !== '') remaining = parseInt(sr, 10);
+    if (su !== null && su !== '') used = parseInt(su, 10);
+
+    if (!sportsRes.ok) {
+      errorStatus = sportsRes.status;
+      if (sportsRes.status === 401 || sportsRes.status === 402 || sportsRes.status === 429) {
+        blockedReason =
+          sportsRes.status === 401
+            ? 'API Key inválida (HTTP 401).'
+            : `Límite/cuota de The Odds API alcanzado (HTTP ${sportsRes.status}).`;
+      }
+    } else {
+      fetchedFromOddsApi = true;
       const sportsData = await sportsRes.json();
-      
-      // Filtrar todos los torneos activos que sean de tenis
-      const activeTennisKeys = sportsData
-        .filter((sport: any) => sport.group === 'Tennis' && sport.active)
-        .map((sport: any) => sport.key);
+
+      // Excluir mercados futuros/outrights (has_outrights) porque no tienen mercado h2h y gastan cuota inútilmente
+      const activeTennisKeys = Array.isArray(sportsData)
+        ? sportsData
+            .filter((sport: any) => sport.group === 'Tennis' && sport.active && !sport.has_outrights)
+            .map((sport: any) => sport.key)
+        : [];
 
       if (activeTennisKeys.length > 0) {
-        // 2. Consultar las cuotas para cada torneo de tenis activo
-        const fetchPromises = activeTennisKeys.map((key: string) =>
-          fetch(
-            `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
-              apiKey
-            )}&regions=eu,us,uk&markets=h2h`
-          ).catch(() => null)
-        );
+        const estimatedCost = activeTennisKeys.length * 3;
+        if (isAutomated && dailyUsedCredits + estimatedCost > MAX_DAILY_AUTO_CREDITS) {
+          blockedReason = `Límite diario automático alcanzado (${dailyUsedCredits} + ${estimatedCost} > ${MAX_DAILY_AUTO_CREDITS}).`;
+        } else {
+          const fetchPromises = activeTennisKeys.map((key: string) =>
+            fetch(
+              `https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(
+                apiKey
+              )}&regions=eu,us,uk&markets=h2h`
+            ).catch(() => null)
+          );
 
-        const results = await Promise.all(fetchPromises);
+          const results = await Promise.all(fetchPromises);
 
-        for (const res of results) {
-          if (res && res.ok) {
+          for (const res of results) {
+            if (!res) continue;
             const r = res.headers.get('x-requests-remaining');
             const u = res.headers.get('x-requests-used');
-            if (r) remaining = parseInt(r, 10);
-            if (u) used = parseInt(u, 10);
-            
-            const data = await res.json();
-            if (Array.isArray(data)) {
-              events.push(...data);
+            if (r !== null && r !== '') remaining = parseInt(r, 10);
+            if (u !== null && u !== '') used = parseInt(u, 10);
+
+            if (res.ok) {
+              creditsSpentThisRun += 3;
+              const data = await res.json();
+              if (Array.isArray(data)) {
+                events.push(...data);
+              }
+            } else if (res.status === 401 || res.status === 402 || res.status === 429) {
+              errorStatus = res.status;
+              blockedReason =
+                res.status === 401
+                  ? 'API Key inválida (HTTP 401).'
+                  : `Cuota agotada o límite de frecuencia (HTTP ${res.status}).`;
+              break;
             }
           }
         }
       }
     }
 
-    if (events.length > 0) {
+    const cooldownUntil =
+      errorStatus === 401 || errorStatus === 402 || errorStatus === 429
+        ? now + ERROR_COOLDOWN_TTL_MS
+        : undefined;
+
+    if (fetchedFromOddsApi || cooldownUntil) {
+      if (creditsSpentThisRun > 0) {
+        dailyAutoCreditsMemory[dailyCreditsKey] = (dailyAutoCreditsMemory[dailyCreditsKey] || 0) + creditsSpentThisRun;
+      }
+
       cronOddsCache = {
         timestamp: now,
         events,
         remaining,
         used,
         cacheKey: apiKey,
+        cooldownUntil,
+        errorStatus,
+        blockedReason,
       };
+
+      if (redis) {
+        const ttlSeconds = cooldownUntil
+          ? Math.ceil(ERROR_COOLDOWN_TTL_MS / 1000)
+          : events.length > 0
+          ? Math.ceil(CRON_ODDS_CACHE_TTL_MS / 1000)
+          : Math.ceil(EMPTY_ODDS_CACHE_TTL_MS / 1000);
+
+        await Promise.all([
+          redis
+            .set(
+              redisCacheKey,
+              {
+                timestamp: now,
+                events,
+                remaining,
+                used,
+                cooldownUntil: cooldownUntil ?? null,
+                errorStatus,
+                blockedReason: blockedReason ?? null,
+              },
+              { ex: ttlSeconds }
+            )
+            .catch(() => {}),
+          creditsSpentThisRun > 0
+            ? redis
+                .incrby(dailyCreditsKey, creditsSpentThisRun)
+                .then(() => redis.expire(dailyCreditsKey, 48 * 3600))
+                .catch(() => {})
+            : Promise.resolve(),
+        ]);
+      }
     }
   } catch (err) {
     console.warn('[Cron Odds] Error consultando The Odds API:', err);
   }
 
-  return { events, remaining, used, fromCache: false };
+  return { events, remaining, used, fromCache: false, errorStatus, blockedReason };
 }
 
 export interface ApostarPickSummary {
@@ -604,6 +821,7 @@ function getCurrentTimeInTimeZone(
 export async function runCronCheckOddsAndNotify(options?: {
   forceResendAlreadyNotified?: boolean;
   checkScheduleWindow?: boolean;
+  isAutomated?: boolean;
   targetEndpoint?: string;
   overrideRiskSettings?: RiskProfileSettings;
   overrideSemaphoreThresholds?: SemaphoreThresholds;
@@ -732,13 +950,9 @@ export async function runCronCheckOddsAndNotify(options?: {
     subscriptions = subscriptions.filter((s) => s.endpoint === options.targetEndpoint);
   }
 
-  const firstUserApiKey =
-    cloudProfile?.oddsApiKey || subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
-  const { events: externalEvents, remaining, used, fromCache } =
-    await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey);
-
+  // --- PRE-CHEQUEO GRATUITO EN ESPN ANTES DE GASTAR CRÉDITOS DE THE ODDS API ---
   const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
-  
+
   // --- FIX 1: ELIMINAR PARTIDOS DUPLICADOS Y FINALIZADOS IGUAL QUE EN LA APP (PERMITIENDO EN VIVO SI ESTÁN EN VERDE) ---
   const cleanCronMatches = (list: TennisMatch[]): TennisMatch[] => {
     const seenMatchups = new Set<string>();
@@ -788,9 +1002,46 @@ export async function runCronCheckOddsAndNotify(options?: {
     return out;
   };
 
-  let rawMatches = cleanCronMatches(allRawMatches);
+  const rawMatches = cleanCronMatches(allRawMatches);
   if (rawMatches.length === 0) {
-    rawMatches = cleanCronMatches(INITIAL_REAL_MATCHES);
+    return {
+      success: true,
+      timestamp: nowIso,
+      matchesScanned: 0,
+      subscribersCount: 1,
+      apostarCount: 0,
+      apostarPicks: [],
+      notificationsSent: 0,
+      requestsRemaining: null,
+      requestsUsed: null,
+      fromOddsCache: true,
+      message: 'Sin partidos próximos en ESPN hoy. 0 créditos de The Odds API consumidos.',
+    };
+  }
+
+  const firstUserApiKey =
+    cloudProfile?.oddsApiKey || subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
+  const { events: externalEvents, remaining, used, fromCache, blockedReason } =
+    await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey, {
+      isAutomated: Boolean(options?.isAutomated || options?.checkScheduleWindow),
+    });
+
+  if (blockedReason && externalEvents.length === 0) {
+    return {
+      success: true,
+      skippedBySchedule: true,
+      matchedSlot,
+      timestamp: nowIso,
+      matchesScanned: rawMatches.length,
+      subscribersCount: 1,
+      apostarCount: 0,
+      apostarPicks: [],
+      notificationsSent: 0,
+      requestsRemaining: remaining,
+      requestsUsed: used,
+      fromOddsCache: fromCache,
+      message: `Revisión pausada por protección de cuota: ${blockedReason}`,
+    };
   }
 
   const referenceRisk: RiskProfileSettings =

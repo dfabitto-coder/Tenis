@@ -6,7 +6,7 @@ on:
       force:
         description: 'Forzar revisión inmediata ignorando el filtro de horario'
         required: false
-        default: 'true'
+        default: 'false'
 
 jobs:
   check-tennis-odds:

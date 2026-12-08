@@ -199,6 +199,7 @@ export interface MatchOddsComparison {
   updatedAt: string;
   requestsRemaining?: number | null;
   requestsUsed?: number | null;
+  blockedReason?: string;
 }
 
 export const ODDS_STORAGE_KEY = 'tenis_odds_api_key';
@@ -498,7 +499,8 @@ export function buildMatchOddsComparison(
   bankroll: number = DEFAULT_BANKROLL,
   quotaInfo?: { remaining: number | null; used: number | null },
   riskSettings?: RiskProfileSettings,
-  semaphoreThresholds?: SemaphoreThresholds
+  semaphoreThresholds?: SemaphoreThresholds,
+  blockedReason?: string
 ): MatchOddsComparison {
   
   // [FIX] SI NO HAY DATOS REALES, DEVOLVEMOS UN OBJETO VACÍO/SIN VALOR PARA NO ENGAÑAR
@@ -539,10 +541,11 @@ export function buildMatchOddsComparison(
       },
       recommendedPick: null,
       isLiveApi: false,
-      sourceLabel: 'Sin datos de mercado (API Agotada)',
+      sourceLabel: blockedReason || sourceLabel || 'Sin cuotas activas en The Odds API',
       updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       requestsRemaining: quotaInfo?.remaining ?? null,
       requestsUsed: quotaInfo?.used ?? null,
+      blockedReason,
     };
   }
 
@@ -723,6 +726,7 @@ let oddsMemoryCache: {
   timestamp: number;
   data: Map<string, MatchOddsComparison>;
   quotaInfo?: { remaining: number | null; used: number | null };
+  blockedReason?: string;
   cacheKey?: string;
 } = { timestamp: 0, data: new Map() };
 
@@ -736,91 +740,153 @@ export async function getOddsForMatches(
   const now = Date.now();
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
-  const settingsKey = JSON.stringify({ r: currentRisk, s: currentSemaphore, b: bankroll });
+  const userApiKey = getSavedOddsApiKey();
+  const settingsKey = JSON.stringify({
+    r: currentRisk,
+    s: currentSemaphore,
+    b: bankroll,
+    k: userApiKey.slice(0, 8),
+    m: matches.map((m) => m.id).join(','),
+  });
 
-  if (!forceRefresh && oddsMemoryCache.data.size > 0 && now - oddsMemoryCache.timestamp < CLIENT_CACHE_TTL_MS && oddsMemoryCache.cacheKey === settingsKey) {
+  if (
+    !forceRefresh &&
+    oddsMemoryCache.data.size > 0 &&
+    now - oddsMemoryCache.timestamp < CLIENT_CACHE_TTL_MS &&
+    oddsMemoryCache.cacheKey === settingsKey
+  ) {
     return oddsMemoryCache.data;
   }
 
+  let hasClientCacheHit = false;
   let cachedEvents: any[] = [];
   let cachedQuota: { remaining: number | null; used: number | null } | undefined;
+  let cachedBlockedReason: string | undefined;
+
   if (!forceRefresh) {
     try {
       const stored = localStorage.getItem(ODDS_CACHE_STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (parsed && parsed.timestamp && now - parsed.timestamp < CLIENT_CACHE_TTL_MS) {
-          cachedEvents = parsed.events || [];
+        if (parsed && parsed.timestamp && now - parsed.timestamp < CLIENT_CACHE_TTL_MS && (parsed.apiKeyTag || '') === userApiKey.slice(0, 8)) {
+          hasClientCacheHit = true;
+          cachedEvents = Array.isArray(parsed.events) ? parsed.events : [];
           cachedQuota = parsed.quota;
+          cachedBlockedReason = parsed.blockedReason;
         }
       }
     } catch { }
   }
 
-  const userApiKey = getSavedOddsApiKey();
   let externalEvents: any[] = cachedEvents;
-  let isFromLiveFeed = cachedEvents.length > 0;
   let quotaInfo = cachedQuota;
+  let blockedReason = cachedBlockedReason;
 
-  if (externalEvents.length === 0) {
+  if (!hasClientCacheHit && userApiKey) {
+    let backendResponded = false;
     try {
-      const url = userApiKey ? `/api/tennis/odds?apiKey=${encodeURIComponent(userApiKey)}` : `/api/tennis/odds`;
+      const params = new URLSearchParams();
+      params.set('apiKey', userApiKey);
+      if (forceRefresh) params.set('force', '1');
+      const url = `/api/tennis/odds?${params.toString()}`;
       const res = await fetch(url, { headers: { Accept: 'application/json' } });
       if (res.ok) {
         const data = await res.json();
-        if (data && Array.isArray(data.events) && data.events.length > 0) {
-          externalEvents = data.events;
-          isFromLiveFeed = true;
+        if (data && data.success !== false) {
+          backendResponded = true;
+          externalEvents = Array.isArray(data.events) ? data.events : [];
+          blockedReason = data.blockedReason || undefined;
           quotaInfo = {
-            remaining: data.requestsRemaining ? parseInt(data.requestsRemaining, 10) : null,
-            used: data.requestsUsed ? parseInt(data.requestsUsed, 10) : null,
+            remaining:
+              data.requestsRemaining !== null && data.requestsRemaining !== undefined
+                ? parseInt(String(data.requestsRemaining), 10)
+                : null,
+            used:
+              data.requestsUsed !== null && data.requestsUsed !== undefined
+                ? parseInt(String(data.requestsUsed), 10)
+                : null,
           };
           try {
-            localStorage.setItem(ODDS_CACHE_STORAGE_KEY, JSON.stringify({ timestamp: now, events: externalEvents, quota: quotaInfo }));
+            localStorage.setItem(
+              ODDS_CACHE_STORAGE_KEY,
+              JSON.stringify({
+                timestamp: now,
+                apiKeyTag: userApiKey.slice(0, 8),
+                events: externalEvents,
+                quota: quotaInfo,
+                blockedReason,
+              })
+            );
           } catch { }
         }
       }
-    } catch (err) { }
+    } catch { }
 
-    if (externalEvents.length === 0 && userApiKey) {
+    // Only fall back to direct browser call if /api/tennis/odds failed to respond at all (e.g. static hosting)
+    if (!backendResponded) {
       try {
         const sportsRes = await fetch(`https://api.the-odds-api.com/v4/sports/?apiKey=${encodeURIComponent(userApiKey)}`).catch(() => null);
         const events: any[] = [];
         let remaining: number | null = null;
         let used: number | null = null;
+        let directBlocked: string | undefined;
 
-        if (sportsRes && sportsRes.ok) {
-          const sportsData = await sportsRes.json();
-          const activeTennisKeys = Array.isArray(sportsData)
-            ? sportsData.filter((sport: any) => sport.group === 'Tennis' && sport.active).map((sport: any) => sport.key)
-            : [];
+        if (sportsRes) {
+          const sr = sportsRes.headers.get('x-requests-remaining');
+          const su = sportsRes.headers.get('x-requests-used');
+          if (sr !== null && sr !== '') remaining = parseInt(sr, 10);
+          if (su !== null && su !== '') used = parseInt(su, 10);
 
-          if (activeTennisKeys.length > 0) {
-            const fetchPromises = activeTennisKeys.map((key: string) =>
-              fetch(`https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(userApiKey)}&regions=eu,us,uk&markets=h2h`).catch(() => null)
-            );
-            const results = await Promise.all(fetchPromises);
-            for (const rRes of results) {
-              if (rRes && rRes.ok) {
+          if (!sportsRes.ok) {
+            if (sportsRes.status === 401 || sportsRes.status === 402 || sportsRes.status === 429) {
+              directBlocked = `Límite/cuota o clave inválida en The Odds API (HTTP ${sportsRes.status}).`;
+            }
+          } else {
+            const sportsData = await sportsRes.json();
+            const activeTennisKeys = Array.isArray(sportsData)
+              ? sportsData
+                  .filter((sport: any) => sport.group === 'Tennis' && sport.active && !sport.has_outrights)
+                  .map((sport: any) => sport.key)
+              : [];
+
+            if (activeTennisKeys.length > 0) {
+              const fetchPromises = activeTennisKeys.map((key: string) =>
+                fetch(`https://api.the-odds-api.com/v4/sports/${key}/odds/?apiKey=${encodeURIComponent(userApiKey)}&regions=eu,us,uk&markets=h2h`).catch(() => null)
+              );
+              const results = await Promise.all(fetchPromises);
+              for (const rRes of results) {
+                if (!rRes) continue;
                 const r = rRes.headers.get('x-requests-remaining');
                 const u = rRes.headers.get('x-requests-used');
-                if (r) remaining = parseInt(r, 10);
-                if (u) used = parseInt(u, 10);
-                const data = await rRes.json();
-                if (Array.isArray(data)) events.push(...data);
+                if (r !== null && r !== '') remaining = parseInt(r, 10);
+                if (u !== null && u !== '') used = parseInt(u, 10);
+                if (rRes.ok) {
+                  const data = await rRes.json();
+                  if (Array.isArray(data)) events.push(...data);
+                } else if (rRes.status === 401 || rRes.status === 402 || rRes.status === 429) {
+                  directBlocked = `Límite/cuota o clave inválida en The Odds API (HTTP ${rRes.status}).`;
+                  break;
+                }
               }
             }
           }
         }
 
-        if (events.length > 0) {
-          externalEvents = events;
-          isFromLiveFeed = true;
-          quotaInfo = { remaining, used };
-          try {
-            localStorage.setItem(ODDS_CACHE_STORAGE_KEY, JSON.stringify({ timestamp: now, events: externalEvents, quota: quotaInfo }));
-          } catch { }
-        }
+        externalEvents = events;
+        quotaInfo = { remaining, used };
+        blockedReason = directBlocked;
+        try {
+          localStorage.setItem(
+            ODDS_CACHE_STORAGE_KEY,
+            JSON.stringify({
+              timestamp: now,
+              apiKeyTag: userApiKey.slice(0, 8),
+              events: externalEvents,
+              quota: quotaInfo,
+              blockedReason,
+            })
+          );
+        } catch { }
       } catch { }
     }
   }
@@ -868,14 +934,14 @@ export async function getOddsForMatches(
 
     const sourceLabel = isLive
       ? `The Odds API (${bookiesToUse.length} casas)`
-      : '⚠️ Estimado (API Agotada)';
+      : (blockedReason || 'Sin cuotas activas en The Odds API');
 
     const comparison = buildMatchOddsComparison(
-      match, bookiesToUse, isLive, sourceLabel, bankroll, quotaInfo, currentRisk, currentSemaphore
+      match, bookiesToUse, isLive, sourceLabel, bankroll, quotaInfo, currentRisk, currentSemaphore, blockedReason
     );
     result.set(match.id, comparison);
   }
 
-  oddsMemoryCache = { timestamp: now, data: result, quotaInfo, cacheKey: settingsKey };
+  oddsMemoryCache = { timestamp: now, data: result, quotaInfo, blockedReason, cacheKey: settingsKey };
   return result;
 }
