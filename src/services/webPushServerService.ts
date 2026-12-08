@@ -1049,14 +1049,37 @@ export async function runCronCheckOddsAndNotify(options?: {
     return out;
   };
 
+  const pruneFinishedActiveGreenPicks = (): boolean => {
+    if (!cloudProfile?.activeGreenPicksSnapshot?.length || finishedResults.length === 0) {
+      return false;
+    }
+    const before = cloudProfile.activeGreenPicksSnapshot.length;
+    cloudProfile.activeGreenPicksSnapshot = cloudProfile.activeGreenPicksSnapshot.filter((pick: any) => {
+      const finished = finishedResults.some((f) => {
+        if (f.matchId && f.matchId === pick.matchId) return true;
+        return (
+          (nameMatches(f.p1Name, pick.playerName) && nameMatches(f.p2Name, pick.opponentName)) ||
+          (nameMatches(f.p1Name, pick.opponentName) && nameMatches(f.p2Name, pick.playerName))
+        );
+      });
+      return !finished;
+    });
+    if (cloudProfile.activeGreenPicksSnapshot.length !== before) {
+      cloudProfile.activeActionableMatchesCount = rawMatches.length;
+      return true;
+    }
+    return false;
+  };
+
   const rawMatches = cleanCronMatches(allRawMatches);
   if (rawMatches.length === 0) {
+    let profileDirty = pruneFinishedActiveGreenPicks();
     if (cloudProfile?.shadowBets && cloudProfile.shadowBets.length > 0 && finishedResults.length > 0) {
       const resSettle = settlePendingShadowBets(cloudProfile.shadowBets, finishedResults);
       cloudProfile.shadowBets = resSettle.settledBets;
       settledShadowCount += resSettle.settledCount;
     }
-    if (settledShadowCount > 0 && cloudProfile) {
+    if ((settledShadowCount > 0 || profileDirty) && cloudProfile) {
       await saveProfileToUpstash(cloudProfile).catch((err) =>
         console.warn('Error guardando liquidación de shadowBets en Upstash', err)
       );
@@ -1093,12 +1116,13 @@ export async function runCronCheckOddsAndNotify(options?: {
     !errorStatus;
 
   if (blockedReason && externalEvents.length === 0) {
+    const prunedGreen = pruneFinishedActiveGreenPicks();
     if (cloudProfile?.shadowBets && cloudProfile.shadowBets.length > 0 && finishedResults.length > 0) {
       const resSettle = settlePendingShadowBets(cloudProfile.shadowBets, finishedResults);
       cloudProfile.shadowBets = resSettle.settledBets;
       settledShadowCount += resSettle.settledCount;
     }
-    if (settledShadowCount > 0 && cloudProfile) {
+    if ((settledShadowCount > 0 || prunedGreen) && cloudProfile) {
       await saveProfileToUpstash(cloudProfile).catch((err) =>
         console.warn('Error guardando liquidación de shadowBets en Upstash', err)
       );
@@ -1384,7 +1408,8 @@ export async function runCronCheckOddsAndNotify(options?: {
     }
   }
 
-  // Liquidar shadowBets pendientes cuyo partido ya terminó en ESPN
+  // Liquidar shadowBets pendientes cuyo partido ya terminó en ESPN y limpiar snapshot de picks finalizados
+  const prunedGreen = pruneFinishedActiveGreenPicks();
   if (cloudProfile?.shadowBets && cloudProfile.shadowBets.length > 0 && finishedResults.length > 0) {
     const resSettle = settlePendingShadowBets(cloudProfile.shadowBets, finishedResults);
     cloudProfile.shadowBets = resSettle.settledBets;
@@ -1405,7 +1430,7 @@ export async function runCronCheckOddsAndNotify(options?: {
   }
 
   // Guardar la memoria de partidos enviados y shadowBets (incl. liquidaciones) en Upstash
-  if ((newlyNotifiedIds.length > 0 || settledShadowCount > 0) && cloudProfile) {
+  if ((newlyNotifiedIds.length > 0 || settledShadowCount > 0 || prunedGreen) && cloudProfile) {
     if (newlyNotifiedIds.length > 0) {
       const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
       cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };

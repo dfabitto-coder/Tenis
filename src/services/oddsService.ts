@@ -587,8 +587,8 @@ export function buildMatchOddsComparison(
     const labelBookie = availableBookmakers[0].name;
     const reason =
       effectiveSource === 'model_approx'
-        ? 'Cuota estimada del modelo (sin casa real)'
-        : 'Fuente de respaldo externa (sin consenso multicasa)';
+        ? 'Sin casa real (ref. modelo)'
+        : 'Respaldo sin consenso multicasa';
 
     const bestOptionP1: PlayerBetOption = {
       playerName: match.player1.name,

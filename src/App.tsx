@@ -127,6 +127,37 @@ function cleanAndDeduplicateMatches(matchesList: TennisMatch[]): TennisMatch[] {
   return result;
 }
 
+const FINISHED_ACTIVE_FEED_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+const STALE_PENDING_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+
+function isMatchExpiredFromActiveFeed(m: TennisMatch, nowMs: number = Date.now(), liveEspnIds?: Set<string>): boolean {
+  if (!m.isoDate) return false;
+  const matchTs = Date.parse(m.isoDate);
+  if (isNaN(matchTs)) return false;
+
+  const isDone = m.status === 'finished' || (Boolean(m.userFeedback) && m.userFeedback !== 'pending');
+  if (isDone) {
+    return nowMs - matchTs > FINISHED_ACTIVE_FEED_MAX_AGE_MS;
+  }
+
+  if (m.isPostponed || m.scheduledTime?.includes('Pospuesto') || m.scheduledTime?.includes('Lluvia')) {
+    return false;
+  }
+
+  if (liveEspnIds && liveEspnIds.has(m.id)) {
+    return false;
+  }
+
+  return nowMs - matchTs > STALE_PENDING_MAX_AGE_MS;
+}
+
+function pruneActiveMatches(matchesList: TennisMatch[], liveEspnIds?: Set<string>): TennisMatch[] {
+  const nowMs = Date.now();
+  return cleanAndDeduplicateMatches(
+    matchesList.filter((m) => !isMatchExpiredFromActiveFeed(m, nowMs, liveEspnIds))
+  );
+}
+
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -163,7 +194,7 @@ export default function App() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const cleaned = cleanAndDeduplicateMatches(parsed);
+            const cleaned = pruneActiveMatches(parsed);
             if (cleaned.length > 0) return cleaned;
           }
         }
@@ -180,9 +211,14 @@ export default function App() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const pending = parsed.filter((m: TennisMatch) => m.userFeedback === 'pending');
+            const nowMs = Date.now();
+            const pending = parsed.filter(
+              (m: TennisMatch) =>
+                (!m.userFeedback || m.userFeedback === 'pending') &&
+                !isMatchExpiredFromActiveFeed(m, nowMs)
+            );
             const completed = parsed
-              .filter((m: TennisMatch) => m.userFeedback !== 'pending')
+              .filter((m: TennisMatch) => m.userFeedback && m.userFeedback !== 'pending')
               .map((m: TennisMatch) => ({
                 ...m,
                 status: 'finished' as const,
@@ -195,19 +231,24 @@ export default function App() {
     }
     return []; // <-- [FIX] Arrancar vacío, sin datos históricos falsos
   });
-  // Purge phantom/stale matches while preserving all validated historical records
+  // Purge phantom/stale matches automatically while preserving all validated historical records
   useEffect(() => {
     setMatches((prev) => {
-      const cleaned = cleanAndDeduplicateMatches(prev);
+      const cleaned = pruneActiveMatches(prev);
       try {
         localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(cleaned));
       } catch (e) { }
       return cleaned;
     });
     setValidationTop10((prev) => {
-      const pending = prev.filter((m) => m.userFeedback === 'pending');
+      const nowMs = Date.now();
+      const pending = prev.filter(
+        (m) =>
+          (!m.userFeedback || m.userFeedback === 'pending') &&
+          !isMatchExpiredFromActiveFeed(m, nowMs)
+      );
       const completed = prev
-        .filter((m) => m.userFeedback !== 'pending')
+        .filter((m) => m.userFeedback && m.userFeedback !== 'pending')
         .map((m) => ({
           ...m,
           status: 'finished' as const,
@@ -255,7 +296,6 @@ export default function App() {
   // Market Odds, Risk Profiles & 1/4 Kelly Value Betting Layer
   const [riskSettings, setRiskSettings] = useState<RiskProfileSettings>(() => loadRiskProfileSettings());
   const [semaphoreThresholds, setSemaphoreThresholds] = useState<SemaphoreThresholds>(() => loadSemaphoreThresholds());
-  const [confirmCleanCache, setConfirmCleanCache] = useState(false);
 
   const handleUpdateRiskSettings = useCallback((newSettings: RiskProfileSettings) => {
     setRiskSettings(newSettings);
@@ -276,6 +316,7 @@ export default function App() {
   const [oddsApiKey, setOddsApiKey] = useState<string>(() => getSavedOddsApiKey());
   const oddsApiKeyRef = useRef<string>(oddsApiKey);
   oddsApiKeyRef.current = oddsApiKey;
+  const apiKeySyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isLoadingOdds, setIsLoadingOdds] = useState<boolean>(false);
   const [oddsStatusFilter, setOddsStatusFilter] = useState<OddsFilterType>('all');
 
@@ -284,14 +325,58 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   }, []);
 
+  const handleOddsApiKeyChange = useCallback((rawKey: string, immediateCloudSync: boolean = false) => {
+    const cleanVal = rawKey.trim();
+    setOddsApiKey(rawKey);
+    saveOddsApiKey(cleanVal);
+
+    if (apiKeySyncTimerRef.current) {
+      clearTimeout(apiKeySyncTimerRef.current);
+      apiKeySyncTimerRef.current = null;
+    }
+
+    const syncKeyToCloud = () => {
+      const email = getSavedSyncKey();
+      if (email) {
+        (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current).catch(() => { });
+      }
+    };
+
+    if (immediateCloudSync) {
+      syncKeyToCloud();
+    } else {
+      apiKeySyncTimerRef.current = setTimeout(syncKeyToCloud, 900);
+    }
+  }, []);
+
+  const activeOddsSignature = useMemo(() => {
+    const activeIds = Array.from(
+      new Set([
+        ...validationTop10.filter((m) => m.status !== 'finished').map((m) => m.id),
+        ...matches.filter((m) => m.status !== 'finished').map((m) => m.id),
+      ])
+    ).sort();
+    return JSON.stringify({
+      ids: activeIds,
+      bankroll,
+      riskSettings,
+      semaphoreThresholds,
+      apiKey: oddsApiKey.trim(),
+    });
+  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds, oddsApiKey]);
+
   const fetchOddsForCurrentMatches = useCallback(async (force: boolean = false) => {
     const allMatchesMap = new Map<string, TennisMatch>();
-    validationTop10.forEach((m) => allMatchesMap.set(m.id, m));
-    matches.forEach((m) => allMatchesMap.set(m.id, m));
+    validationTop10Ref.current.forEach((m) => {
+      if (m.status !== 'finished') allMatchesMap.set(m.id, m);
+    });
+    matchesRef.current.forEach((m) => {
+      if (m.status !== 'finished') allMatchesMap.set(m.id, m);
+    });
     const finalPool = Array.from(allMatchesMap.values());
 
     if (finalPool.length === 0) {
-      if (force) showToast('No hay partidos cargados para obtener cuotas.');
+      if (force) showToast('No hay partidos activos cargados para obtener cuotas.');
       return;
     }
 
@@ -301,10 +386,10 @@ export default function App() {
     try {
       const results = await getOddsForMatches(
         finalPool,
-        bankroll,
+        bankrollRef.current,
         force,
-        riskSettings,
-        semaphoreThresholds
+        riskSettingsRef.current,
+        semaphoreThresholdsRef.current
       );
 
       const values = Array.from(results.values());
@@ -342,10 +427,20 @@ export default function App() {
     } finally {
       setIsLoadingOdds(false);
     }
-  }, [validationTop10, matches, bankroll, riskSettings, semaphoreThresholds, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
-    fetchOddsForCurrentMatches(false);
+    const timer = setTimeout(() => {
+      fetchOddsForCurrentMatches(false);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [activeOddsSignature, fetchOddsForCurrentMatches]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchOddsForCurrentMatches(false);
+    }, 25 * 60 * 1000);
+    return () => clearInterval(interval);
   }, [fetchOddsForCurrentMatches]);
 
   useEffect(() => {
@@ -486,17 +581,36 @@ export default function App() {
       loadFromCloud(email)
         .then((res) => {
           if (res.success) {
+            const effectiveWeights = res.weights ? stabilizeModelWeights(res.weights) : weightsRef.current;
             if (res.weights) {
-              const safeWeights = stabilizeModelWeights(res.weights);
-              setWeights(safeWeights);
-              saveModelWeights(safeWeights);
+              setWeights(effectiveWeights);
+              saveModelWeights(effectiveWeights);
+            }
 
+            const restoredLogMap = new Map<string, FeedbackLogEntry>();
+            if (res.feedbackLogs && res.feedbackLogs.length > 0) {
+              setFeedbackLogs(res.feedbackLogs);
+              saveFeedbackLogs(res.feedbackLogs);
+              res.feedbackLogs.forEach((l) => {
+                if (l.matchId) restoredLogMap.set(l.matchId, l);
+              });
+            }
+
+            if (res.weights || restoredLogMap.size > 0) {
               setMatches((prev) => {
-                const updated = prev.map((m) => ({
-                  ...m,
-                  aiPrediction: computeMatchPrediction(m, safeWeights),
-                }));
-                const cleaned = cleanAndDeduplicateMatches(updated);
+                const updated = prev.map((m) => {
+                  const log = restoredLogMap.get(m.id);
+                  const nextFb = log ? log.outcome : m.userFeedback;
+                  const isDone = nextFb && nextFb !== 'pending';
+                  return {
+                    ...m,
+                    userFeedback: nextFb,
+                    status: isDone ? ('finished' as const) : m.status,
+                    actualWinnerName: log?.actualWinner || m.actualWinnerName,
+                    aiPrediction: computeMatchPrediction(m, effectiveWeights),
+                  };
+                });
+                const cleaned = pruneActiveMatches(updated);
                 try {
                   localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(cleaned));
                 } catch (e) { }
@@ -504,12 +618,25 @@ export default function App() {
               });
 
               setValidationTop10((prev) => {
-                const updated = prev.map((m) => ({
-                  ...m,
-                  aiPrediction: computeMatchPrediction(m, safeWeights),
-                }));
-                const pending = updated.filter((m) => m.userFeedback === 'pending');
-                const completed = updated.filter((m) => m.userFeedback !== 'pending');
+                const nowMs = Date.now();
+                const updated = prev.map((m) => {
+                  const log = restoredLogMap.get(m.id);
+                  const nextFb = log ? log.outcome : m.userFeedback;
+                  const isDone = nextFb && nextFb !== 'pending';
+                  return {
+                    ...m,
+                    userFeedback: nextFb,
+                    status: isDone ? ('finished' as const) : m.status,
+                    actualWinnerName: log?.actualWinner || m.actualWinnerName,
+                    aiPrediction: computeMatchPrediction(m, effectiveWeights),
+                  };
+                });
+                const pending = updated.filter(
+                  (m) =>
+                    (!m.userFeedback || m.userFeedback === 'pending') &&
+                    !isMatchExpiredFromActiveFeed(m, nowMs)
+                );
+                const completed = updated.filter((m) => m.userFeedback && m.userFeedback !== 'pending');
                 const cleanedPending = cleanAndDeduplicateMatches(pending).slice(0, 5);
                 const combined = [...cleanedPending, ...completed];
                 try {
@@ -517,10 +644,6 @@ export default function App() {
                 } catch (e) { }
                 return combined;
               });
-            }
-            if (res.feedbackLogs && res.feedbackLogs.length > 0) {
-              setFeedbackLogs(res.feedbackLogs);
-              saveFeedbackLogs(res.feedbackLogs);
             }
             if (res.pushSettings) {
               setPushSettings((prev) => {
@@ -966,16 +1089,20 @@ export default function App() {
     [pushSettings.soundEnabled, pushSettings.notifyOnFinish, showToast]
   );
 
+  const lastEspnFetchMsRef = useRef<number>(0);
+
   const fetchLiveMatches = useCallback(
     async (force = false) => {
       setIsRefreshing(true);
+      lastEspnFetchMsRef.current = Date.now();
+      const activeWeights = weightsRef.current;
       let incomingMatches: TennisMatch[] = [];
       let incomingFinished: FinishedMatchResult[] = [];
 
       try {
         const res = await fetch(
           `/api/tennis/matches?forceRefresh=${force}&weights=${encodeURIComponent(
-            JSON.stringify(weights)
+            JSON.stringify(activeWeights)
           )}`
         );
         if (res.ok) {
@@ -996,7 +1123,7 @@ export default function App() {
 
       if (incomingMatches.length === 0 || incomingFinished.length === 0) {
         try {
-          const direct = await fetchUpcomingAndFinishedFromEspnDirect(weights);
+          const direct = await fetchUpcomingAndFinishedFromEspnDirect(activeWeights);
           if (incomingMatches.length === 0 && direct.matches && direct.matches.length > 0) {
             incomingMatches = direct.matches;
           }
@@ -1016,103 +1143,131 @@ export default function App() {
       }
 
       if (incomingMatches.length === 0) {
-        // [FIX] No cargar datos históricos falsos. Si no hay partidos reales, mostrar vacío.
-        console.warn('No se encontraron partidos reales en ESPN. Mostrando lista vacía.');
+        console.warn('No se encontraron partidos reales en ESPN. Limpiando expirados.');
         incomingMatches = [];
       }
 
-      if (incomingMatches.length > 0) {
-        const cleanedIncoming = cleanAndDeduplicateMatches(incomingMatches);
-        const sortedIncoming = sortMatchesByProbability(cleanedIncoming);
+      const cleanedIncoming = cleanAndDeduplicateMatches(incomingMatches);
+      const sortedIncoming = sortMatchesByProbability(cleanedIncoming);
+      const liveEspnIds = new Set(sortedIncoming.map((m) => m.id));
+      const nowMs = Date.now();
 
-        setMatches((current) => {
-          const feedbackMap = new Map(current.map((c) => [c.id, c.userFeedback]));
-          const currentMap = new Map(current.map((c) => [c.id, c]));
-
-          const merged = sortedIncoming.map((m: TennisMatch) => {
-            const prev = currentMap.get(m.id);
-            return {
-              ...m,
-              userFeedback: feedbackMap.get(m.id) || m.userFeedback || 'pending',
-              status: prev?.status === 'finished' ? ('finished' as const) : m.status,
-              actualWinnerName: prev?.actualWinnerName || m.actualWinnerName,
-              finalScore: prev?.finalScore || m.finalScore,
-              aiPrediction: computeMatchPrediction(m, weights),
-            };
-          });
-
-          const recentlyFinished = current.filter(
-            (c) =>
-              (c.status === 'finished' || (c.userFeedback && c.userFeedback !== 'pending')) &&
-              !merged.some((m) => m.id === c.id)
+      // Prune stale pending records from trackedPendingMatchesRef automatically
+      let trackedChanged = false;
+      trackedPendingMatchesRef.current.forEach((m, id) => {
+        if (isMatchExpiredFromActiveFeed(m, nowMs, liveEspnIds)) {
+          trackedPendingMatchesRef.current.delete(id);
+          trackedChanged = true;
+        }
+      });
+      if (trackedChanged && typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY_TRACKED_PENDING,
+            JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()))
           );
+        } catch (e) { }
+      }
 
-          const cleaned = cleanAndDeduplicateMatches([...merged, ...recentlyFinished]);
-          const sorted = sortMatchesByProbability(cleaned);
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
-          }
-          return sorted;
+      setMatches((current) => {
+        const feedbackMap = new Map(current.map((c) => [c.id, c.userFeedback]));
+        const currentMap = new Map(current.map((c) => [c.id, c]));
+
+        const merged = sortedIncoming.map((m: TennisMatch) => {
+          const prev = currentMap.get(m.id);
+          return {
+            ...m,
+            userFeedback: feedbackMap.get(m.id) || m.userFeedback || 'pending',
+            status: prev?.status === 'finished' ? ('finished' as const) : m.status,
+            actualWinnerName: prev?.actualWinnerName || m.actualWinnerName,
+            finalScore: prev?.finalScore || m.finalScore,
+            aiPrediction: computeMatchPrediction(m, activeWeights),
+          };
         });
 
-        setValidationTop10((prev) => {
-          const completed = prev.filter(
-            (m) => m.userFeedback && m.userFeedback !== 'pending' && m.id !== 'espn-184959'
-          );
+        const recentlyFinished = current.filter(
+          (c) =>
+            (c.status === 'finished' || (c.userFeedback && c.userFeedback !== 'pending')) &&
+            !merged.some((m) => m.id === c.id) &&
+            !isMatchExpiredFromActiveFeed(c, nowMs, liveEspnIds)
+        );
 
-          const existingPending = prev.filter(
-            (m) => (!m.userFeedback || m.userFeedback === 'pending') && m.id !== 'espn-184959'
-          );
+        const cleaned = pruneActiveMatches([...merged, ...recentlyFinished], liveEspnIds);
+        const sorted = sortMatchesByProbability(cleaned);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
+        }
+        return sorted;
+      });
 
-          const updatedExistingPending = existingPending.map((p) => {
+      setValidationTop10((prev) => {
+        const completed = prev.filter(
+          (m) => m.userFeedback && m.userFeedback !== 'pending' && m.id !== 'espn-184959'
+        );
+
+        const existingPending = prev.filter(
+          (m) =>
+            (!m.userFeedback || m.userFeedback === 'pending') &&
+            m.id !== 'espn-184959' &&
+            !isMatchExpiredFromActiveFeed(m, nowMs, liveEspnIds)
+        );
+
+        const updatedExistingPending = existingPending
+          .map((p) => {
             const incoming = sortedIncoming.find((s) => s.id === p.id);
             if (incoming) {
               return {
                 ...incoming,
                 userFeedback: 'pending' as const,
-                aiPrediction: computeMatchPrediction(incoming, weights),
+                aiPrediction: computeMatchPrediction(incoming, activeWeights),
               };
             }
             return p;
+          })
+          .filter((p) => {
+            if (sortedIncoming.length === 0) return !isMatchExpiredFromActiveFeed(p, nowMs);
+            if (liveEspnIds.has(p.id) || p.isPostponed) return true;
+            // Drop orphan pending items absent from ESPN whose scheduled time already passed
+            const pTs = p.isoDate ? Date.parse(p.isoDate) : NaN;
+            return isNaN(pTs) || pTs > nowMs - 2 * 60 * 60 * 1000;
           });
 
-          const needed = Math.max(0, 5 - updatedExistingPending.length);
-          const newCandidates = sortedIncoming
-            .filter(
-              (m) =>
-                m.status !== 'finished' &&
-                m.id !== 'espn-184959' &&
-                !updatedExistingPending.some((e) => e.id === m.id) &&
-                !completed.some((c) => c.id === m.id)
-            )
-            .slice(0, needed)
-            .map((m) => ({
-              ...m,
-              userFeedback: 'pending' as const,
-              aiPrediction: computeMatchPrediction(m, weights),
-            }));
+        const needed = Math.max(0, 5 - updatedExistingPending.length);
+        const newCandidates = sortedIncoming
+          .filter(
+            (m) =>
+              m.status !== 'finished' &&
+              m.id !== 'espn-184959' &&
+              !updatedExistingPending.some((e) => e.id === m.id) &&
+              !completed.some((c) => c.id === m.id)
+          )
+          .slice(0, needed)
+          .map((m) => ({
+            ...m,
+            userFeedback: 'pending' as const,
+            aiPrediction: computeMatchPrediction(m, activeWeights),
+          }));
 
-          const combinedPending = [...updatedExistingPending, ...newCandidates].slice(0, 5);
-          const combined = [...combinedPending, ...completed];
-          if (typeof window !== 'undefined') {
-            localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
-          }
-          return combined;
-        });
-
-        if (force) {
-          showToast('Partidos actualizados con éxito desde ESPN.');
+        const combinedPending = [...updatedExistingPending, ...newCandidates].slice(0, 5);
+        const combined = [...combinedPending, ...completed];
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
         }
+        return combined;
+      });
+
+      if (force && incomingMatches.length > 0) {
+        showToast('Partidos actualizados con éxito desde ESPN.');
       }
 
-      if (incomingFinished.length > 0 && pushSettings.autoValidationEnabled) {
+      if (incomingFinished.length > 0 && pushSettingsRef.current.autoValidationEnabled !== false) {
         autoValidateWithResults(incomingFinished);
       }
 
       setIsRefreshing(false);
       return incomingFinished;
     },
-    [weights, pushSettings.autoValidationEnabled, autoValidateWithResults, showToast]
+    [autoValidateWithResults, showToast]
   );
 
   useEffect(() => {
@@ -1227,17 +1382,7 @@ export default function App() {
     }
   }, [matches, weights]);
 
-  const handleSyncTop5PendingWithLiveEspn = useCallback(async () => {
-    setValidationTop10((prev) => {
-      const completed = prev.filter((m) => m.userFeedback && m.userFeedback !== 'pending');
-      try {
-        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(completed));
-      } catch (e) { }
-      return completed;
-    });
-    await fetchLiveMatches(true);
-    showToast('Top 5 pendientes sincronizados con los partidos reales de hoy de ESPN.');
-  }, [fetchLiveMatches, showToast]);
+  // Deprecated manual repair helper kept unnecessary by automatic pruning; removed from UI.
 
   const [isValidatingNow, setIsValidatingNow] = useState(false);
 
@@ -1503,6 +1648,24 @@ export default function App() {
       fetchLiveMatches(false);
     }
   }, [countdownSeconds, fetchLiveMatches]);
+
+  // Automatic background resume sync when returning to the tab or regaining connection
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const triggerResumeSync = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') return;
+      if (Date.now() - lastEspnFetchMsRef.current >= 55 * 1000) {
+        fetchLiveMatches(false);
+        fetchOddsForCurrentMatches(false);
+      }
+    };
+    document.addEventListener('visibilitychange', triggerResumeSync);
+    window.addEventListener('online', triggerResumeSync);
+    return () => {
+      document.removeEventListener('visibilitychange', triggerResumeSync);
+      window.removeEventListener('online', triggerResumeSync);
+    };
+  }, [fetchLiveMatches, fetchOddsForCurrentMatches]);
 
   useEffect(() => {
     const initialTimer = setTimeout(() => {
@@ -1833,10 +1996,10 @@ export default function App() {
           return {
             ...m,
             userFeedback: feedback,
-            aiPrediction: computeMatchPrediction(m, restoredWeights),
+            aiPrediction: computeMatchPrediction(m, safeRestored),
           };
         });
-        const cleaned = cleanAndDeduplicateMatches(recomputed);
+        const cleaned = pruneActiveMatches(recomputed);
         const sorted = sortMatchesByProbability(cleaned);
         if (typeof window !== 'undefined') {
           localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
@@ -1850,7 +2013,7 @@ export default function App() {
           return {
             ...m,
             userFeedback: feedback,
-            aiPrediction: computeMatchPrediction(m, restoredWeights),
+            aiPrediction: computeMatchPrediction(m, safeRestored),
           };
         });
         const pending = recomputed.filter((m) => m.userFeedback === 'pending');
@@ -1932,8 +2095,7 @@ export default function App() {
 
   const top5EvaluatedMatches = useMemo(() => {
     const actionable = allEvaluatedSortedMatches.filter((m) => m.status !== 'finished');
-    const pool = actionable.length >= 5 ? actionable : allEvaluatedSortedMatches;
-    return pool.slice(0, 5);
+    return actionable.slice(0, 5);
   }, [allEvaluatedSortedMatches]);
 
   const completedMatchesCount = useMemo(() => {
@@ -2147,35 +2309,6 @@ export default function App() {
               </div>
             );
           })()}
-        {/* BOTÓN DE EMERGENCIA: SOLO PARA LIMPIAR DATOS VIEJOS DEL MÓVIL */}
-        {typeof window !== 'undefined' && (
-          <div className="fixed bottom-20 right-4 z-50">
-            <button
-              onClick={() => {
-                if (!confirmCleanCache) {
-                  setConfirmCleanCache(true);
-                  showToast('Pulsa 🆑 de nuevo en 4s para borrar caché de partidos y recargar.');
-                  setTimeout(() => setConfirmCleanCache(false), 4000);
-                  return;
-                }
-                localStorage.removeItem('acepredict_upcoming_matches_v2');
-                localStorage.removeItem('acepredict_top10_validation_v2');
-                localStorage.removeItem('acepredict_tracked_pending_v2');
-                location.reload();
-              }}
-              className={`text-white p-3 rounded-full shadow-lg border-2 border-white ${
-                confirmCleanCache ? 'bg-amber-600 scale-110' : 'bg-red-600 animate-bounce'
-              }`}
-              title={
-                confirmCleanCache
-                  ? 'Confirmar limpieza de partidos antiguos (tus pesos e historial se conservan)'
-                  : 'Limpiar datos fantasma'
-              }
-            >
-              {confirmCleanCache ? '✓' : '🆑'}
-            </button>
-          </div>
-        )}
         <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4">
           <SupervisedCalibrationBanner
             weights={weights}
@@ -2432,22 +2565,11 @@ export default function App() {
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  {validationSubFilter === 'pending' && (
-                    <button
-                      onClick={handleSyncTop5PendingWithLiveEspn}
-                      className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white shadow-xs transition flex items-center space-x-1"
-                      title="Cargar los 5 partidos reales más importantes de hoy de ESPN"
-                    >
-                      <RefreshCw className="w-3 h-3 text-emerald-400" />
-                      <span>Sincronizar Top 5 de hoy</span>
-                    </button>
-                  )}
-
                   <button
                     onClick={handleRunAutoValidationNow}
                     disabled={isValidatingNow}
                     className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition flex items-center space-x-1 disabled:opacity-50"
-                    title="Verificar resultados finales en ESPN y auto-validar"
+                    title="Auto-validación activa cada 60s; pulsa si deseas verificar resultados ahora mismo"
                   >
                     <Bot className={`w-3.5 h-3.5 ${isValidatingNow ? 'animate-spin' : ''}`} />
                     <span>{isValidatingNow ? 'Verificando...' : 'Auto-Validar ESPN'}</span>
@@ -2488,11 +2610,7 @@ export default function App() {
                 <input
                   type="password"
                   value={oddsApiKey}
-                  onChange={(e) => {
-                    const newVal = e.target.value;
-                    setOddsApiKey(newVal);
-                    saveOddsApiKey(newVal); // Guarda automáticamente
-                  }}
+                  onChange={(e) => handleOddsApiKeyChange(e.target.value, false)}
                   placeholder="Pega tu API Key aquí..."
                   className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 outline-none transition"
                 />
@@ -2502,7 +2620,7 @@ export default function App() {
                   className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition disabled:opacity-50 flex items-center gap-1"
                 >
                   {isLoadingOdds ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                  <span>Probar</span>
+                  <span>Actualizar</span>
                 </button>
               </div>
             </div>
@@ -2568,7 +2686,7 @@ export default function App() {
                           .catch(() => { });
                       }
                     }}
-                    onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
+                    onUpdateApiKey={(newKey) => handleOddsApiKeyChange(newKey, true)}
                     onRefreshOdds={() => fetchOddsForCurrentMatches(true)}
                     isLoading={isLoadingOdds}
                     topMatches={top5EvaluatedMatches}

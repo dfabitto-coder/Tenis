@@ -511,7 +511,7 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
                             </span>
                             {option.profileFailureReasons && option.profileFailureReasons.length > 0 && (
                               <span
-                                className="text-[9px] text-slate-400 font-mono mt-0.5 line-clamp-1"
+                                className="text-[9px] text-slate-400 font-mono mt-0.5 leading-tight"
                                 title={option.profileFailureReasons.join(' • ')}
                               >
                                 {option.profileFailureReasons[0]}
@@ -601,15 +601,19 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
                     <td className="py-3 px-3 text-right font-mono">
                       <span
                         className={`font-black text-xs sm:text-sm px-2 py-0.5 rounded ${
-                          isGreen
+                          comparison.oddsSource === 'model_approx'
+                            ? 'text-slate-400 font-medium'
+                            : isGreen
                             ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
                             : isYellow
                             ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
                             : 'text-slate-500'
                         }`}
+                        title={comparison.oddsSource === 'model_approx' ? 'Sin cuota de casa real para calcular ventaja' : undefined}
                       >
-                        {option.edge >= 0 ? '+' : ''}
-                        {option.edge.toFixed(1)}%
+                        {comparison.oddsSource === 'model_approx'
+                          ? '—'
+                          : `${option.edge >= 0 ? '+' : ''}${option.edge.toFixed(1)}%`}
                       </span>
                     </td>
 

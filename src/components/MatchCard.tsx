@@ -388,7 +388,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                         </span>
                         {effectiveOdds.bestOptionP1.profileFailureReasons && effectiveOdds.bestOptionP1.profileFailureReasons.length > 0 && (
                           <span
-                            className="text-[9px] text-slate-400 font-mono mt-0.5 max-w-[120px] truncate"
+                            className="text-[9px] text-slate-400 font-mono mt-0.5 leading-tight"
                             title={effectiveOdds.bestOptionP1.profileFailureReasons.join(' • ')}
                           >
                             {effectiveOdds.bestOptionP1.profileFailureReasons[0]}
@@ -403,9 +403,15 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                         <span className="font-bold text-slate-900 dark:text-white text-xs truncate">
                           Gana {player1.shortName || player1.name}
                         </span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                          Casa: {effectiveOdds.bestOptionP1.bookmaker}
-                        </span>
+                        {effectiveOdds.oddsSource === 'model_approx' ? (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            Ref. modelo
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                            Casa: {effectiveOdds.bestOptionP1.bookmaker}
+                          </span>
+                        )}
                         {effectiveOdds.bestOptionP1.isOutlierOdd && (
                           <span
                             className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
@@ -441,9 +447,11 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                       <div className="font-extrabold text-sm text-slate-900 dark:text-white">
                         @{effectiveOdds.bestOptionP1.odd.toFixed(2)}
                       </div>
-                      <div className="text-[9px] text-slate-400">
-                        Consenso @{effectiveOdds.bestOptionP1.consensusOdd.toFixed(2)}
-                      </div>
+                      {effectiveOdds.consensus.count > 0 && (
+                        <div className="text-[9px] text-slate-400">
+                          Consenso @{effectiveOdds.bestOptionP1.consensusOdd.toFixed(2)}
+                        </div>
+                      )}
                     </div>
 
                     {/* Probabilidad App vs Implícita */}
@@ -460,17 +468,23 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                     <div className="min-w-[62px]">
                       <span
                         className={`inline-block font-black text-xs px-1.5 py-0.5 rounded ${
-                          effectiveOdds.bestOptionP1.status === 'APOSTAR'
+                          effectiveOdds.oddsSource === 'model_approx'
+                            ? 'text-slate-400 font-medium'
+                            : effectiveOdds.bestOptionP1.status === 'APOSTAR'
                             ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
                             : effectiveOdds.bestOptionP1.status === 'DUDOSO'
                             ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
                             : 'text-slate-500'
                         }`}
+                        title={effectiveOdds.oddsSource === 'model_approx' ? 'Sin cuota de casa real para calcular ventaja de mercado' : undefined}
                       >
-                        {effectiveOdds.bestOptionP1.edge >= 0 ? '+' : ''}
-                        {effectiveOdds.bestOptionP1.edge.toFixed(1)}%
+                        {effectiveOdds.oddsSource === 'model_approx'
+                          ? '—'
+                          : `${effectiveOdds.bestOptionP1.edge >= 0 ? '+' : ''}${effectiveOdds.bestOptionP1.edge.toFixed(1)}%`}
                       </span>
-                      <div className="text-[9px] text-slate-400">Ventaja</div>
+                      <div className="text-[9px] text-slate-400">
+                        {effectiveOdds.oddsSource === 'model_approx' ? 'Sin casa' : 'Ventaja'}
+                      </div>
                     </div>
 
                     {/* Monto Kelly */}
@@ -529,7 +543,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                         </span>
                         {effectiveOdds.bestOptionP2.profileFailureReasons && effectiveOdds.bestOptionP2.profileFailureReasons.length > 0 && (
                           <span
-                            className="text-[9px] text-slate-400 font-mono mt-0.5 max-w-[120px] truncate"
+                            className="text-[9px] text-slate-400 font-mono mt-0.5 leading-tight"
                             title={effectiveOdds.bestOptionP2.profileFailureReasons.join(' • ')}
                           >
                             {effectiveOdds.bestOptionP2.profileFailureReasons[0]}
@@ -544,9 +558,15 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                         <span className="font-bold text-slate-900 dark:text-white text-xs truncate">
                           Gana {player2.shortName || player2.name}
                         </span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                          Casa: {effectiveOdds.bestOptionP2.bookmaker}
-                        </span>
+                        {effectiveOdds.oddsSource === 'model_approx' ? (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                            Ref. modelo
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-1.5 py-0.2 rounded font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                            Casa: {effectiveOdds.bestOptionP2.bookmaker}
+                          </span>
+                        )}
                         {effectiveOdds.bestOptionP2.isOutlierOdd && (
                           <span
                             className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
@@ -582,9 +602,11 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                       <div className="font-extrabold text-sm text-slate-900 dark:text-white">
                         @{effectiveOdds.bestOptionP2.odd.toFixed(2)}
                       </div>
-                      <div className="text-[9px] text-slate-400">
-                        Consenso @{effectiveOdds.bestOptionP2.consensusOdd.toFixed(2)}
-                      </div>
+                      {effectiveOdds.consensus.count > 0 && (
+                        <div className="text-[9px] text-slate-400">
+                          Consenso @{effectiveOdds.bestOptionP2.consensusOdd.toFixed(2)}
+                        </div>
+                      )}
                     </div>
 
                     {/* Probabilidad App vs Implícita */}
@@ -601,17 +623,23 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                     <div className="min-w-[62px]">
                       <span
                         className={`inline-block font-black text-xs px-1.5 py-0.5 rounded ${
-                          effectiveOdds.bestOptionP2.status === 'APOSTAR'
+                          effectiveOdds.oddsSource === 'model_approx'
+                            ? 'text-slate-400 font-medium'
+                            : effectiveOdds.bestOptionP2.status === 'APOSTAR'
                             ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
                             : effectiveOdds.bestOptionP2.status === 'DUDOSO'
                             ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
                             : 'text-slate-500'
                         }`}
+                        title={effectiveOdds.oddsSource === 'model_approx' ? 'Sin cuota de casa real para calcular ventaja de mercado' : undefined}
                       >
-                        {effectiveOdds.bestOptionP2.edge >= 0 ? '+' : ''}
-                        {effectiveOdds.bestOptionP2.edge.toFixed(1)}%
+                        {effectiveOdds.oddsSource === 'model_approx'
+                          ? '—'
+                          : `${effectiveOdds.bestOptionP2.edge >= 0 ? '+' : ''}${effectiveOdds.bestOptionP2.edge.toFixed(1)}%`}
                       </span>
-                      <div className="text-[9px] text-slate-400">Ventaja</div>
+                      <div className="text-[9px] text-slate-400">
+                        {effectiveOdds.oddsSource === 'model_approx' ? 'Sin casa' : 'Ventaja'}
+                      </div>
                     </div>
 
                     {/* Monto Kelly */}
