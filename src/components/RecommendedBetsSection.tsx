@@ -189,32 +189,42 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
       </div>
 
       {/* Real Data Provenance Transparency Notice & Quota Monitor (500 req/month) */}
-      <div className={`p-2.5 rounded-xl border mb-3.5 text-xs flex items-center justify-between gap-2 flex-wrap ${
-        apiKey
-          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
-          : 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
-      }`}>
-        <div className="flex items-center space-x-2">
-          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${apiKey ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-          <span className="font-semibold">
-            {apiKey
-              ? `The Odds API En Vivo: Conexión real con múltiples casas (Pinnacle, Bet365, DraftKings, FanDuel...). ${
-                  comparisons[0]?.requestsRemaining !== undefined && comparisons[0]?.requestsRemaining !== null
-                    ? `Cuota: ${comparisons[0].requestsRemaining} peticiones restantes / 500 mensuales.`
-                    : 'Protección de cuota activa.'
-                } Caché inteligente de 25 min para evitar consumo innecesario.`
-              : 'Consenso Multicasa Real: Calculando el promedio de mercado y la mejor cuota disponible. Para sincronizar con The Odds API (500 peticiones/mes gratuitas), ingresa tu clave API.'}
-          </span>
-        </div>
-        {!apiKey && (
-          <button
-            onClick={() => setShowConfig(true)}
-            className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 transition"
-          >
-            Conectar API Gratuita
-          </button>
-        )}
-      </div>
+      {(() => {
+        const hasLiveApi = comparisons.some((c) => c.isLiveApi);
+        const hasFallbackExternal = comparisons.some(
+          (c) => c.oddsSource === 'fallback_1' || c.oddsSource === 'fallback_2'
+        );
+        return (
+          <div className={`p-2.5 rounded-xl border mb-3.5 text-xs flex items-center justify-between gap-2 flex-wrap ${
+            hasLiveApi
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
+              : 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+          }`}>
+            <div className="flex items-center space-x-2">
+              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${hasLiveApi ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+              <span className="font-semibold">
+                {hasLiveApi
+                  ? `The Odds API En Vivo: Conexión real con múltiples casas (Pinnacle, Bet365, DraftKings, FanDuel...). ${
+                      comparisons[0]?.requestsRemaining !== undefined && comparisons[0]?.requestsRemaining !== null
+                        ? `Cuota: ${comparisons[0].requestsRemaining} peticiones restantes / 500 mensuales.`
+                        : 'Protección de cuota activa.'
+                    } Caché inteligente de 25 min para evitar consumo innecesario.`
+                  : hasFallbackExternal
+                  ? 'Respaldo de Cuotas Activo: The Odds API no devolvió cuotas reales; usando fuentes de respaldo gratuitas (Polymarket / Bet Better) y cuota estimada donde no hay cobertura.'
+                  : 'Cuota estimada del modelo activa: The Odds API sin cuota o sin eventos disponibles. Mostrando cuotas aproximadas (1 / probabilidad con margen 5%).'}
+              </span>
+            </div>
+            {!apiKey && (
+              <button
+                onClick={() => setShowConfig(true)}
+                className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0 transition"
+              >
+                Conectar API Gratuita
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Configuration drawer */}
       {showConfig && (
@@ -535,14 +545,22 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
                         <span className="font-extrabold text-sm text-slate-900 dark:text-white">
                           @{option.odd.toFixed(2)}
                         </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-                          {option.bookmaker}
-                        </span>
+                        {comparison.oddsSource === 'model_approx' ? (
+                          <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-amber-100/80 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                            cuota estimada
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
+                            {option.bookmaker}
+                          </span>
+                        )}
                       </div>
-                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                        Consenso: @{option.consensusOdd?.toFixed(2) || comparison.consensus?.p1.toFixed(2) || '—'}
-                      </div>
-                      {option.pinnacleFairOdd && (
+                      {comparison.consensus.count > 0 && (
+                        <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                          Consenso: @{option.consensusOdd?.toFixed(2) || comparison.consensus?.p1.toFixed(2) || '—'}
+                        </div>
+                      )}
+                      {option.pinnacleFairOdd > 0 && (
                         <div className="text-[10px] font-mono mt-0.5 flex items-center space-x-1">
                           <span className="text-slate-400">Pinnacle Justa:</span>
                           <span className="font-bold text-indigo-600 dark:text-indigo-400">
@@ -625,9 +643,11 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
       {/* Footer Details: Odds Source & Refresh */}
       <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 gap-2">
         <div className="flex items-center space-x-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          <span className={`w-2 h-2 rounded-full shrink-0 ${comparisons.some((c) => c.isLiveApi) ? 'bg-emerald-500' : 'bg-amber-500'}`} />
           <span>
-            Cuotas de <strong>Bet365</strong> y <strong>Pinnacle</strong> sincronizadas para ambos jugadores.
+            {comparisons.some((c) => c.isLiveApi)
+              ? <>Cuotas de <strong>Bet365</strong> y <strong>Pinnacle</strong> sincronizadas para ambos jugadores.</>
+              : <>Cascada de respaldo activa (<strong>Polymarket</strong> / <strong>Bet Better</strong> / <strong>cuota estimada</strong>) mientras The Odds API no tenga cuotas.</>}
           </span>
         </div>
 

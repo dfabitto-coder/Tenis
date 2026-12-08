@@ -4,6 +4,20 @@
  */
 
 import { TennisMatch } from '../types/tennis';
+import {
+  OddsSource,
+  DEFAULT_APPROX_MARGIN,
+  GetOddsWithFallbackOptions,
+  FallbackMatchEvent,
+  computeModelApproxOdds,
+  fetchFallback1PolymarketOdds,
+  fetchFallback2BetBetterOdds,
+  extractBookmakersFromFallbackEvents,
+  getOddsWithFallback,
+} from './oddsFallbackService.js';
+
+export type { OddsSource };
+export { computeModelApproxOdds, getOddsWithFallback };
 
 export type BetStatus = 'APOSTAR' | 'DUDOSO' | 'NO_APOSTAR';
 
@@ -195,6 +209,7 @@ export interface MatchOddsComparison {
   bestOptionP2: PlayerBetOption;
   recommendedPick: PlayerBetOption | null;
   isLiveApi: boolean;
+  oddsSource?: OddsSource;
   sourceLabel: string;
   updatedAt: string;
   requestsRemaining?: number | null;
@@ -470,18 +485,19 @@ export function getOrCreateMatchOdds(
   }
   const isP1Favored = match.aiPrediction.predictedWinnerId === match.player1.id;
   const p1Prob = isP1Favored ? match.aiPrediction.winProbability : 100 - match.aiPrediction.winProbability;
-  
-  // Pasamos false explícitamente para indicar que son datos sintéticos
-  const fallback = generateDeterministicMarketOdds(p1Prob, match.id);
+  const approx = computeModelApproxOdds(p1Prob, DEFAULT_APPROX_MARGIN);
+
   return buildMatchOddsComparison(
     match,
-    fallback.bookmakers,
-    false, // isLiveApi = false
-    '⚠️ Estimado (API Agotada)',
+    [{ key: 'model_approx', name: 'Cuota estimada', p1: approx.p1Odd, p2: approx.p2Odd }],
+    false,
+    'Cuota estimada del modelo',
     bankroll,
     undefined,
     riskSettings,
-    semaphoreThresholds
+    semaphoreThresholds,
+    undefined,
+    'model_approx'
   );
 }
 
@@ -503,11 +519,13 @@ export function buildMatchOddsComparison(
   quotaInfo?: { remaining: number | null; used: number | null },
   riskSettings?: RiskProfileSettings,
   semaphoreThresholds?: SemaphoreThresholds,
-  blockedReason?: string
+  blockedReason?: string,
+  oddsSource?: OddsSource
 ): MatchOddsComparison {
-  
-  // [FIX] SI NO HAY DATOS REALES, DEVOLVEMOS UN OBJETO VACÍO/SIN VALOR PARA NO ENGAÑAR
-  if (!isLiveApi) {
+  const effectiveSource: OddsSource = oddsSource || (isLiveApi ? 'the_odds_api' : 'model_approx');
+
+  // [FIX] Si no hay datos reales NI bookmakers de fallback/estimación, devolvemos estructura vacía
+  if (!isLiveApi && availableBookmakers.length === 0) {
     const isP1Favored = match.aiPrediction.predictedWinnerId === match.player1.id;
     const p1AppProb = isP1Favored ? match.aiPrediction.winProbability : Math.round((100 - match.aiPrediction.winProbability) * 10) / 10;
     const p2AppProb = Math.round((100 - p1AppProb) * 10) / 10;
@@ -544,7 +562,109 @@ export function buildMatchOddsComparison(
       },
       recommendedPick: null,
       isLiveApi: false,
+      oddsSource: effectiveSource,
       sourceLabel: blockedReason || sourceLabel || 'Sin cuotas activas en The Odds API',
+      updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      requestsRemaining: quotaInfo?.remaining ?? null,
+      requestsUsed: quotaInfo?.used ?? null,
+      blockedReason,
+    };
+  }
+
+  // Modo Fallback (Polymarket / Bet Better) o Cuota Estimada del Modelo (model_approx):
+  // Muestra cuotas decimales utilizables sin activar señales verdes reales ni alertas Telegram.
+  if (!isLiveApi && availableBookmakers.length > 0) {
+    const isP1Favored = match.aiPrediction.predictedWinnerId === match.player1.id;
+    const p1AppProb = isP1Favored ? match.aiPrediction.winProbability : Math.round((100 - match.aiPrediction.winProbability) * 10) / 10;
+    const p2AppProb = Math.round((100 - p1AppProb) * 10) / 10;
+
+    const p1Avg = Math.round((availableBookmakers.reduce((s, b) => s + b.p1, 0) / availableBookmakers.length) * 100) / 100;
+    const p2Avg = Math.round((availableBookmakers.reduce((s, b) => s + b.p2, 0) / availableBookmakers.length) * 100) / 100;
+    const p1Implied = p1Avg > 1.01 ? Math.round((1 / p1Avg) * 1000) / 10 : 0;
+    const p2Implied = p2Avg > 1.01 ? Math.round((1 / p2Avg) * 1000) / 10 : 0;
+    const p1Edge = calculateEdge(p1AppProb, p1Avg);
+    const p2Edge = calculateEdge(p2AppProb, p2Avg);
+    const labelBookie = availableBookmakers[0].name;
+    const reason =
+      effectiveSource === 'model_approx'
+        ? 'Cuota estimada del modelo (sin casa real)'
+        : 'Fuente de respaldo externa (sin consenso multicasa)';
+
+    const bestOptionP1: PlayerBetOption = {
+      playerName: match.player1.name,
+      opponentName: match.player2.name,
+      appProb: p1AppProb,
+      bookmaker: labelBookie,
+      odd: p1Avg,
+      consensusOdd: p1Avg,
+      impliedProb: p1Implied,
+      edge: p1Edge,
+      status: 'NO_APOSTAR',
+      kellyStakeUnits: 0,
+      kellyStakePercent: 0,
+      satisfiesActiveProfile: false,
+      profileFailureReasons: [reason],
+      pinnacleFairOdd: 0,
+      pinnacleEdge: 0,
+      beatsPinnacleFair: false,
+      isDoubleSignal: false,
+    };
+
+    const bestOptionP2: PlayerBetOption = {
+      playerName: match.player2.name,
+      opponentName: match.player1.name,
+      appProb: p2AppProb,
+      bookmaker: labelBookie,
+      odd: p2Avg,
+      consensusOdd: p2Avg,
+      impliedProb: p2Implied,
+      edge: p2Edge,
+      status: 'NO_APOSTAR',
+      kellyStakeUnits: 0,
+      kellyStakePercent: 0,
+      satisfiesActiveProfile: false,
+      profileFailureReasons: [reason],
+      pinnacleFairOdd: 0,
+      pinnacleEdge: 0,
+      beatsPinnacleFair: false,
+      isDoubleSignal: false,
+    };
+
+    return {
+      matchId: match.id,
+      tournament: match.tournament,
+      player1Name: match.player1.name,
+      player2Name: match.player2.name,
+      availableBookmakers: effectiveSource === 'model_approx' ? [] : availableBookmakers,
+      consensus: {
+        p1: p1Avg,
+        p2: p2Avg,
+        count: effectiveSource === 'model_approx' ? 0 : availableBookmakers.length,
+        impliedProbP1: p1Implied,
+        impliedProbP2: p2Implied,
+      },
+      pinnacle: { p1: 0, p2: 0 },
+      bet365: { p1: 0, p2: 0 },
+      pinnacleBenchmark: {
+        hasPinnacle: false,
+        pinnacleP1: 0,
+        pinnacleP2: 0,
+        pinnacleVigPercent: 0,
+        fairOddP1: 0,
+        fairOddP2: 0,
+        fairProbP1: 0,
+        fairProbP2: 0,
+        beatPinnacleP1: false,
+        beatPinnacleP2: false,
+        pinnacleEdgeP1: 0,
+        pinnacleEdgeP2: 0,
+      },
+      bestOptionP1,
+      bestOptionP2,
+      recommendedPick: p1Edge >= p2Edge ? bestOptionP1 : bestOptionP2,
+      isLiveApi: false,
+      oddsSource: effectiveSource,
+      sourceLabel,
       updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       requestsRemaining: quotaInfo?.remaining ?? null,
       requestsUsed: quotaInfo?.used ?? null,
@@ -719,7 +839,9 @@ export function buildMatchOddsComparison(
     pinnacle: { p1: pinQuote.p1, p2: pinQuote.p2 },
     bet365: { p1: b365Quote.p1, p2: b365Quote.p2 },
     pinnacleBenchmark, bestOptionP1, bestOptionP2, recommendedPick,
-    isLiveApi: true, sourceLabel,
+    isLiveApi: true,
+    oddsSource: 'the_odds_api',
+    sourceLabel,
     updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     requestsRemaining: quotaInfo?.remaining ?? null, requestsUsed: quotaInfo?.used ?? null,
   };
@@ -740,19 +862,40 @@ export async function getOddsForMatches(
   riskSettings?: RiskProfileSettings,
   semaphoreThresholds?: SemaphoreThresholds
 ): Promise<Map<string, MatchOddsComparison>> {
+  return resolveOddsWithFallbackCascade(matches, {
+    bankroll,
+    forceRefresh,
+    riskSettings,
+    semaphoreThresholds,
+  });
+}
+
+export async function resolveOddsWithFallbackCascade(
+  matches: TennisMatch[],
+  options: GetOddsWithFallbackOptions = {}
+): Promise<Map<string, MatchOddsComparison>> {
+  const bankroll = options.bankroll ?? DEFAULT_BANKROLL;
+  const forceRefresh = options.forceRefresh ?? false;
+  const riskSettings = options.riskSettings;
+  const semaphoreThresholds = options.semaphoreThresholds;
+  const approxMargin = options.approxMargin ?? DEFAULT_APPROX_MARGIN;
+
   const now = Date.now();
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
   const currentSemaphore = semaphoreThresholds || (typeof window !== 'undefined' ? loadSemaphoreThresholds() : DEFAULT_SEMAPHORE_THRESHOLDS);
-  const userApiKey = getSavedOddsApiKey();
+  const userApiKey = options.apiKey !== undefined ? options.apiKey : getSavedOddsApiKey();
   const settingsKey = JSON.stringify({
     r: currentRisk,
     s: currentSemaphore,
     b: bankroll,
     k: userApiKey.slice(0, 8),
+    m: approxMargin,
   });
 
   if (
     !forceRefresh &&
+    !options.skipPrimaryFetch &&
+    !options.primaryEvents &&
     oddsMemoryCache.data.size > 0 &&
     now - oddsMemoryCache.timestamp < CLIENT_CACHE_TTL_MS &&
     oddsMemoryCache.cacheKey === settingsKey &&
@@ -766,7 +909,7 @@ export async function getOddsForMatches(
   let cachedQuota: { remaining: number | null; used: number | null } | undefined;
   let cachedBlockedReason: string | undefined;
 
-  if (!forceRefresh) {
+  if (!forceRefresh && !options.skipPrimaryFetch && !options.primaryEvents && typeof localStorage !== 'undefined') {
     try {
       const stored = localStorage.getItem(ODDS_CACHE_STORAGE_KEY);
       if (stored) {
@@ -781,11 +924,11 @@ export async function getOddsForMatches(
     } catch { }
   }
 
-  let externalEvents: any[] = cachedEvents;
-  let quotaInfo = cachedQuota;
-  let blockedReason = cachedBlockedReason;
+  let externalEvents: any[] = options.primaryEvents ?? cachedEvents;
+  let quotaInfo = options.primaryQuota ?? cachedQuota;
+  let blockedReason = options.primaryBlockedReason ?? cachedBlockedReason;
 
-  if (!hasClientCacheHit && userApiKey) {
+  if (!options.skipPrimaryFetch && !options.primaryEvents && !hasClientCacheHit && userApiKey) {
     let backendResponded = false;
     try {
       const params = new URLSearchParams();
@@ -809,18 +952,20 @@ export async function getOddsForMatches(
                 ? parseInt(String(data.requestsUsed), 10)
                 : null,
           };
-          try {
-            localStorage.setItem(
-              ODDS_CACHE_STORAGE_KEY,
-              JSON.stringify({
-                timestamp: now,
-                apiKeyTag: userApiKey.slice(0, 8),
-                events: externalEvents,
-                quota: quotaInfo,
-                blockedReason,
-              })
-            );
-          } catch { }
+          if (typeof localStorage !== 'undefined') {
+            try {
+              localStorage.setItem(
+                ODDS_CACHE_STORAGE_KEY,
+                JSON.stringify({
+                  timestamp: now,
+                  apiKeyTag: userApiKey.slice(0, 8),
+                  events: externalEvents,
+                  quota: quotaInfo,
+                  blockedReason,
+                })
+              );
+            } catch { }
+          }
         }
       }
     } catch { }
@@ -878,23 +1023,29 @@ export async function getOddsForMatches(
         externalEvents = events;
         quotaInfo = { remaining, used };
         blockedReason = directBlocked;
-        try {
-          localStorage.setItem(
-            ODDS_CACHE_STORAGE_KEY,
-            JSON.stringify({
-              timestamp: now,
-              apiKeyTag: userApiKey.slice(0, 8),
-              events: externalEvents,
-              quota: quotaInfo,
-              blockedReason,
-            })
-          );
-        } catch { }
+        if (typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem(
+              ODDS_CACHE_STORAGE_KEY,
+              JSON.stringify({
+                timestamp: now,
+                apiKeyTag: userApiKey.slice(0, 8),
+                events: externalEvents,
+                quota: quotaInfo,
+                blockedReason,
+              })
+            );
+          } catch { }
+        }
       } catch { }
     }
+  } else if (!userApiKey && !options.primaryBlockedReason) {
+    blockedReason = 'Sin API Key de The Odds API configurada';
   }
 
+  // Pass 1: Match against The Odds API
   const result = new Map<string, MatchOddsComparison>();
+  const unmatchedForFallback1: TennisMatch[] = [];
 
   for (const match of matches) {
     const p1Name = match.player1.name;
@@ -927,24 +1078,106 @@ export async function getOddsForMatches(
       }
     }
 
-    const isLive = availableBookmakers.length > 0;
-    const bookiesToUse = isLive
-      ? availableBookmakers
-      : generateDeterministicMarketOdds(
-          match.aiPrediction.predictedWinnerId === match.player1.id ? match.aiPrediction.winProbability : 100 - match.aiPrediction.winProbability,
-          match.id
-        ).bookmakers;
-
-    const sourceLabel = isLive
-      ? `The Odds API (${bookiesToUse.length} casas)`
-      : (blockedReason || 'Sin cuotas activas en The Odds API');
-
-    const comparison = buildMatchOddsComparison(
-      match, bookiesToUse, isLive, sourceLabel, bankroll, quotaInfo, currentRisk, currentSemaphore, blockedReason
-    );
-    result.set(match.id, comparison);
+    if (availableBookmakers.length > 0) {
+      const comparison = buildMatchOddsComparison(
+        match,
+        availableBookmakers,
+        true,
+        `The Odds API (${availableBookmakers.length} casas)`,
+        bankroll,
+        quotaInfo,
+        currentRisk,
+        currentSemaphore,
+        blockedReason,
+        'the_odds_api'
+      );
+      result.set(match.id, comparison);
+    } else {
+      unmatchedForFallback1.push(match);
+    }
   }
 
-  oddsMemoryCache = { timestamp: now, data: result, quotaInfo, blockedReason, cacheKey: settingsKey };
+  // Pass 2: Fallback 1 (Polymarket Gamma API) for unmatched matches
+  const unmatchedForFallback2: TennisMatch[] = [];
+  if (unmatchedForFallback1.length > 0) {
+    const fb1Events: FallbackMatchEvent[] = await fetchFallback1PolymarketOdds(forceRefresh).catch(() => []);
+    for (const match of unmatchedForFallback1) {
+      const fb1Bookies = extractBookmakersFromFallbackEvents(match, fb1Events);
+      if (fb1Bookies.length > 0) {
+        result.set(
+          match.id,
+          buildMatchOddsComparison(
+            match,
+            fb1Bookies,
+            false,
+            'Polymarket (Respaldo)',
+            bankroll,
+            quotaInfo,
+            currentRisk,
+            currentSemaphore,
+            blockedReason,
+            'fallback_1'
+          )
+        );
+      } else {
+        unmatchedForFallback2.push(match);
+      }
+    }
+  }
+
+  // Pass 3: Fallback 2 (Bet Better Open Model API) for remaining matches
+  const unmatchedForModelApprox: TennisMatch[] = [];
+  if (unmatchedForFallback2.length > 0) {
+    const fb2Events: FallbackMatchEvent[] = await fetchFallback2BetBetterOdds(forceRefresh).catch(() => []);
+    for (const match of unmatchedForFallback2) {
+      const fb2Bookies = extractBookmakersFromFallbackEvents(match, fb2Events);
+      if (fb2Bookies.length > 0) {
+        result.set(
+          match.id,
+          buildMatchOddsComparison(
+            match,
+            fb2Bookies,
+            false,
+            'Bet Better (Respaldo)',
+            bankroll,
+            quotaInfo,
+            currentRisk,
+            currentSemaphore,
+            blockedReason,
+            'fallback_2'
+          )
+        );
+      } else {
+        unmatchedForModelApprox.push(match);
+      }
+    }
+  }
+
+  // Pass 4: Internal model_approx (1 / winProbability with margin) so every match remains operable
+  for (const match of unmatchedForModelApprox) {
+    const isP1Favored = match.aiPrediction.predictedWinnerId === match.player1.id;
+    const p1Prob = isP1Favored ? match.aiPrediction.winProbability : 100 - match.aiPrediction.winProbability;
+    const approx = computeModelApproxOdds(p1Prob, approxMargin);
+
+    result.set(
+      match.id,
+      buildMatchOddsComparison(
+        match,
+        [{ key: 'model_approx', name: 'Cuota estimada', p1: approx.p1Odd, p2: approx.p2Odd }],
+        false,
+        'Cuota estimada del modelo',
+        bankroll,
+        quotaInfo,
+        currentRisk,
+        currentSemaphore,
+        blockedReason,
+        'model_approx'
+      )
+    );
+  }
+
+  if (!options.skipPrimaryFetch && !options.primaryEvents) {
+    oddsMemoryCache = { timestamp: now, data: result, quotaInfo, blockedReason, cacheKey: settingsKey };
+  }
   return result;
 }

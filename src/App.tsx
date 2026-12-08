@@ -296,10 +296,6 @@ export default function App() {
     }
 
     const currentApiKey = oddsApiKeyRef.current;
-    if (!currentApiKey || currentApiKey.trim() === '') {
-      if (force) showToast('⚠️ Por favor, introduce una API Key válida de The Odds API primero.');
-      return;
-    }
 
     setIsLoadingOdds(true);
     try {
@@ -311,16 +307,28 @@ export default function App() {
         semaphoreThresholds
       );
 
-      const firstEntry = results.values().next().value;
-      const hasRealOdds = Array.from(results.values()).some((odd) => odd.isLiveApi);
+      const values = Array.from(results.values());
+      const firstEntry = values[0];
+      const hasRealOdds = values.some((odd) => odd.isLiveApi);
+      const hasExternalFallback = values.some(
+        (odd) => odd.oddsSource === 'fallback_1' || odd.oddsSource === 'fallback_2'
+      );
 
       if (force) {
-        if (firstEntry?.blockedReason) {
-          showToast(`⚠️ ${firstEntry.blockedReason}`);
-        } else if (!hasRealOdds) {
-          showToast('⚠️ La API respondió, pero no devolvió cuotas activas para estos partidos.');
-        } else {
+        if (!currentApiKey || currentApiKey.trim() === '') {
+          showToast(
+            hasExternalFallback
+              ? 'ℹ️ Sin API Key de The Odds API: usando respaldo externo + cuota estimada.'
+              : 'ℹ️ Sin API Key de The Odds API: mostrando cuota estimada del modelo.'
+          );
+        } else if (hasRealOdds) {
           showToast('✅ Cuotas reales actualizadas correctamente!');
+        } else if (firstEntry?.blockedReason) {
+          showToast(`⚠️ ${firstEntry.blockedReason} Usando respaldo.`);
+        } else if (hasExternalFallback) {
+          showToast('ℹ️ The Odds API sin partidos activos: usando respaldo externo + cuota estimada.');
+        } else {
+          showToast('ℹ️ The Odds API sin cuotas activas: mostrando cuota estimada del modelo.');
         }
       }
 
@@ -2516,59 +2524,61 @@ export default function App() {
             )}
           </div>
 
-          {/* SOLO MOSTRAR APUESTAS SI HAY DATOS REALES (isLiveApi = true) */}
           {(filterCategory === 'pending' || filterCategory === 'all' || filterCategory === 'top5') && (
             (() => {
-              // Verificamos si ALGUNA de las odds en el mapa es real antes de mostrar la sección
-              const hasRealOdds = Array.from(oddsMap.values()).some((odd) => odd.isLiveApi);
+              const values = Array.from(oddsMap.values());
+              const hasRealOdds = values.some((odd) => odd.isLiveApi);
+              const hasExternalFallback = values.some(
+                (odd) => odd.oddsSource === 'fallback_1' || odd.oddsSource === 'fallback_2'
+              );
+              const firstEntry = values[0];
+              const rem = firstEntry?.requestsRemaining;
+              const bannerMessage = firstEntry?.blockedReason
+                ? firstEntry.blockedReason
+                : rem === 0
+                  ? 'The Odds API agotada hasta el día 1 del próximo mes.'
+                  : 'The Odds API sin cuotas activas para estos partidos en este momento.';
 
-              if (!hasRealOdds && oddsMap.size > 0) {
-                const firstEntry = oddsMap.values().next().value;
-                const rem = firstEntry?.requestsRemaining;
-                const bannerMessage = firstEntry?.blockedReason
-                  ? firstEntry.blockedReason
-                  : rem === 0
-                    ? 'La API de cuotas está agotada hasta el día 1 del próximo mes.'
-                    : 'No hay cuotas activas en The Odds API para estos partidos en este momento.';
-
-                return (
-                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 mb-3 text-center">
-                    <Clock className="w-8 h-8 mx-auto text-amber-500 mb-2" />
-                    <h3 className="text-sm font-bold text-amber-800 dark:text-amber-200">
-                      Esperando Cuotas Reales
-                    </h3>
-                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                      {bannerMessage} Mostrando solo predicciones del modelo sin análisis de valor ni apuestas recomendadas.
-                    </p>
-                  </div>
-                );
-              }
-
-              // Si hay odds reales (o el mapa está vacío y cargando), mostramos la sección normal
               return (
-                <RecommendedBetsSection
-                  oddsMap={oddsMap}
-                  bankroll={bankroll}
-                  apiKey={oddsApiKey}
-                  onUpdateBankroll={(newBank) => {
-                    setBankroll(newBank);
-                    const email = getSavedSyncKey();
-                    if (email) {
-                      (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
-                        .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
-                        .catch(() => { });
-                    }
-                  }}
-                  onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
-                  onRefreshOdds={() => fetchOddsForCurrentMatches(true)}
-                  isLoading={isLoadingOdds}
-                  topMatches={top5EvaluatedMatches}
-                  statusFilter={oddsStatusFilter}
-                  onStatusFilterChange={(f) => setOddsStatusFilter(f)}
-                  riskSettings={riskSettings}
-                  semaphoreThresholds={semaphoreThresholds}
-                  title=" Apuestas Recomendadas (Top 5)"
-                />
+                <>
+                  {!hasRealOdds && oddsMap.size > 0 && (
+                    <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-3 flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 text-left">
+                        <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+                        <p className="text-xs text-amber-800 dark:text-amber-200">
+                          <strong>Modo Respaldo Activo:</strong> {bannerMessage}{' '}
+                          {hasExternalFallback
+                            ? 'Mostrando cuotas de respaldo externas y cuotas estimadas del modelo.'
+                            : 'Mostrando cuotas estimadas del modelo (1 / probabilidad).'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <RecommendedBetsSection
+                    oddsMap={oddsMap}
+                    bankroll={bankroll}
+                    apiKey={oddsApiKey}
+                    onUpdateBankroll={(newBank) => {
+                      setBankroll(newBank);
+                      const email = getSavedSyncKey();
+                      if (email) {
+                        (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, undefined, pushSettingsRef.current, shadowBetsRef.current)
+                          .then(() => showToast(`✅ Banca ($${newBank}) guardada en Upstash`))
+                          .catch(() => { });
+                      }
+                    }}
+                    onUpdateApiKey={(newKey) => setOddsApiKey(newKey)}
+                    onRefreshOdds={() => fetchOddsForCurrentMatches(true)}
+                    isLoading={isLoadingOdds}
+                    topMatches={top5EvaluatedMatches}
+                    statusFilter={oddsStatusFilter}
+                    onStatusFilterChange={(f) => setOddsStatusFilter(f)}
+                    riskSettings={riskSettings}
+                    semaphoreThresholds={semaphoreThresholds}
+                    title="🎯 Apuestas Recomendadas (Top 5)"
+                  />
+                </>
               );
             })()
           )}

@@ -287,24 +287,34 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                 <span className="font-extrabold text-slate-800 dark:text-slate-200">
                   Cuotas de Mercado & Semáforo de Valor
                 </span>
-                {effectiveOdds.isLiveApi ? (
+                {effectiveOdds.isLiveApi || effectiveOdds.oddsSource === 'the_odds_api' ? (
                   <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                     En Vivo (The Odds API)
                   </span>
+                ) : effectiveOdds.oddsSource === 'fallback_1' ? (
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                    Respaldo (Polymarket)
+                  </span>
+                ) : effectiveOdds.oddsSource === 'fallback_2' ? (
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                    Respaldo (Bet Better)
+                  </span>
                 ) : (
-                  <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                    Consenso
+                  <span className="text-[9px] font-medium px-1.5 py-0.2 rounded bg-amber-100/80 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                    cuota estimada
                   </span>
                 )}
               </div>
 
               {/* Promedio del Consenso de Casas */}
               <div className="flex items-center space-x-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                <span>Promedio Consenso:</span>
+                <span>{effectiveOdds.oddsSource === 'model_approx' ? 'Modelo:' : 'Promedio Consenso:'}</span>
                 <span className="font-bold text-slate-700 dark:text-slate-300">
                   @{effectiveOdds.consensus.p1.toFixed(2)} / @{effectiveOdds.consensus.p2.toFixed(2)}
                 </span>
-                <span className="text-[9px] text-slate-400">({effectiveOdds.consensus.count} casas)</span>
+                {effectiveOdds.consensus.count > 0 && (
+                  <span className="text-[9px] text-slate-400">({effectiveOdds.consensus.count} casas)</span>
+                )}
               </div>
             </div>
 
@@ -416,7 +426,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                           </span>
                         )}
                       </div>
-                      {effectiveOdds.pinnacleBenchmark && (
+                      {effectiveOdds.pinnacleBenchmark?.hasPinnacle && (
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                           Pinnacle Justa: @{effectiveOdds.pinnacleBenchmark.fairOddP1.toFixed(2)} ({effectiveOdds.pinnacleBenchmark.fairProbP1}%)
                         </div>
@@ -557,7 +567,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                           </span>
                         )}
                       </div>
-                      {effectiveOdds.pinnacleBenchmark && (
+                      {effectiveOdds.pinnacleBenchmark?.hasPinnacle && (
                         <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                           Pinnacle Justa: @{effectiveOdds.pinnacleBenchmark.fairOddP2.toFixed(2)} ({effectiveOdds.pinnacleBenchmark.fairProbP2}%)
                         </div>
@@ -633,7 +643,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
             </div>
 
             {/* Benchmark Sharp Pinnacle (Cuota Justa Desmargenada) */}
-            {effectiveOdds.pinnacleBenchmark && (
+            {effectiveOdds.pinnacleBenchmark?.hasPinnacle && (
               <div className="px-2.5 py-2 bg-indigo-50/70 dark:bg-indigo-950/40 border-t border-slate-200/70 dark:border-slate-800 text-[10px] flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex items-center space-x-1.5 flex-wrap">
                   <span className="font-extrabold text-indigo-900 dark:text-indigo-200 flex items-center gap-1">
