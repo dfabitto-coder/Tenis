@@ -6,6 +6,7 @@ import {
   saveProfileToUpstash,
   normalizeSyncKey,
 } from '../../../src/services/upstashService.js';
+import { mergeShadowBets } from '../../../src/utils/betProfit.js';
 
 let globalMemoryDB: Record<string, any> = {};
 
@@ -97,7 +98,7 @@ export default async function handler(req: any, res: any) {
           bankroll,
           riskSettings,
           semaphoreThresholds,
-          shadowBets: shadowBets || [],
+          shadowBets,
           activeGreenPicks,
           activeEvaluatedCount,
           activeGreenUpdatedAtMs,
@@ -167,7 +168,7 @@ export default async function handler(req: any, res: any) {
       bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
       riskSettings: riskSettings || existingRecord.riskSettings,
       semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
-      shadowBets: shadowBets || existingRecord.shadowBets || [],
+      shadowBets: mergeShadowBets(existingRecord.shadowBets, shadowBets),
       activeGreenPicks: Array.isArray(activeGreenPicks) ? activeGreenPicks : existingRecord.activeGreenPicks,
       activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : existingRecord.activeEvaluatedCount,
       activeGreenUpdatedAtMs: typeof activeGreenUpdatedAtMs === 'number' ? activeGreenUpdatedAtMs : existingRecord.activeGreenUpdatedAtMs,

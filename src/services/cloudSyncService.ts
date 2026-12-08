@@ -1,4 +1,4 @@
-import { ModelWeights, FeedbackLogEntry, PushNotificationSettings } from '../types/tennis.js';
+import { ModelWeights, FeedbackLogEntry, PushNotificationSettings, ShadowBet } from '../types/tennis.js';
 import { DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
   getSavedBankroll,
@@ -7,6 +7,7 @@ import {
   saveRiskProfileSettings,
   loadSemaphoreThresholds,
   saveSemaphoreThresholds,
+  saveOddsApiKey,
 } from './oddsService.js';
 import {
   saveProfileToUpstash,
@@ -23,7 +24,7 @@ export interface CloudSyncPayload {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
-  shadowBets?: any[];
+  shadowBets?: ShadowBet[];
   activeGreenPicks?: any[];
   activeEvaluatedCount?: number;
   activeGreenUpdatedAtMs?: number;
@@ -43,7 +44,7 @@ export interface CloudSyncResponse {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
-  shadowBets?: any[];
+  shadowBets?: ShadowBet[];
   activeGreenPicks?: any[];
   activeEvaluatedCount?: number;
   activeGreenUpdatedAtMs?: number;
@@ -110,7 +111,7 @@ export async function saveToCloud(
   feedbackLogs: FeedbackLogEntry[],
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
   pushSettings?: PushNotificationSettings,
-  shadowBets?: any[],
+  shadowBets?: ShadowBet[],
   activeGreenPicks?: any[],
   activeEvaluatedCount?: number
 ): Promise<CloudSyncResponse> {
@@ -135,7 +136,7 @@ export async function saveToCloud(
     bankroll: getSavedBankroll(),
     riskSettings: loadRiskProfileSettings(),
     semaphoreThresholds: loadSemaphoreThresholds(),
-    shadowBets: shadowBets || [],
+    shadowBets: shadowBets ?? undefined,
     ...(Array.isArray(activeGreenPicks)
       ? {
           activeGreenPicks,
@@ -283,6 +284,9 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
         if (typeof upstashProfile.bankroll === 'number') saveBankroll(upstashProfile.bankroll);
         if (upstashProfile.riskSettings) saveRiskProfileSettings(upstashProfile.riskSettings);
         if (upstashProfile.semaphoreThresholds) saveSemaphoreThresholds(upstashProfile.semaphoreThresholds);
+        if (typeof (upstashProfile as any).oddsApiKey === 'string' && (upstashProfile as any).oddsApiKey.trim()) {
+          saveOddsApiKey((upstashProfile as any).oddsApiKey.trim());
+        }
 
         return {
           success: true,
@@ -295,6 +299,7 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
           bankroll: upstashProfile.bankroll,
           riskSettings: upstashProfile.riskSettings,
           semaphoreThresholds: upstashProfile.semaphoreThresholds,
+          oddsApiKey: (upstashProfile as any).oddsApiKey,
           shadowBets: upstashProfile.shadowBets || [], // <-- AGREGADO
           syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
           storage: 'upstash',
@@ -358,6 +363,9 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
   if (data.semaphoreThresholds) {
     saveSemaphoreThresholds(data.semaphoreThresholds);
   }
+  if (typeof data.oddsApiKey === 'string' && data.oddsApiKey.trim()) {
+    saveOddsApiKey(data.oddsApiKey.trim());
+  }
 
   if (typeof window !== 'undefined') {
     try {
@@ -376,6 +384,7 @@ export async function loadFromCloud(syncKey: string): Promise<CloudSyncResponse>
     bankroll: data.bankroll,
     riskSettings: data.riskSettings,
     semaphoreThresholds: data.semaphoreThresholds,
+    oddsApiKey: data.oddsApiKey,
     shadowBets: data.shadowBets || [], // <-- AGREGADO
     storage: data.storage,
     syncedAt: data.syncedAt,
@@ -394,7 +403,11 @@ export async function connectAndSyncEmail(
   feedbackLogs?: FeedbackLogEntry[];
   matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>;
   pushSettings?: PushNotificationSettings;
-  shadowBets?: any[]; // <-- AGREGADO
+  shadowBets?: ShadowBet[]; // <-- AGREGADO
+  bankroll?: number;
+  riskSettings?: any;
+  semaphoreThresholds?: any;
+  oddsApiKey?: string;
   syncedAt: string;
   totalLogs: number;
   message?: string;
@@ -419,6 +432,10 @@ export async function connectAndSyncEmail(
         matchFeedbacks: cloudData.matchFeedbacks || {},
         pushSettings: cloudData.pushSettings,
         shadowBets: cloudData.shadowBets || [], // <-- AGREGADO
+        bankroll: cloudData.bankroll,
+        riskSettings: cloudData.riskSettings,
+        semaphoreThresholds: cloudData.semaphoreThresholds,
+        oddsApiKey: cloudData.oddsApiKey,
         syncedAt: cloudData.syncedAt || new Date().toISOString(),
         totalLogs: cloudLogs.length,
         message: cloudData.message,

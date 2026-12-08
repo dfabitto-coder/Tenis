@@ -23,7 +23,7 @@ export const DEFAULT_MODEL_WEIGHTS: ModelWeights = {
   lastUpdated: new Date().toISOString(),
 };
 
-export const MINI_BATCH_SIZE = 100;
+export const MINI_BATCH_SIZE = 5;
 
 const STORAGE_KEY_WEIGHTS = 'acepredict_model_weights_v3';
 const STORAGE_KEY_LOGS = 'acepredict_feedback_logs_v3';
@@ -594,8 +594,8 @@ export function updateWeightsWithFeedback(
     feedback === 'void'
       ? ''
       : batchApplied
-      ? ` [Mini-Batch 5/5 Completado: Pesos actualizados con promedio de 5 partidos, LR=${lr} y L2 Shrinkage=${lambdaShrinkage}]`
-      : ` [Mini-Batch ${nextBatchCount}/${MINI_BATCH_SIZE} en acumulación: Gradiente guardado, pesos estables hasta completar 5 partidos]`;
+      ? ` [Mini-Batch ${MINI_BATCH_SIZE}/${MINI_BATCH_SIZE} Completado: Pesos actualizados con promedio de ${MINI_BATCH_SIZE} partidos, LR=${lr} y L2 Shrinkage=${lambdaShrinkage}]`
+      : ` [Mini-Batch ${nextBatchCount}/${MINI_BATCH_SIZE} en acumulación: Gradiente guardado, pesos estables hasta completar ${MINI_BATCH_SIZE} partidos]`;
 
   const diagnosis =
     feedback === 'hit'

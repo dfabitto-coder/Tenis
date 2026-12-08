@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ModelWeights, FeedbackLogEntry, PushNotificationSettings } from '../types/tennis.js';
+import { ModelWeights, FeedbackLogEntry, PushNotificationSettings, ShadowBet } from '../types/tennis.js';
+import { mergeShadowBets } from '../utils/betProfit.js';
 import {
   connectAndSyncEmail,
   saveToCloud,
@@ -34,11 +35,19 @@ interface CloudSyncModalProps {
   feedbackLogs: FeedbackLogEntry[];
   matchFeedbacks: Record<string, 'hit' | 'miss' | 'void' | 'pending'>;
   pushSettings?: PushNotificationSettings;
+  shadowBets?: ShadowBet[];
   onRestoreFromCloud: (
     weights: ModelWeights,
     logs: FeedbackLogEntry[],
     matchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
-    pushSettings?: PushNotificationSettings
+    pushSettings?: PushNotificationSettings,
+    restoredSettings?: {
+      bankroll?: number;
+      riskSettings?: any;
+      semaphoreThresholds?: any;
+      oddsApiKey?: string;
+      shadowBets?: ShadowBet[];
+    }
   ) => void;
   showToast: (msg: string) => void;
 }
@@ -50,6 +59,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   feedbackLogs,
   matchFeedbacks,
   pushSettings,
+  shadowBets,
   onRestoreFromCloud,
   showToast,
 }) => {
@@ -76,11 +86,20 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
   const [upstashStatus, setUpstashStatus] = useState<{ configured: boolean; url: string | null } | null>(null);
   const [isMigrating, setIsMigrating] = useState(false);
 
+  const parseJsonOrThrow = async (res: Response) => {
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`Endpoint no disponible en producción (HTTP ${res.status}): ${text.slice(0, 120)}`);
+    }
+    return res.json();
+  };
+
   const fetchUpstashStatus = async () => {
     try {
       const res = await fetch('/api/upstash/status').catch(() => null);
       if (res && res.ok) {
-        const data = await res.json();
+        const data = await parseJsonOrThrow(res);
         setUpstashStatus(data);
         if (data.url) setUpstashUrl(data.url);
       }
@@ -98,7 +117,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: upstashUrl.trim(), token: upstashToken.trim() }),
       });
-      const data = await res.json();
+      const data = await parseJsonOrThrow(res);
       if (data.success) {
         setUpstashStatus({ configured: true, url: upstashUrl.trim() });
         showToast('¡Credenciales de Upstash Redis guardadas!');
@@ -117,7 +136,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     setIsMigrating(true);
     try {
       const res = await fetch('/api/upstash/migrate', { method: 'POST' });
-      const data = await res.json();
+      const data = await parseJsonOrThrow(res);
       if (data.success) {
         setStatusMessage({
           type: 'success',
@@ -240,7 +259,14 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
           result.weights,
           result.feedbackLogs || [],
           result.matchFeedbacks,
-          result.pushSettings
+          result.pushSettings,
+          {
+            bankroll: result.bankroll,
+            riskSettings: result.riskSettings,
+            semaphoreThresholds: result.semaphoreThresholds,
+            oddsApiKey: result.oddsApiKey,
+            shadowBets: mergeShadowBets(shadowBets, result.shadowBets),
+          }
         );
         setStatusMessage({
           type: 'success',
@@ -249,7 +275,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
         showToast('¡Datos cargados con éxito desde Upstash Redis!');
       } else {
         // Guardado nuevo en Upstash
-        await saveToCloud(cleanEmail, weights, feedbackLogs, matchFeedbacks, pushSettings);
+        await saveToCloud(cleanEmail, weights, feedbackLogs, matchFeedbacks, pushSettings, shadowBets);
         setStatusMessage({
           type: 'success',
           text: `¡Conectado con éxito a Upstash Redis! Tus datos se guardarán automáticamente con cada acierto o fallo.`,
@@ -284,7 +310,19 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     try {
       const res = await loadFromCloud(cleanEmail);
       if (res.success && res.weights) {
-        onRestoreFromCloud(res.weights, res.feedbackLogs || [], res.matchFeedbacks, res.pushSettings);
+        onRestoreFromCloud(
+          res.weights,
+          res.feedbackLogs || [],
+          res.matchFeedbacks,
+          res.pushSettings,
+          {
+            bankroll: res.bankroll,
+            riskSettings: res.riskSettings,
+            semaphoreThresholds: res.semaphoreThresholds,
+            oddsApiKey: res.oddsApiKey,
+            shadowBets: mergeShadowBets(shadowBets, res.shadowBets),
+          }
+        );
         setActiveSyncEmail(cleanEmail);
         saveSyncKey(cleanEmail);
         setLastSynced(res.syncedAt || new Date().toISOString());
@@ -323,7 +361,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
     setStatusMessage(null);
 
     try {
-      const res = await saveToCloud(cleanEmail, weights, feedbackLogs, matchFeedbacks, pushSettings);
+      const res = await saveToCloud(cleanEmail, weights, feedbackLogs, matchFeedbacks, pushSettings, shadowBets);
       setActiveSyncEmail(cleanEmail);
       saveSyncKey(cleanEmail);
       setLastSynced(res.syncedAt || new Date().toISOString());

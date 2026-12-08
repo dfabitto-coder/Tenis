@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
 import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from './src/utils/supervisedEngine.js';
+import { mergeShadowBets } from './src/utils/betProfit.js';
 import {
   fetchUpcomingMatchesFromEspnDirect,
   getRealNowMs,
@@ -361,15 +362,81 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
 
     const selected = [...selectedAtp, ...selectedWta];
 
+    const detectSurface = (tournamentName: string): 'Hard' | 'Clay' | 'Grass' => {
+      const t = tournamentName.toLowerCase();
+      if (
+        t.includes('wimbledon') ||
+        t.includes('halle') ||
+        t.includes("queen's") ||
+        t.includes('queens') ||
+        t.includes('eastbourne') ||
+        t.includes('mallorca') ||
+        t.includes('nottingham') ||
+        t.includes('rosmalen') ||
+        t.includes('stuttgart') ||
+        t.includes('grass')
+      ) {
+        return 'Grass';
+      }
+      if (
+        t.includes('roland garros') ||
+        t.includes('french open') ||
+        t.includes('madrid') ||
+        t.includes('rome') ||
+        t.includes('roma') ||
+        t.includes('monte-carlo') ||
+        t.includes('monte carlo') ||
+        t.includes('montecarlo') ||
+        t.includes('barcelona') ||
+        t.includes('rio') ||
+        t.includes('buenos aires') ||
+        t.includes('estoril') ||
+        t.includes('munich') ||
+        t.includes('gstaad') ||
+        t.includes('kitzbuhel') ||
+        t.includes('kitzbühel') ||
+        t.includes('hamburg') ||
+        t.includes('bastad') ||
+        t.includes('båstad') ||
+        t.includes('cordoba') ||
+        t.includes('córdoba') ||
+        t.includes('marrakech') ||
+        t.includes('clay')
+      ) {
+        return 'Clay';
+      }
+      if (
+        t.includes('australian open') ||
+        t.includes('us open') ||
+        t.includes('indian wells') ||
+        t.includes('miami') ||
+        t.includes('atp finals') ||
+        t.includes('paris') ||
+        t.includes('basel') ||
+        t.includes('vienna') ||
+        t.includes('rotterdam') ||
+        t.includes('dubai') ||
+        t.includes('doha') ||
+        t.includes('acapulco') ||
+        t.includes('canada') ||
+        t.includes('toronto') ||
+        t.includes('montreal') ||
+        t.includes('cincinnati') ||
+        t.includes('shanghai') ||
+        t.includes('china') ||
+        t.includes('wuhan') ||
+        t.includes('tokyo') ||
+        t.includes('beijing') ||
+        t.includes('hard')
+      ) {
+        return 'Hard';
+      }
+      return 'Hard';
+    };
+
     const parsedMatches: TennisMatch[] = selected.map((item, idx) => {
       const matchState = item.state === 'in' ? 'live' : 'scheduled';
-      const surface =
-        item.tournamentName.includes('Shanghai') ||
-        item.tournamentName.includes('China') ||
-        item.tournamentName.includes('Wuhan') ||
-        item.tournamentName.includes('Hard')
-          ? 'Hard'
-          : 'Clay';
+      const surface = detectSurface(item.tournamentName);
 
       const player1 = buildRealPlayerProfile(
         item.n1,
@@ -398,7 +465,7 @@ async function fetchUpcomingMatchesFromEspn(): Promise<{ matches: TennisMatch[];
       if (item.date) {
         try {
           const matchDate = new Date(item.date);
-          const diffMs = matchDate.getTime() - Date.now();
+          const diffMs = matchDate.getTime() - getRealNowMs();
           const diffHours = Math.round(diffMs / (1000 * 60 * 60));
 
           if (item.state === 'in') {
@@ -895,7 +962,7 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
       bankroll: bankroll ?? existingRecord.bankroll ?? 1000,
       riskSettings: riskSettings || existingRecord.riskSettings,
       semaphoreThresholds: semaphoreThresholds || existingRecord.semaphoreThresholds,
-      shadowBets: shadowBets || existingRecord.shadowBets || [],
+      shadowBets: mergeShadowBets(existingRecord.shadowBets, shadowBets),
       activeGreenPicks: Array.isArray(activeGreenPicks) ? activeGreenPicks : existingRecord.activeGreenPicks,
       activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : existingRecord.activeEvaluatedCount,
       activeGreenUpdatedAtMs: typeof activeGreenUpdatedAtMs === 'number' ? activeGreenUpdatedAtMs : existingRecord.activeGreenUpdatedAtMs,
@@ -920,7 +987,7 @@ app.post('/api/tennis/cloud-sync/save', async (req: Request, res: Response) => {
           bankroll,
           riskSettings,
           semaphoreThresholds,
-          shadowBets: shadowBets || existingRecord.shadowBets || [],
+          shadowBets: mergeShadowBets(existingRecord.shadowBets, shadowBets),
           activeGreenPicks: Array.isArray(activeGreenPicks) ? activeGreenPicks : existingRecord.activeGreenPicks,
           activeEvaluatedCount: typeof activeEvaluatedCount === 'number' ? activeEvaluatedCount : existingRecord.activeEvaluatedCount,
           activeGreenUpdatedAtMs: typeof activeGreenUpdatedAtMs === 'number' ? activeGreenUpdatedAtMs : existingRecord.activeGreenUpdatedAtMs,
@@ -994,6 +1061,8 @@ const handleCloudLoad = async (req: Request, res: Response) => {
             bankroll: upstashProfile.bankroll,
             riskSettings: upstashProfile.riskSettings,
             semaphoreThresholds: upstashProfile.semaphoreThresholds,
+            shadowBets: upstashProfile.shadowBets ?? [],
+            oddsApiKey: upstashProfile.oddsApiKey,
             syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
             createdAt: upstashProfile.createdAt,
             totalLogs: (upstashProfile.feedbackLogs || []).length,
@@ -1077,6 +1146,8 @@ const handleCloudLoad = async (req: Request, res: Response) => {
       bankroll: record.bankroll,
       riskSettings: record.riskSettings,
       semaphoreThresholds: record.semaphoreThresholds,
+      shadowBets: record.shadowBets ?? [],
+      oddsApiKey: record.oddsApiKey,
       syncedAt: record.lastSyncedAt || record.syncedAt,
       createdAt: record.createdAt,
       totalLogs: record.feedbackLogs?.length || 0,

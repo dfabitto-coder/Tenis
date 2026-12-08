@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   MatchOddsComparison,
   PlayerBetOption,
@@ -64,6 +64,14 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
   const [showConfig, setShowConfig] = useState(false);
   const [inputKey, setInputKey] = useState(apiKey);
   const [inputBankroll, setInputBankroll] = useState(String(bankroll));
+
+  useEffect(() => {
+    setInputKey(apiKey);
+  }, [apiKey]);
+
+  useEffect(() => {
+    setInputBankroll(String(bankroll));
+  }, [bankroll]);
   const [localFilterView, setLocalFilterView] = useState<OddsFilterType>('all');
   const activeFilter = statusFilter !== undefined ? statusFilter : localFilterView;
 
@@ -277,19 +285,6 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
           </div>
 
           <div className="flex justify-end space-x-2 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setInputKey('');
-                saveOddsApiKey('');
-                onUpdateApiKey('');
-                setShowConfig(false);
-                onRefreshOdds();
-              }}
-              className="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-800 font-semibold transition"
-            >
-              Usar Feed Oficial por Defecto
-            </button>
             <button
               type="submit"
               className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-xs"

@@ -7,8 +7,10 @@ import {
   PushNotificationSettings,
   FinishedMatchResult,
   PlayerInjuryAlert,
+  ShadowBet,
   getMatchCircuit,
 } from './types/tennis';
+import { computeBetProfit, mergeShadowBets } from './utils/betProfit';
 import {
   loadModelWeights,
   saveModelWeights,
@@ -42,6 +44,7 @@ import {
   getSavedOddsApiKey,
   saveOddsApiKey, // <-- Importado para guardar la key desde la UI
   getSavedBankroll,
+  saveBankroll,
   getOrCreateMatchOdds,
   loadRiskProfileSettings,
   saveRiskProfileSettings,
@@ -148,8 +151,8 @@ export default function App() {
   const [feedbackLogs, setFeedbackLogs] = useState<FeedbackLogEntry[]>(() => loadFeedbackLogs());
 
   // Shadow Mode State
-  const [shadowBets, setShadowBets] = useState<any[]>([]);
-  const shadowBetsRef = useRef<any[]>([]);
+  const [shadowBets, setShadowBets] = useState<ShadowBet[]>([]);
+  const shadowBetsRef = useRef<ShadowBet[]>([]);
   shadowBetsRef.current = shadowBets;
 
   // Matches State with instant fallback so it never appears empty
@@ -252,6 +255,7 @@ export default function App() {
   // Market Odds, Risk Profiles & 1/4 Kelly Value Betting Layer
   const [riskSettings, setRiskSettings] = useState<RiskProfileSettings>(() => loadRiskProfileSettings());
   const [semaphoreThresholds, setSemaphoreThresholds] = useState<SemaphoreThresholds>(() => loadSemaphoreThresholds());
+  const [confirmCleanCache, setConfirmCleanCache] = useState(false);
 
   const handleUpdateRiskSettings = useCallback((newSettings: RiskProfileSettings) => {
     setRiskSettings(newSettings);
@@ -394,6 +398,12 @@ export default function App() {
   feedbackLogsRef.current = feedbackLogs;
   const pushSettingsRef = useRef<PushNotificationSettings>(pushSettings);
   pushSettingsRef.current = pushSettings;
+  const riskSettingsRef = useRef<RiskProfileSettings>(riskSettings);
+  riskSettingsRef.current = riskSettings;
+  const semaphoreThresholdsRef = useRef<SemaphoreThresholds>(semaphoreThresholds);
+  semaphoreThresholdsRef.current = semaphoreThresholds;
+  const bankrollRef = useRef<number>(bankroll);
+  bankrollRef.current = bankroll;
 
   const trackedPendingMatchesRef = useRef<Map<string, TennisMatch>>((() => {
     const map = new Map<string, TennisMatch>();
@@ -458,6 +468,8 @@ export default function App() {
       }
     }
   }, []);
+
+  const isCloudLoadedRef = useRef<boolean>(false);
 
   // Background Cloud Sync Check for Connected User on startup (never wipe data)
   useEffect(() => {
@@ -532,12 +544,37 @@ export default function App() {
               setLastSyncedAt(res.syncedAt);
             }
             if (res.shadowBets) {
-              setShadowBets(res.shadowBets);
-              shadowBetsRef.current = res.shadowBets;
+              setShadowBets((prev) => {
+                const merged = mergeShadowBets(prev, res.shadowBets);
+                shadowBetsRef.current = merged;
+                return merged;
+              });
+            }
+            if (typeof res.bankroll === 'number' && res.bankroll > 0) {
+              setBankroll(res.bankroll);
+              saveBankroll(res.bankroll);
+            }
+            if (res.riskSettings) {
+              setRiskSettings(res.riskSettings);
+              saveRiskProfileSettings(res.riskSettings);
+            }
+            if (res.semaphoreThresholds) {
+              setSemaphoreThresholds(res.semaphoreThresholds);
+              saveSemaphoreThresholds(res.semaphoreThresholds);
+            }
+            if (typeof res.oddsApiKey === 'string' && res.oddsApiKey.trim()) {
+              const cleanKey = res.oddsApiKey.trim();
+              setOddsApiKey(cleanKey);
+              saveOddsApiKey(cleanKey);
             }
           }
         })
-        .catch(() => { });
+        .catch(() => { })
+        .finally(() => {
+          isCloudLoadedRef.current = true;
+        });
+    } else {
+      isCloudLoadedRef.current = true;
     }
   }, []);
 
@@ -617,10 +654,10 @@ export default function App() {
                   automated: true,
                   clientNowMs: Date.now(),
                   pushSettings: curPush,
-                  riskSettings,
-                  semaphoreThresholds,
+                  riskSettings: riskSettingsRef.current,
+                  semaphoreThresholds: semaphoreThresholdsRef.current,
                   weights: weightsRef.current,
-                  bankroll,
+                  bankroll: bankrollRef.current,
                 }),
               });
               if (res.ok) {
@@ -647,7 +684,7 @@ export default function App() {
     checkScheduledMinute();
     const timer = setInterval(checkScheduledMinute, 10 * 1000);
     return () => clearInterval(timer);
-  }, [pushSettings, riskSettings, semaphoreThresholds, bankroll, showToast]);
+  }, [showToast]);
 
   // Automatic Machine-Learning Validation from finished official results across ALL predicted matches
   const autoValidateWithResults = useCallback(
@@ -734,12 +771,6 @@ export default function App() {
         });
 
         if (found) {
-          count++;
-          trackedPendingMatchesRef.current.delete(match.id);
-
-          const isTop5 = validationTop10Ref.current.some((v) => v.id === match.id);
-          if (isTop5) top5Count++;
-
           let outcome: 'hit' | 'miss' | 'void' = 'hit';
           let actualWinnerId: string | undefined = undefined;
 
@@ -766,7 +797,7 @@ export default function App() {
             } else if (p2Won && !p1Won) {
               actualWinnerId = match.player2.id;
             } else {
-              actualWinnerId = winNorm.includes(p1Norm) ? match.player1.id : match.player2.id;
+              continue;
             }
 
             const predWinnerId = match.aiPrediction.predictedWinnerId;
@@ -774,13 +805,18 @@ export default function App() {
             outcome = wasPredicted ? 'hit' : 'miss';
           }
 
+          count++;
+          trackedPendingMatchesRef.current.delete(match.id);
+
+          const isTop5 = validationTop10Ref.current.some((v) => v.id === match.id);
+          if (isTop5) top5Count++;
+
           // --- MODO SOMBRA: Actualizar estado y ganancias ---
-          curShadowBets = curShadowBets.map((bet: any) => {
+          curShadowBets = curShadowBets.map((bet: ShadowBet): ShadowBet => {
             if (bet.matchId === match.id && bet.status === 'pending') {
-              let profit = 0;
-              if (outcome === 'hit') profit = bet.kellyUnits * (bet.odd - 1);
-              else if (outcome === 'miss') profit = -bet.kellyUnits;
-              return { ...bet, status: outcome === 'hit' ? 'won' : (outcome === 'miss' ? 'lost' : 'void'), profit };
+              const profit = computeBetProfit(bet, outcome);
+              const status: ShadowBet['status'] = outcome === 'hit' ? 'won' : outcome === 'miss' ? 'lost' : 'void';
+              return { ...bet, status, profit };
             }
             return bet;
           });
@@ -798,7 +834,7 @@ export default function App() {
           logEntry.notes = `[${isTop5 ? 'Top 5' : 'Circuito'} • ESPN Oficial] Marcador: ${found.score}. Ganó: ${found.winnerName}. ${logEntry.notes || ''}`;
 
           curWeights = updatedWeights;
-          curLogs = [logEntry, ...curLogs];
+          curLogs = [logEntry, ...curLogs.filter((l) => l.matchId !== match.id)];
 
           matchUpdateMap.set(match.id, {
             outcome,
@@ -905,7 +941,7 @@ export default function App() {
 
         const email = getSavedSyncKey();
         if (email) {
-          (saveToCloud as any)(email, curWeights, curLogs, undefined, pushSettingsRef.current, curShadowBets).catch((e) =>
+          (saveToCloud as any)(email, curWeights, curLogs, undefined, pushSettingsRef.current, curShadowBets).catch((e: unknown) =>
             console.warn('Auto cloud sync err', e)
           );
         }
@@ -1183,30 +1219,17 @@ export default function App() {
     }
   }, [matches, weights]);
 
-  const handleSyncTop5PendingWithLiveEspn = useCallback(() => {
-    if (matches.length === 0) {
-      showToast('No hay partidos cargados en este momento.');
-      return;
-    }
-    const realMatches = matches.filter((m) => m.id.startsWith('espn-') || m.status === 'live' || m.status === 'scheduled');
-    const pool = realMatches.length > 0 ? realMatches : matches;
-    const freshTop5 = sortMatchesByProbability(cleanAndDeduplicateMatches(pool)).slice(0, 5);
-
+  const handleSyncTop5PendingWithLiveEspn = useCallback(async () => {
     setValidationTop10((prev) => {
-      const completed = prev.filter((m) => m.userFeedback !== 'pending');
-      const newPending = freshTop5.map((m) => ({
-        ...m,
-        userFeedback: 'pending' as const,
-        aiPrediction: computeMatchPrediction(m, weights),
-      }));
-      const merged = [...newPending, ...completed];
+      const completed = prev.filter((m) => m.userFeedback && m.userFeedback !== 'pending');
       try {
-        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(merged));
+        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(completed));
       } catch (e) { }
-      return merged;
+      return completed;
     });
+    await fetchLiveMatches(true);
     showToast('Top 5 pendientes sincronizados con los partidos reales de hoy de ESPN.');
-  }, [matches, weights, showToast]);
+  }, [fetchLiveMatches, showToast]);
 
   const [isValidatingNow, setIsValidatingNow] = useState(false);
 
@@ -1227,9 +1250,18 @@ export default function App() {
   }, [fetchLiveMatches, showToast]);
 
   const handleClearCompletedValidation = useCallback(() => {
+    setMatches((prev) => {
+      const remaining = prev.filter((m) => !m.userFeedback || m.userFeedback === 'pending');
+      try {
+        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(remaining));
+      } catch (e) { }
+      return remaining;
+    });
     setValidationTop10((prev) => {
-      const remaining = prev.filter((m) => m.userFeedback === 'pending');
-      localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(remaining));
+      const remaining = prev.filter((m) => !m.userFeedback || m.userFeedback === 'pending');
+      try {
+        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(remaining));
+      } catch (e) { }
       return remaining;
     });
     showToast('Partidos ya validados eliminados de la lista. Todos los pendientes se conservan.');
@@ -1269,6 +1301,11 @@ export default function App() {
             force,
           }),
         });
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          const text = await res.text().catch(() => '');
+          throw new Error(`Escaneo médico no disponible en producción (HTTP ${res.status}): ${text.slice(0, 120)}`);
+        }
         if (res.ok) {
           const data = await res.json();
           lastScanTimestampRef.current = Date.now();
@@ -1321,9 +1358,15 @@ export default function App() {
               });
             }
           }
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData?.error || `Error en escaneo médico (HTTP ${res.status})`);
         }
       } catch (e) {
         console.warn('Could not scan injury news', e);
+        if (force) {
+          showToast(e instanceof Error ? e.message : 'No se pudo completar el escaneo médico.');
+        }
       } finally {
         isScanningInjuriesRef.current = false;
         setIsScanningInjuries(false);
@@ -1441,17 +1484,17 @@ export default function App() {
 
   useEffect(() => {
     const timerInterval = setInterval(() => {
-      setCountdownSeconds((prev) => {
-        if (prev <= 1) {
-          fetchLiveMatches(false);
-          return 60;
-        }
-        return prev - 1;
-      });
+      setCountdownSeconds((prev) => (prev <= 0 ? 60 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timerInterval);
-  }, [fetchLiveMatches, pushSettings.autoValidationEnabled, autoValidateWithResults]);
+  }, []);
+
+  useEffect(() => {
+    if (countdownSeconds === 0) {
+      fetchLiveMatches(false);
+    }
+  }, [countdownSeconds, fetchLiveMatches]);
 
   useEffect(() => {
     const initialTimer = setTimeout(() => {
@@ -1496,17 +1539,17 @@ export default function App() {
       logEntry.circuit = targetMatch.tour || (targetMatch.tournament?.toLowerCase().includes('wta') ? 'WTA' : 'ATP');
       logEntry.notes = `[${isTop5 ? 'Top 5' : 'Circuito'} • Validación Manual] ${logEntry.notes || ''}`;
 
-      const nextLogs = [logEntry, ...feedbackLogs];
+      const nextLogs = [logEntry, ...feedbackLogs.filter((l) => l.matchId !== targetMatch.id)];
       setWeights(updatedWeights);
       setFeedbackLogs(nextLogs);
+      saveFeedbackLogs(nextLogs);
 
       // Actualizar Modo Sombra manualmente
-      const curShadowBets = shadowBetsRef.current.map((bet: any) => {
+      const curShadowBets: ShadowBet[] = shadowBetsRef.current.map((bet: ShadowBet): ShadowBet => {
         if (bet.matchId === targetMatch.id && bet.status === 'pending') {
-          let profit = 0;
-          if (feedback === 'hit') profit = bet.kellyUnits * (bet.odd - 1);
-          else if (feedback === 'miss') profit = -bet.kellyUnits;
-          return { ...bet, status: feedback === 'hit' ? 'won' : (feedback === 'miss' ? 'lost' : 'void'), profit };
+          const profit = computeBetProfit(bet, feedback);
+          const status: ShadowBet['status'] = feedback === 'hit' ? 'won' : feedback === 'miss' ? 'lost' : 'void';
+          return { ...bet, status, profit };
         }
         return bet;
       });
@@ -1566,7 +1609,7 @@ export default function App() {
         (saveToCloud as any)(email, updatedWeights, nextLogs, feedbacksMap, pushSettingsRef.current, curShadowBets)
           .then(() => {
           })
-          .catch((err) => {
+          .catch((err: unknown) => {
             console.warn('Auto-save to cloud error:', err);
           });
       }
@@ -1583,19 +1626,41 @@ export default function App() {
   );
 
   const handleResetFeedback = useCallback((targetMatch: TennisMatch) => {
+    const nextLogs = feedbackLogsRef.current.filter((l) => l.matchId !== targetMatch.id);
+    setFeedbackLogs(nextLogs);
+    saveFeedbackLogs(nextLogs);
+
+    const nextShadowBets = shadowBetsRef.current.map((bet: ShadowBet) =>
+      bet.matchId === targetMatch.id ? { ...bet, status: 'pending' as const, profit: 0 } : bet
+    );
+    setShadowBets(nextShadowBets);
+    shadowBetsRef.current = nextShadowBets;
+
+    const restoreMatch = (m: TennisMatch): TennisMatch => {
+      const restoredStatus: TennisMatch['status'] = m.liveScore
+        ? 'live'
+        : m.status === 'finished'
+          ? 'scheduled'
+          : m.status;
+      return {
+        ...m,
+        userFeedback: 'pending' as const,
+        status: restoredStatus,
+        autoValidated: false,
+        actualWinnerName: undefined,
+        finalScore: undefined,
+      };
+    };
+
     let nextMatches: TennisMatch[] = [];
     setMatches((prev) => {
-      const updated = prev.map((m) =>
-        m.id === targetMatch.id ? { ...m, userFeedback: 'pending' as const } : m
-      );
+      const updated = prev.map((m) => (m.id === targetMatch.id ? restoreMatch(m) : m));
       nextMatches = updated;
       localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(updated));
       return updated;
     });
     setValidationTop10((prev) => {
-      const updated = prev.map((m) =>
-        m.id === targetMatch.id ? { ...m, userFeedback: 'pending' as const } : m
-      );
+      const updated = prev.map((m) => (m.id === targetMatch.id ? restoreMatch(m) : m));
       localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
       return updated;
     });
@@ -1608,7 +1673,7 @@ export default function App() {
         }
       });
       feedbacksMap[targetMatch.id] = 'pending';
-      (saveToCloud as any)(email, weightsRef.current, feedbackLogsRef.current, feedbacksMap, pushSettingsRef.current, shadowBetsRef.current).catch(() => { });
+      (saveToCloud as any)(email, weightsRef.current, nextLogs, feedbacksMap, pushSettingsRef.current, nextShadowBets).catch(() => { });
     }
   }, []);
 
@@ -1703,7 +1768,14 @@ export default function App() {
       restoredLogs: FeedbackLogEntry[],
       restoredMatchFeedbacks?: Record<string, 'hit' | 'miss' | 'void' | 'pending'>,
       restoredPushSettings?: PushNotificationSettings,
-      restoredShadowBets?: any[]
+      restoredShadowBets?: ShadowBet[],
+      restoredSettings?: {
+        bankroll?: number;
+        riskSettings?: RiskProfileSettings;
+        semaphoreThresholds?: SemaphoreThresholds;
+        oddsApiKey?: string;
+        shadowBets?: ShadowBet[];
+      }
     ) => {
       const safeRestored = stabilizeModelWeights(restoredWeights);
       setWeights(safeRestored);
@@ -1722,9 +1794,29 @@ export default function App() {
         });
       }
 
-      if (restoredShadowBets) {
-        setShadowBets(restoredShadowBets);
-        shadowBetsRef.current = restoredShadowBets;
+      const incomingShadowBets = restoredSettings?.shadowBets ?? restoredShadowBets;
+      if (incomingShadowBets) {
+        const mergedShadow = mergeShadowBets(shadowBetsRef.current, incomingShadowBets);
+        setShadowBets(mergedShadow);
+        shadowBetsRef.current = mergedShadow;
+      }
+
+      if (typeof restoredSettings?.bankroll === 'number' && restoredSettings.bankroll > 0) {
+        setBankroll(restoredSettings.bankroll);
+        saveBankroll(restoredSettings.bankroll);
+      }
+      if (restoredSettings?.riskSettings) {
+        setRiskSettings(restoredSettings.riskSettings);
+        saveRiskProfileSettings(restoredSettings.riskSettings);
+      }
+      if (restoredSettings?.semaphoreThresholds) {
+        setSemaphoreThresholds(restoredSettings.semaphoreThresholds);
+        saveSemaphoreThresholds(restoredSettings.semaphoreThresholds);
+      }
+      if (typeof restoredSettings?.oddsApiKey === 'string' && restoredSettings.oddsApiKey.trim()) {
+        const cleanKey = restoredSettings.oddsApiKey.trim();
+        setOddsApiKey(cleanKey);
+        saveOddsApiKey(cleanKey);
       }
 
       setMatches((current) => {
@@ -1907,6 +1999,7 @@ export default function App() {
 
   const lastSyncedGreenSignatureRef = useRef<string>('');
   useEffect(() => {
+    if (!isCloudLoadedRef.current) return;
     if (top5EvaluatedMatches.length === 0) return;
     const actionableCount = top5EvaluatedMatches.filter((m) => m.status !== 'finished').length;
     const sig = JSON.stringify({
@@ -2006,55 +2099,72 @@ export default function App() {
           activeSyncEmail={activeSyncEmail}
           lastSyncedAt={lastSyncedAt}
         />
-        {/* CONTADOR DÍAS HASTA REINICIO API */}
-        {typeof window !== 'undefined' && (
-          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-500/30 rounded-xl p-2.5 mb-3 flex items-center justify-between text-xs text-slate-800 dark:text-blue-200 mx-auto max-w-5xl px-3 sm:px-6 shadow-sm">
-            <div className="flex items-center space-x-2">
-              <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="font-bold">Reinicio The Odds API:</span>
-              <span className="text-slate-900 dark:text-white font-mono bg-blue-100 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-500/30">
-                {(() => {
-                  const now = new Date();
-                  const currentDay = now.getDate();
-                  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        {/* CONTADOR DÍAS HASTA REINICIO API (solo cuando la cuota está agotada) */}
+        {typeof window !== 'undefined' &&
+          (() => {
+            const firstEntry = oddsMap.values().next().value;
+            const isQuotaExhausted =
+              firstEntry?.requestsRemaining === 0 ||
+              Boolean(
+                firstEntry?.blockedReason &&
+                  /agotad|cuota|429|402|sin cr[eé]ditos/i.test(firstEntry.blockedReason)
+              );
+            if (!isQuotaExhausted) return null;
+            return (
+              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-500/30 rounded-xl p-2.5 mb-3 flex items-center justify-between text-xs text-slate-800 dark:text-blue-200 mx-auto max-w-5xl px-3 sm:px-6 shadow-sm">
+                <div className="flex items-center space-x-2">
+                  <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                  <span className="font-bold">Reinicio The Odds API:</span>
+                  <span className="text-slate-900 dark:text-white font-mono bg-blue-100 dark:bg-blue-950/50 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-500/30">
+                    {(() => {
+                      const now = new Date();
+                      const currentDay = now.getDate();
 
-                  // Si estamos antes del día 1 del mes, mostramos los días restantes del mes actual
-                  // Si estamos después del día 1, mostramos los días hasta el próximo mes
-                  let diffDays;
-                  if (currentDay === 1) {
-                    diffDays = 0; // Hoy es día 1
-                  } else {
-                    // Calculamos días hasta el próximo día 1
-                    const nextFirstDay = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-                    const diffTime = nextFirstDay.getTime() - now.getTime();
-                    diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                  }
+                      let diffDays;
+                      if (currentDay === 1) {
+                        diffDays = 0; // Hoy es día 1
+                      } else {
+                        const nextFirstDay = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                        const diffTime = nextFirstDay.getTime() - now.getTime();
+                        diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                      }
 
-                  return diffDays === 0 ? 'Hoy' : `${diffDays} días`;
-                })()}
-              </span>
-            </div>
-            <span className="text-[10px] text-blue-600 dark:text-blue-400 hidden sm:inline opacity-80">
-              Las cuotas reales volverán automáticamente
-            </span>
-          </div>
-        )}
+                      return diffDays === 0 ? 'Hoy' : `${diffDays} días`;
+                    })()}
+                  </span>
+                </div>
+                <span className="text-[10px] text-blue-600 dark:text-blue-400 hidden sm:inline opacity-80">
+                  Las cuotas reales volverán automáticamente
+                </span>
+              </div>
+            );
+          })()}
         {/* BOTÓN DE EMERGENCIA: SOLO PARA LIMPIAR DATOS VIEJOS DEL MÓVIL */}
         {typeof window !== 'undefined' && (
           <div className="fixed bottom-20 right-4 z-50">
             <button
               onClick={() => {
-                if (confirm('¿Borrar solo los partidos antiguos y recargar? (Tus pesos e historial se conservan)')) {
-                  localStorage.removeItem('acepredict_upcoming_matches_v2');
-                  localStorage.removeItem('acepredict_top10_validation_v2');
-                  localStorage.removeItem('acepredict_tracked_pending_v2');
-                  location.reload();
+                if (!confirmCleanCache) {
+                  setConfirmCleanCache(true);
+                  showToast('Pulsa 🆑 de nuevo en 4s para borrar caché de partidos y recargar.');
+                  setTimeout(() => setConfirmCleanCache(false), 4000);
+                  return;
                 }
+                localStorage.removeItem('acepredict_upcoming_matches_v2');
+                localStorage.removeItem('acepredict_top10_validation_v2');
+                localStorage.removeItem('acepredict_tracked_pending_v2');
+                location.reload();
               }}
-              className="bg-red-600 text-white p-3 rounded-full shadow-lg border-2 border-white animate-bounce"
-              title="Limpiar datos fantasma"
+              className={`text-white p-3 rounded-full shadow-lg border-2 border-white ${
+                confirmCleanCache ? 'bg-amber-600 scale-110' : 'bg-red-600 animate-bounce'
+              }`}
+              title={
+                confirmCleanCache
+                  ? 'Confirmar limpieza de partidos antiguos (tus pesos e historial se conservan)'
+                  : 'Limpiar datos fantasma'
+              }
             >
-              🆑
+              {confirmCleanCache ? '✓' : '🆑'}
             </button>
           </div>
         )}
@@ -2557,6 +2667,7 @@ export default function App() {
           onClose={() => setIsPushOpen(false)}
           settings={pushSettings}
           onUpdateSettings={handleUpdatePushSettings}
+          showToast={showToast}
         />
 
         <H2HSimulatorModal
@@ -2575,8 +2686,10 @@ export default function App() {
           feedbackLogs={feedbackLogs}
           matchFeedbacks={matchFeedbacks}
           pushSettings={pushSettings}
-          onRestoreFromCloud={(w, logs, feedbacks, push) => {
-            (handleRestoreFromCloud as any)(w, logs, feedbacks, push, shadowBets);
+          shadowBets={shadowBets}
+          onRestoreFromCloud={(w, logs, feedbacks, push, restoredSettings) => {
+            const mergedShadow = mergeShadowBets(shadowBetsRef.current, restoredSettings?.shadowBets);
+            handleRestoreFromCloud(w, logs, feedbacks, push, mergedShadow, restoredSettings);
             setActiveSyncEmail(getSavedSyncKey());
           }}
           showToast={showToast}

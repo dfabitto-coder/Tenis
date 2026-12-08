@@ -93,7 +93,8 @@ export default async function handler(req: any, res: any) {
           bankroll: upstashProfile.bankroll,
           riskSettings: upstashProfile.riskSettings,
           semaphoreThresholds: upstashProfile.semaphoreThresholds,
-          shadowBets: upstashProfile.shadowBets || [], // <--- LA LÍNEA QUE FALTABA
+          shadowBets: upstashProfile.shadowBets ?? [],
+          oddsApiKey: upstashProfile.oddsApiKey,
           syncedAt: upstashProfile.lastSyncedAt || new Date().toISOString(),
           totalLogs: (upstashProfile.feedbackLogs || []).length,
           message: `Perfil recuperado con éxito desde Upstash Redis: ${(upstashProfile.feedbackLogs || []).length} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,
@@ -161,7 +162,8 @@ export default async function handler(req: any, res: any) {
     bankroll: record.bankroll,
     riskSettings: record.riskSettings,
     semaphoreThresholds: record.semaphoreThresholds,
-    shadowBets: record.shadowBets || [], // <--- LA LÍNEA QUE FALTABA
+    shadowBets: record.shadowBets ?? [],
+    oddsApiKey: record.oddsApiKey,
     syncedAt: record.lastSyncedAt || record.syncedAt || new Date().toISOString(),
     totalLogs: record.feedbackLogs?.length || 0,
     message: `Perfil recuperado con éxito: ${record.feedbackLogs?.length || 0} partidos validados e iteración #${safeWeights.iterationsCount || 0}.`,

@@ -344,15 +344,81 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
 
     const selected = [...atpItems.slice(0, 10), ...wtaItems.slice(0, 10)];
 
+    const detectSurface = (tournamentName: string): 'Hard' | 'Clay' | 'Grass' => {
+      const t = tournamentName.toLowerCase();
+      if (
+        t.includes('wimbledon') ||
+        t.includes('halle') ||
+        t.includes("queen's") ||
+        t.includes('queens') ||
+        t.includes('eastbourne') ||
+        t.includes('mallorca') ||
+        t.includes('nottingham') ||
+        t.includes('rosmalen') ||
+        t.includes('stuttgart') ||
+        t.includes('grass')
+      ) {
+        return 'Grass';
+      }
+      if (
+        t.includes('roland garros') ||
+        t.includes('french open') ||
+        t.includes('madrid') ||
+        t.includes('rome') ||
+        t.includes('roma') ||
+        t.includes('monte-carlo') ||
+        t.includes('monte carlo') ||
+        t.includes('montecarlo') ||
+        t.includes('barcelona') ||
+        t.includes('rio') ||
+        t.includes('buenos aires') ||
+        t.includes('estoril') ||
+        t.includes('munich') ||
+        t.includes('gstaad') ||
+        t.includes('kitzbuhel') ||
+        t.includes('kitzbühel') ||
+        t.includes('hamburg') ||
+        t.includes('bastad') ||
+        t.includes('båstad') ||
+        t.includes('cordoba') ||
+        t.includes('córdoba') ||
+        t.includes('marrakech') ||
+        t.includes('clay')
+      ) {
+        return 'Clay';
+      }
+      if (
+        t.includes('australian open') ||
+        t.includes('us open') ||
+        t.includes('indian wells') ||
+        t.includes('miami') ||
+        t.includes('atp finals') ||
+        t.includes('paris') ||
+        t.includes('basel') ||
+        t.includes('vienna') ||
+        t.includes('rotterdam') ||
+        t.includes('dubai') ||
+        t.includes('doha') ||
+        t.includes('acapulco') ||
+        t.includes('canada') ||
+        t.includes('toronto') ||
+        t.includes('montreal') ||
+        t.includes('cincinnati') ||
+        t.includes('shanghai') ||
+        t.includes('china') ||
+        t.includes('wuhan') ||
+        t.includes('tokyo') ||
+        t.includes('beijing') ||
+        t.includes('hard')
+      ) {
+        return 'Hard';
+      }
+      return 'Hard';
+    };
+
     const parsedMatches: TennisMatch[] = selected.map((item, idx) => {
       const matchState = item.state === 'in' ? 'live' : 'scheduled';
-      const surface =
-        item.tournamentName.includes('Shanghai') ||
-        item.tournamentName.includes('China') ||
-        item.tournamentName.includes('Wuhan') ||
-        item.tournamentName.includes('Hard')
-          ? 'Hard'
-          : 'Clay';
+      const surface = detectSurface(item.tournamentName);
 
       const player1 = buildRealPlayerProfile(
         item.n1,
@@ -381,7 +447,7 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
       if (!item.isPostponed && item.date) {
         try {
           const matchDate = new Date(item.date);
-          const diffMs = matchDate.getTime() - Date.now();
+          const diffMs = matchDate.getTime() - getRealNowMs();
           const diffHours = Math.round(diffMs / (1000 * 60 * 60));
 
           if (item.state === 'in') {

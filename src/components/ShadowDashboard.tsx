@@ -1,9 +1,8 @@
 import React, { useMemo } from 'react';
 import { X, TrendingUp, TrendingDown, Target, Wallet } from 'lucide-react';
+import { ShadowBet } from '../types/tennis.js';
 
-export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boolean, onClose: () => void, shadowBets: any[] }) {
-  if (!isOpen) return null;
-
+export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boolean, onClose: () => void, shadowBets: ShadowBet[] }) {
   const stats = useMemo(() => {
     let won = 0, lost = 0, pending = 0, voided = 0;
     let totalProfit = 0;
@@ -13,7 +12,7 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
        return { won: 0, lost: 0, pending: 0, voided: 0, totalProfit: 0, currentBankroll: initialBankroll, roi: 0, winRate: 0 };
     }
 
-    shadowBets.forEach((bet: any) => {
+    shadowBets.forEach((bet: ShadowBet) => {
       if (bet.status === 'won') { won++; totalProfit += bet.profit; }
       else if (bet.status === 'lost') { lost++; totalProfit += bet.profit; }
       else if (bet.status === 'void') { voided++; }
@@ -27,6 +26,8 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
 
     return { won, lost, pending, voided, totalProfit, currentBankroll, roi, winRate };
   }, [shadowBets]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -88,7 +89,7 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
             <p className="text-center text-sm text-slate-500 py-6">Aún no hay apuestas en el Modo Sombra. El bot las registrará automáticamente cuando envíe alertas nuevas.</p>
           ) : (
             <div className="space-y-2">
-              {[...shadowBets].reverse().map((bet: any, i: number) => (
+              {[...shadowBets].reverse().map((bet: ShadowBet, i: number) => (
                 <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs shadow-sm">
                   <div>
                     <div className="font-bold text-slate-800 dark:text-slate-200">{bet.playerName} <span className="text-slate-400 font-normal">vs {bet.opponentName}</span></div>

@@ -212,3 +212,15 @@ export interface ApiConfigSettings {
   customApiUrl: string;
   autoRefreshIntervalSeconds: number;
 }
+
+export interface ShadowBet {
+  matchId: string;
+  playerName: string;
+  opponentName: string;
+  odd: number;
+  kellyUnits: number;
+  date: string;
+  status: 'pending' | 'won' | 'lost' | 'void';
+  profit: number;
+}
+

@@ -9,7 +9,7 @@ import {
   normalizeSyncKey,
   getUpstashRedis,
 } from './upstashService.js';
-import { fetchUpcomingMatchesFromEspnDirect, getRealNowMs, updateRealClockFromClient } from './espnLiveService.js';
+import { fetchUpcomingAndFinishedFromEspnDirect, getRealNowMs, updateRealClockFromClient } from './espnLiveService.js';
 import { computeMatchPrediction, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
   buildMatchOddsComparison,
@@ -21,7 +21,8 @@ import {
   SemaphoreThresholds,
   BookmakerDetail,
 } from './oddsService.js';
-import { ModelWeights, TennisMatch } from '../types/tennis.js';
+import { ModelWeights, TennisMatch, ShadowBet, FinishedMatchResult } from '../types/tennis.js';
+import { computeBetProfit } from '../utils/betProfit.js';
 
 export const DEFAULT_VAPID_PUBLIC_KEY =
   'BOTJJVZA41ZUpyA_TIfN5x3D5RNadMtSfa3qhtoFjoXTAnqvs9kAiMFaEVy98NgldMe0JqNOJHa8t7Gb_hD8Hpo';
@@ -289,7 +290,11 @@ function nameMatches(fullName: string, targetName: string): boolean {
   const tokens2 = c2.split(/\s+/).filter(Boolean);
   const lastName1 = tokens1[tokens1.length - 1];
   const lastName2 = tokens2[tokens2.length - 1];
-  return Boolean(lastName1 && lastName2 && lastName1 === lastName2);
+  if (!lastName1 || !lastName2 || lastName1 !== lastName2) return false;
+  if (tokens1.length >= 2 && tokens2.length >= 2 && tokens1[0][0] !== tokens2[0][0]) {
+    return false;
+  }
+  return true;
 }
 
 export async function fetchOddsEventsWithQuotaProtection(
@@ -870,6 +875,7 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   const nowIso = new Date(effectiveNowMs).toISOString();
   let matchedSlot: string | undefined = undefined;
+  let matchedSlotToken: string | undefined = undefined;
 
   if (options?.checkScheduleWindow && !options?.forceResendAlreadyNotified) {
     if (pushSettings.enabled === false) {
@@ -918,11 +924,7 @@ export async function runCronCheckOddsAndNotify(options?: {
       const slotToken = `${todayDateStr}_${slotStr}_${scheduleVersion}`;
       if (diffMinutes >= 0 && diffMinutes <= 90 && lastExecutedSlots[slotStr] !== slotToken) {
         matchedSlot = slotStr;
-        const mergedProfile = {
-          ...(cloudProfile || { syncKey: 'd.fabitto@gmail.com' }),
-          pushSettings,
-        };
-        await markScheduleSlotExecuted(mergedProfile, slotStr, slotToken);
+        matchedSlotToken = slotToken;
         break;
       }
     }
@@ -951,7 +953,52 @@ export async function runCronCheckOddsAndNotify(options?: {
   }
 
   // --- PRE-CHEQUEO GRATUITO EN ESPN ANTES DE GASTAR CRÉDITOS DE THE ODDS API ---
-  const allRawMatches = await fetchUpcomingMatchesFromEspnDirect();
+  const { matches: allRawMatches, finishedResults } = await fetchUpcomingAndFinishedFromEspnDirect();
+
+  const settlePendingShadowBets = (
+    bets: ShadowBet[],
+    finishedList: FinishedMatchResult[]
+  ): { settledBets: ShadowBet[]; settledCount: number } => {
+    if (!bets || bets.length === 0 || !finishedList || finishedList.length === 0) {
+      return { settledBets: bets || [], settledCount: 0 };
+    }
+    let settledCount = 0;
+    const settledBets = bets.map((bet) => {
+      if (bet.status !== 'pending') return bet;
+      const found = finishedList.find((f) => {
+        if (f.matchId && f.matchId === bet.matchId) return true;
+        return (
+          (nameMatches(f.p1Name, bet.playerName) && nameMatches(f.p2Name, bet.opponentName)) ||
+          (nameMatches(f.p1Name, bet.opponentName) && nameMatches(f.p2Name, bet.playerName))
+        );
+      });
+      if (!found) return bet;
+
+      if (found.isRetired) {
+        settledCount++;
+        return {
+          ...bet,
+          status: 'void' as const,
+          profit: computeBetProfit(bet, 'void'),
+        };
+      }
+
+      const pWon = nameMatches(found.winnerName, bet.playerName);
+      const oWon = nameMatches(found.winnerName, bet.opponentName);
+      if (pWon === oWon) return bet;
+
+      const nextStatus: 'won' | 'lost' = pWon ? 'won' : 'lost';
+      settledCount++;
+      return {
+        ...bet,
+        status: nextStatus,
+        profit: computeBetProfit(bet, nextStatus),
+      };
+    });
+    return { settledBets, settledCount };
+  };
+
+  let settledShadowCount = 0;
 
   // --- FIX 1: ELIMINAR PARTIDOS DUPLICADOS Y FINALIZADOS IGUAL QUE EN LA APP (PERMITIENDO EN VIVO SI ESTÁN EN VERDE) ---
   const cleanCronMatches = (list: TennisMatch[]): TennisMatch[] => {
@@ -1004,6 +1051,16 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   const rawMatches = cleanCronMatches(allRawMatches);
   if (rawMatches.length === 0) {
+    if (cloudProfile?.shadowBets && cloudProfile.shadowBets.length > 0 && finishedResults.length > 0) {
+      const resSettle = settlePendingShadowBets(cloudProfile.shadowBets, finishedResults);
+      cloudProfile.shadowBets = resSettle.settledBets;
+      settledShadowCount += resSettle.settledCount;
+    }
+    if (settledShadowCount > 0 && cloudProfile) {
+      await saveProfileToUpstash(cloudProfile).catch((err) =>
+        console.warn('Error guardando liquidación de shadowBets en Upstash', err)
+      );
+    }
     return {
       success: true,
       timestamp: nowIso,
@@ -1021,12 +1078,31 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   const firstUserApiKey =
     cloudProfile?.oddsApiKey || subscriptions.find((s) => s.oddsApiKey)?.oddsApiKey;
-  const { events: externalEvents, remaining, used, fromCache, blockedReason } =
-    await fetchOddsEventsWithQuotaProtection(options?.overrideApiKey || firstUserApiKey, {
+  const activeOddsKey = options?.overrideApiKey || firstUserApiKey;
+  const { events: externalEvents, remaining, used, fromCache, errorStatus, blockedReason } =
+    await fetchOddsEventsWithQuotaProtection(activeOddsKey, {
       isAutomated: Boolean(options?.isAutomated || options?.checkScheduleWindow),
     });
+  const oddsNetworkFailed =
+    Boolean(activeOddsKey && String(activeOddsKey).trim()) &&
+    !fromCache &&
+    externalEvents.length === 0 &&
+    remaining === null &&
+    used === null &&
+    !blockedReason &&
+    !errorStatus;
 
   if (blockedReason && externalEvents.length === 0) {
+    if (cloudProfile?.shadowBets && cloudProfile.shadowBets.length > 0 && finishedResults.length > 0) {
+      const resSettle = settlePendingShadowBets(cloudProfile.shadowBets, finishedResults);
+      cloudProfile.shadowBets = resSettle.settledBets;
+      settledShadowCount += resSettle.settledCount;
+    }
+    if (settledShadowCount > 0 && cloudProfile) {
+      await saveProfileToUpstash(cloudProfile).catch((err) =>
+        console.warn('Error guardando liquidación de shadowBets en Upstash', err)
+      );
+    }
     return {
       success: true,
       skippedBySchedule: true,
@@ -1174,26 +1250,13 @@ export async function runCronCheckOddsAndNotify(options?: {
     return picks.sort((a, b) => b.edge - a.edge);
   };
 
-  // Si la App Web sincronizó su lista exacta de verdes (activeGreenPicks) recientemente, usarla como fuente de verdad 100% idéntica
-  const activeMatchIds = new Set(rawMatches.map((m) => m.id));
-  const hasRecentWebAppSnapshot =
-    Array.isArray(cloudProfile?.activeGreenPicks) &&
-    typeof cloudProfile?.activeGreenUpdatedAtMs === 'number' &&
-    Date.now() - cloudProfile.activeGreenUpdatedAtMs < 12 * 60 * 60 * 1000;
-
-  let globalApostarPicks: ApostarPickSummary[] = [];
-  if (hasRecentWebAppSnapshot) {
-    globalApostarPicks = (cloudProfile.activeGreenPicks as ApostarPickSummary[]).filter(
-      (p) => p && Number(p.appProb) >= 50 && (activeMatchIds.size === 0 || activeMatchIds.has(p.matchId))
-    );
-  } else {
-    globalApostarPicks = evaluateMatchesForUser(
-      referenceWeights,
-      referenceRisk,
-      referenceSemaphore,
-      referenceBankroll
-    );
-  }
+  // Recalcular siempre con datos frescos de ESPN/Odds sobre todos los circuitos (ignora snapshot filtrado de UI)
+  let globalApostarPicks: ApostarPickSummary[] = evaluateMatchesForUser(
+    referenceWeights,
+    referenceRisk,
+    referenceSemaphore,
+    referenceBankroll
+  );
 
   // --- FIX 2: ELIMINAR ALERTAS DUPLICADAS ANTES DE ENVIAR A TELEGRAM ---
   const uniquePicksMap = new Map<string, ApostarPickSummary>();
@@ -1214,6 +1277,7 @@ export async function runCronCheckOddsAndNotify(options?: {
   globalApostarPicks = globalApostarPicks.filter((p) => !previouslyNotified.has(p.matchId));
 
   let notificationsSent = 0;
+  let telegramNetworkError = false;
   const newlyNotifiedIds: string[] = [];
 
   const token = process.env.TELEGRAM_BOT_TOKEN || '8736180052:AAGqIjWCs2stWwZK3BO__Xv3wrOUZwLsbgI';
@@ -1238,7 +1302,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           `⏰ <i>Evaluado automáticamente según tu perfil y horario programado.</i>`;
 
         try {
-          await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1248,6 +1312,10 @@ export async function runCronCheckOddsAndNotify(options?: {
               disable_web_page_preview: true,
             }),
           });
+          if (!tgRes.ok) {
+            telegramNetworkError = true;
+            continue;
+          }
           notificationsSent++;
           newlyNotifiedIds.push(pick.matchId);
 
@@ -1257,7 +1325,7 @@ export async function runCronCheckOddsAndNotify(options?: {
                   cloudProfile.shadowBets = [];
               }
               // Revisamos que no esté ya guardada para no duplicar
-              const alreadyExists = cloudProfile.shadowBets.some((b: any) => b.matchId === pick.matchId);
+              const alreadyExists = cloudProfile.shadowBets.some((b: ShadowBet) => b.matchId === pick.matchId);
               if (!alreadyExists) {
                   cloudProfile.shadowBets.push({
                       matchId: pick.matchId,
@@ -1278,6 +1346,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           // --- FIN MODO SOMBRA ---
           
         } catch (e) {
+          telegramNetworkError = true;
           console.warn('[Telegram] Error sending cron alert:', e);
         }
       }
@@ -1295,7 +1364,7 @@ export async function runCronCheckOddsAndNotify(options?: {
         `• Resultado: ${emptyReason}`;
 
       try {
-        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1305,17 +1374,43 @@ export async function runCronCheckOddsAndNotify(options?: {
             disable_web_page_preview: true,
           }),
         });
+        if (!tgRes.ok) {
+          telegramNetworkError = true;
+        }
       } catch (e) {
+        telegramNetworkError = true;
         console.warn('[Telegram] Error sending empty scan summary:', e);
       }
     }
   }
 
-  // Guardar la memoria de partidos enviados en Upstash para no repetirlos
-  if (newlyNotifiedIds.length > 0 && cloudProfile) {
+  // Liquidar shadowBets pendientes cuyo partido ya terminó en ESPN
+  if (cloudProfile?.shadowBets && cloudProfile.shadowBets.length > 0 && finishedResults.length > 0) {
+    const resSettle = settlePendingShadowBets(cloudProfile.shadowBets, finishedResults);
+    cloudProfile.shadowBets = resSettle.settledBets;
+    settledShadowCount += resSettle.settledCount;
+  }
+
+  // Marcar franja horaria ejecutada solo si ESPN + Odds + Telegram completaron sin error de red
+  if (matchedSlot && matchedSlotToken && !oddsNetworkFailed && !telegramNetworkError) {
+    try {
+      const mergedProfile = {
+        ...(cloudProfile || { syncKey: 'd.fabitto@gmail.com' }),
+        pushSettings,
+      };
+      await markScheduleSlotExecuted(mergedProfile, matchedSlot, matchedSlotToken);
+    } catch (err) {
+      console.warn('[Cron Schedule] Error marcando slot ejecutado:', err);
+    }
+  }
+
+  // Guardar la memoria de partidos enviados y shadowBets (incl. liquidaciones) en Upstash
+  if ((newlyNotifiedIds.length > 0 || settledShadowCount > 0) && cloudProfile) {
+    if (newlyNotifiedIds.length > 0) {
       const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
       cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };
-      await saveProfileToUpstash(cloudProfile).catch(err => console.warn('Error guardando memoria en Upstash', err));
+    }
+    await saveProfileToUpstash(cloudProfile).catch(err => console.warn('Error guardando memoria en Upstash', err));
   }
 
   return {

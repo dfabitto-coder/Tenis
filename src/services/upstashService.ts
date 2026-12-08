@@ -1,8 +1,9 @@
 import { Redis } from '@upstash/redis';
 import fs from 'fs';
 import path from 'path';
-import { ModelWeights, FeedbackLogEntry, PushNotificationSettings } from '../types/tennis.js';
+import { ModelWeights, FeedbackLogEntry, PushNotificationSettings, ShadowBet } from '../types/tennis.js';
 import { DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
+import { mergeShadowBets } from '../utils/betProfit.js';
 
 export interface UserSyncProfile {
   syncKey: string;
@@ -13,7 +14,7 @@ export interface UserSyncProfile {
   bankroll?: number;
   riskSettings?: any;
   semaphoreThresholds?: any;
-  shadowBets?: any[];
+  shadowBets?: ShadowBet[];
   activeGreenPicks?: any[];
   activeEvaluatedCount?: number;
   activeGreenUpdatedAtMs?: number;
@@ -285,7 +286,7 @@ export async function saveProfileToUpstash(profile: UserSyncProfile): Promise<bo
     bankroll: typeof profile.bankroll === 'number' ? profile.bankroll : (existing?.bankroll ?? 1000),
     riskSettings: profile.riskSettings || existing?.riskSettings || {},
     semaphoreThresholds: profile.semaphoreThresholds || existing?.semaphoreThresholds || {},
-    shadowBets: profile.shadowBets || existing?.shadowBets || [],
+    shadowBets: mergeShadowBets(existing?.shadowBets, profile.shadowBets),
     activeGreenPicks: Array.isArray(profile.activeGreenPicks)
       ? profile.activeGreenPicks
       : existing?.activeGreenPicks,

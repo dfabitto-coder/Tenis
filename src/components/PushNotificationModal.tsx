@@ -27,6 +27,7 @@ interface PushNotificationModalProps {
   onClose: () => void;
   settings: PushNotificationSettings;
   onUpdateSettings: (newSettings: PushNotificationSettings) => void;
+  showToast?: (msg: string) => void;
 }
 
 export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
@@ -34,11 +35,13 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
   onClose,
   settings,
   onUpdateSettings,
+  showToast,
 }) => {
   const [telegramConfig, setTelegramConfig] = useState<TelegramConfig>(() => loadTelegramConfig());
   const [isSendingTelegramTest, setIsSendingTelegramTest] = useState(false);
   const [showTelegramSettings, setShowTelegramSettings] = useState(false);
   const [isRunningCron, setIsRunningCron] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [notificationState, setNotificationState] = useState<{
     status: 'idle' | 'success' | 'blocked' | 'in-app';
     message: string;
@@ -353,12 +356,17 @@ export const PushNotificationModal: React.FC<PushNotificationModalProps> = ({
                     const url = typeof window !== 'undefined' ? `${window.location.origin}/api/cron/check-odds?automated=1` : '';
                     if (url) {
                       navigator.clipboard?.writeText(url);
-                      alert('¡URL copiada al portapapeles!');
+                      if (showToast) {
+                        showToast('¡URL copiada al portapapeles!');
+                      } else {
+                        setCopiedUrl(true);
+                        setTimeout(() => setCopiedUrl(false), 2500);
+                      }
                     }
                   }}
                   className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[10px] shrink-0 transition cursor-pointer"
                 >
-                  Copiar URL
+                  {copiedUrl ? '¡Copiada!' : 'Copiar URL'}
                 </button>
               </div>
               <p className="text-[9px] text-slate-500">

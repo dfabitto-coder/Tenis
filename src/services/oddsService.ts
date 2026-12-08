@@ -409,6 +409,9 @@ function nameMatches(fullName: string, targetName: string): boolean {
   const lastName2 = tokens2[tokens2.length - 1];
 
   if (lastName1 && lastName2 && lastName1 === lastName2) {
+    if (tokens1.length >= 2 && tokens2.length >= 2 && tokens1[0][0] !== tokens2[0][0]) {
+      return false;
+    }
     return true;
   }
   return false;
@@ -746,14 +749,14 @@ export async function getOddsForMatches(
     s: currentSemaphore,
     b: bankroll,
     k: userApiKey.slice(0, 8),
-    m: matches.map((m) => m.id).join(','),
   });
 
   if (
     !forceRefresh &&
     oddsMemoryCache.data.size > 0 &&
     now - oddsMemoryCache.timestamp < CLIENT_CACHE_TTL_MS &&
-    oddsMemoryCache.cacheKey === settingsKey
+    oddsMemoryCache.cacheKey === settingsKey &&
+    matches.every((m) => oddsMemoryCache.data.has(m.id))
   ) {
     return oddsMemoryCache.data;
   }
