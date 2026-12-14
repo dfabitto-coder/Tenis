@@ -235,6 +235,12 @@ export interface ShadowBet {
   status: 'pending' | 'won' | 'lost' | 'void';
   profit: number;
   modelProb?: number;
+  pinnacleFairOdd?: number;
+  pinnacleFairProb?: number;
+  hasPinnacleBenchmark?: boolean;
+  edge?: number;
+  bookmaker?: string;
+  oddsSource?: string;
   dataQuality?: DataQualityLevel;
   isShadow?: boolean;
 }

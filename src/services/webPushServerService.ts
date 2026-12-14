@@ -598,6 +598,11 @@ export interface ApostarPickSummary {
   kellyPercent: number;
   isDoubleSignal: boolean;
   riskMode: string;
+  pinnacleFairOdd?: number;
+  pinnacleFairProb?: number;
+  hasPinnacleBenchmark?: boolean;
+  oddsSource?: string;
+  dataQuality?: 'verified' | 'partial' | 'estimated';
 }
 
 function formatMatchTimeForApp(
@@ -1253,10 +1258,22 @@ export async function runCronCheckOddsAndNotify(options?: {
       );
       const matchTime = match.status === 'live' ? `🔴 EN DIRECTO • ${baseTime}` : baseTime;
 
-      [comparison.bestOptionP1, comparison.bestOptionP2].forEach((opt) => {
+      const hasRealPin = comparison.pinnacleBenchmark?.hasPinnacle === true;
+      const effectiveDataQuality = match.aiPrediction?.dataQuality || match.dataQuality;
+
+      [
+        { opt: comparison.bestOptionP1, isP1: true },
+        { opt: comparison.bestOptionP2, isP1: false },
+      ].forEach(({ opt, isP1 }) => {
         const isRealPick = opt && opt.status === 'APOSTAR' && opt.satisfiesActiveProfile !== false;
         const isShadowPick = opt && opt.isShadowCandidate === true;
         if (opt && (isRealPick || isShadowPick) && opt.appProb >= 50) {
+          const realPinFairOdd = hasRealPin
+            ? (isP1 ? comparison.pinnacleBenchmark.fairOddP1 : comparison.pinnacleBenchmark.fairOddP2)
+            : undefined;
+          const realPinFairProb = hasRealPin
+            ? (isP1 ? comparison.pinnacleBenchmark.fairProbP1 : comparison.pinnacleBenchmark.fairProbP2)
+            : undefined;
           picks.push({
             matchId: match.id,
             tournament: match.tournament,
@@ -1271,6 +1288,11 @@ export async function runCronCheckOddsAndNotify(options?: {
             kellyPercent: isRealPick ? opt.kellyStakePercent : (opt.shadowKellyStakePercent ?? 0),
             isDoubleSignal: opt.isDoubleSignal,
             riskMode: userRisk.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro',
+            pinnacleFairOdd: realPinFairOdd,
+            pinnacleFairProb: realPinFairProb,
+            hasPinnacleBenchmark: hasRealPin,
+            oddsSource: comparison.oddsSource,
+            dataQuality: effectiveDataQuality,
           });
         }
       });
@@ -1365,6 +1387,13 @@ export async function runCronCheckOddsAndNotify(options?: {
                       status: 'pending',
                       profit: 0,
                       modelProb: pick.appProb,
+                      pinnacleFairOdd: pick.pinnacleFairOdd,
+                      pinnacleFairProb: pick.pinnacleFairProb,
+                      hasPinnacleBenchmark: pick.hasPinnacleBenchmark === true,
+                      edge: pick.edge,
+                      bookmaker: pick.bookmaker,
+                      oddsSource: pick.oddsSource,
+                      dataQuality: pick.dataQuality,
                       isShadow: true,
                   });
                   if (cloudProfile.shadowBets.length > 500) {

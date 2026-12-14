@@ -1,31 +1,10 @@
 import React, { useMemo } from 'react';
 import { X, TrendingUp, TrendingDown, Target, Wallet } from 'lucide-react';
 import { ShadowBet } from '../types/tennis.js';
+import { computeShadowMetrics } from '../utils/betProfit.js';
 
 export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boolean, onClose: () => void, shadowBets: ShadowBet[] }) {
-  const stats = useMemo(() => {
-    let won = 0, lost = 0, pending = 0, voided = 0;
-    let totalProfit = 0;
-    let initialBankroll = 1000;
-
-    if (!shadowBets || shadowBets.length === 0) {
-       return { won: 0, lost: 0, pending: 0, voided: 0, totalProfit: 0, currentBankroll: initialBankroll, roi: 0, winRate: 0 };
-    }
-
-    shadowBets.forEach((bet: ShadowBet) => {
-      if (bet.status === 'won') { won++; totalProfit += bet.profit; }
-      else if (bet.status === 'lost') { lost++; totalProfit += bet.profit; }
-      else if (bet.status === 'void') { voided++; }
-      else { pending++; }
-    });
-
-    const resolvedBets = won + lost;
-    const winRate = resolvedBets > 0 ? (won / resolvedBets) * 100 : 0;
-    const currentBankroll = initialBankroll + totalProfit;
-    const roi = (totalProfit / initialBankroll) * 100;
-
-    return { won, lost, pending, voided, totalProfit, currentBankroll, roi, winRate };
-  }, [shadowBets]);
+  const stats = useMemo(() => computeShadowMetrics(shadowBets, 1000), [shadowBets]);
 
   if (!isOpen) return null;
 
@@ -89,6 +68,73 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
             </div>
           </div>
 
+          {/* Métricas de Calibración y Brier Score en Vivo (fuera de muestra) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+            <div className="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+              <div className="text-[10px] font-bold uppercase text-slate-500 mb-1.5">
+                Brier Score en Vivo (menor es mejor)
+              </div>
+              <div className="space-y-1 font-mono">
+                <div className="flex justify-between">
+                  <span className="text-slate-600 dark:text-slate-400">Modelo ({stats.modelBrierCount} liq.):</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {stats.modelBrier !== null ? stats.modelBrier.toFixed(4) : 'N/D'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600 dark:text-slate-400">Pinnacle real ({stats.pinnacleSampleCount} liq.):</span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {stats.pinnacleBrier !== null ? stats.pinnacleBrier.toFixed(4) : 'N/D'}
+                  </span>
+                </div>
+                {stats.pinnacleBrier !== null && stats.modelBrierOnPinnacleSample !== null && (
+                  <div className="flex justify-between pt-1 border-t border-slate-200 dark:border-slate-800">
+                    <span className="text-slate-500">Modelo en misma muestra:</span>
+                    <span className={`font-bold ${stats.modelBrierOnPinnacleSample < stats.pinnacleBrier ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                      {stats.modelBrierOnPinnacleSample.toFixed(4)} ({stats.modelBrierOnPinnacleSample < stats.pinnacleBrier ? 'mejor' : 'peor'})
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[11px] text-slate-500 pt-0.5">
+                  <span>Mercado 1/cuota ({stats.marketSampleCount} liq.):</span>
+                  <span>{stats.marketBrier !== null ? stats.marketBrier.toFixed(4) : 'N/D'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
+              <div className="text-[10px] font-bold uppercase text-slate-500 mb-1.5">
+                Calibración por Tramos (Picks Liquidados)
+              </div>
+              <div className="space-y-1 font-mono text-[11px]">
+                <div className="grid grid-cols-4 text-[10px] text-slate-400 font-sans font-semibold pb-0.5 border-b border-slate-200 dark:border-slate-800">
+                  <span>Tramo</span>
+                  <span className="text-right">n</span>
+                  <span className="text-right">Pred.</span>
+                  <span className="text-right">Real</span>
+                </div>
+                {stats.calibrationBins.map((bin) => (
+                  <div key={bin.label} className="grid grid-cols-4 items-center">
+                    <span className="text-slate-600 dark:text-slate-400">{bin.label}</span>
+                    <span className="text-right text-slate-500">{bin.count}</span>
+                    <span className="text-right text-slate-700 dark:text-slate-300">
+                      {bin.count > 0 ? `${bin.avgPredicted.toFixed(1)}%` : '-'}
+                    </span>
+                    <span className={`text-right font-bold ${
+                      bin.count === 0
+                        ? 'text-slate-400'
+                        : Math.abs(bin.gap) <= 5
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }`}>
+                      {bin.count > 0 ? `${bin.actualWinRate.toFixed(1)}%` : '-'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Lista de Apuestas */}
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mb-2">Historial de Apuestas Simuladas</h3>
           {shadowBets.length === 0 ? (
@@ -99,11 +145,21 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
                 <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs shadow-sm">
                   <div>
                     <div className="font-bold text-slate-800 dark:text-slate-200">{bet.playerName} <span className="text-slate-400 font-normal">vs {bet.opponentName}</span></div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      {new Date(bet.date).toLocaleString()}
+                    <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2">
+                      <span>{new Date(bet.date).toLocaleString()}</span>
                       {typeof bet.modelProb === 'number' && (
-                        <span className="ml-2 font-mono text-indigo-600 dark:text-indigo-400">
-                          Prob. modelo: {bet.modelProb.toFixed(1)}%
+                        <span className="font-mono text-indigo-600 dark:text-indigo-400">
+                          Modelo: {bet.modelProb.toFixed(1)}%
+                        </span>
+                      )}
+                      {bet.hasPinnacleBenchmark && typeof bet.pinnacleFairProb === 'number' && (
+                        <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                          Pinnacle: {bet.pinnacleFairProb.toFixed(1)}%
+                        </span>
+                      )}
+                      {bet.dataQuality && (
+                        <span className="uppercase text-[9px] px-1 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">
+                          {bet.dataQuality}
                         </span>
                       )}
                     </div>

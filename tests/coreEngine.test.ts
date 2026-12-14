@@ -27,7 +27,7 @@ import {
 } from '../src/services/oddsService.js';
 import { parseEspnRankingsEntries } from '../src/services/espnLiveService.js';
 import { BettingEngine } from '../src/backtest/bettingEngine.js';
-import { computeBetProfit, mergeShadowBets } from '../src/utils/betProfit.js';
+import { computeBetProfit, computeShadowMetrics, mergeShadowBets } from '../src/utils/betProfit.js';
 import { ShadowBet, TennisMatch } from '../src/types/tennis.js';
 
 function makeTestMatch(overrides: Partial<TennisMatch> = {}): TennisMatch {
@@ -322,4 +322,97 @@ test('Shadow Mode hard gate blocks APOSTAR until >=50 settled bets with positive
   assert.equal(unlockedFavOpt.status, 'APOSTAR');
   assert.ok(unlockedFavOpt.kellyStakeUnits > 0);
 });
+
+test('computeShadowMetrics calculates live Brier Score (Model vs Pinnacle) and calibration strictly on settled bets', () => {
+  const sample: ShadowBet[] = [
+    // Settled WON with real Pinnacle benchmark: model 70% -> err^2 = 0.09, pin 60% -> err^2 = 0.16
+    {
+      matchId: 'm1',
+      playerName: 'A',
+      opponentName: 'B',
+      odd: 1.75,
+      kellyUnits: 10,
+      date: '2026-12-10T00:00:00.000Z',
+      status: 'won',
+      profit: 7.5,
+      modelProb: 70,
+      pinnacleFairProb: 60,
+      pinnacleFairOdd: 1.67,
+      hasPinnacleBenchmark: true,
+    },
+    // Settled LOST with real Pinnacle benchmark: model 70% -> err^2 = 0.49, pin 60% -> err^2 = 0.36
+    {
+      matchId: 'm2',
+      playerName: 'C',
+      opponentName: 'D',
+      odd: 1.75,
+      kellyUnits: 10,
+      date: '2026-12-11T00:00:00.000Z',
+      status: 'lost',
+      profit: -10,
+      modelProb: 70,
+      pinnacleFairProb: 60,
+      pinnacleFairOdd: 1.67,
+      hasPinnacleBenchmark: true,
+    },
+    // Settled WON WITHOUT real Pinnacle (must count in modelBrier, NOT pinnacleSampleCount)
+    {
+      matchId: 'm3',
+      playerName: 'E',
+      opponentName: 'F',
+      odd: 2.0,
+      kellyUnits: 10,
+      date: '2026-12-12T00:00:00.000Z',
+      status: 'won',
+      profit: 10,
+      modelProb: 55,
+      hasPinnacleBenchmark: false,
+    },
+    // Pending & void MUST be excluded from Brier and calibration
+    {
+      matchId: 'm4',
+      playerName: 'G',
+      opponentName: 'H',
+      odd: 1.8,
+      kellyUnits: 10,
+      date: '2026-12-13T00:00:00.000Z',
+      status: 'pending',
+      profit: 0,
+      modelProb: 85,
+      pinnacleFairProb: 80,
+      hasPinnacleBenchmark: true,
+    },
+    {
+      matchId: 'm5',
+      playerName: 'I',
+      opponentName: 'J',
+      odd: 1.8,
+      kellyUnits: 10,
+      date: '2026-12-13T00:00:00.000Z',
+      status: 'void',
+      profit: 0,
+      modelProb: 85,
+      pinnacleFairProb: 80,
+      hasPinnacleBenchmark: true,
+    },
+  ];
+
+  const metrics = computeShadowMetrics(sample, 1000);
+  assert.equal(metrics.settledCount, 3);
+  assert.equal(metrics.pending, 1);
+  assert.equal(metrics.voided, 1);
+  assert.equal(metrics.pinnacleSampleCount, 2);
+  // Apples-to-apples on m1+m2: model mean = (0.09+0.49)/2 = 0.29; pinnacle mean = (0.16+0.36)/2 = 0.26
+  assert.equal(metrics.modelBrierOnPinnacleSample, 0.29);
+  assert.equal(metrics.pinnacleBrier, 0.26);
+  // Overall model Brier across m1, m2, m3: (0.09 + 0.49 + 0.2025) / 3 = 0.2608
+  assert.equal(metrics.modelBrier, 0.2608);
+
+  const bin70 = metrics.calibrationBins.find((b) => b.label === '70% - 80%');
+  assert.equal(bin70?.count, 2);
+  assert.equal(bin70?.actualWinRate, 50);
+  const bin80 = metrics.calibrationBins.find((b) => b.label === '80%+');
+  assert.equal(bin80?.count, 0);
+});
+
 

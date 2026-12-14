@@ -50,15 +50,187 @@ export function mergeShadowBets(
     }
 
     if (bet.status !== 'pending' && existing.status === 'pending') {
-      map.set(bet.matchId, bet);
+      map.set(bet.matchId, { ...existing, ...bet });
     } else if (bet.status === 'pending' && existing.status === 'pending') {
-      map.set(bet.matchId, existing);
+      map.set(bet.matchId, { ...bet, ...existing });
     } else if (bet.status === 'pending' && existing.status !== 'pending') {
-      map.set(bet.matchId, existing);
+      map.set(bet.matchId, { ...bet, ...existing });
     } else {
-      map.set(bet.matchId, bet);
+      map.set(bet.matchId, { ...existing, ...bet });
     }
   }
 
   return Array.from(map.values()).slice(-500);
 }
+
+export interface ShadowCalibrationBin {
+  label: string;
+  minProb: number;
+  maxProb: number;
+  count: number;
+  wins: number;
+  avgPredicted: number;
+  actualWinRate: number;
+  gap: number;
+}
+
+export interface ShadowPerformanceMetrics {
+  won: number;
+  lost: number;
+  pending: number;
+  voided: number;
+  settledCount: number;
+  totalProfit: number;
+  currentBankroll: number;
+  roi: number;
+  winRate: number;
+  modelBrier: number | null;
+  modelBrierCount: number;
+  pinnacleBrier: number | null;
+  modelBrierOnPinnacleSample: number | null;
+  pinnacleSampleCount: number;
+  marketBrier: number | null;
+  marketSampleCount: number;
+  calibrationBins: ShadowCalibrationBin[];
+}
+
+/**
+ * Pure out-of-sample evaluation metrics over settled ShadowBet records (won/lost).
+ * Pending and void bets are strictly excluded from Brier Score and calibration bins.
+ * Pinnacle comparison is computed apples-to-apples ONLY on bets where real Pinnacle odds existed.
+ */
+export function computeShadowMetrics(
+  shadowBets: ShadowBet[] = [],
+  initialBankroll: number = 1000
+): ShadowPerformanceMetrics {
+  let won = 0;
+  let lost = 0;
+  let pending = 0;
+  let voided = 0;
+  let totalProfit = 0;
+
+  let modelBrierSum = 0;
+  let modelBrierCount = 0;
+
+  let pinnacleBrierSum = 0;
+  let modelOnPinnacleBrierSum = 0;
+  let pinnacleSampleCount = 0;
+
+  let marketBrierSum = 0;
+  let marketSampleCount = 0;
+
+  const binDefs = [
+    { label: '50% - 60%', minProb: 50, maxProb: 60 },
+    { label: '60% - 70%', minProb: 60, maxProb: 70 },
+    { label: '70% - 80%', minProb: 70, maxProb: 80 },
+    { label: '80%+', minProb: 80, maxProb: 101 },
+  ];
+  const binAcc = binDefs.map((d) => ({ ...d, count: 0, wins: 0, predSum: 0 }));
+
+  for (const bet of shadowBets || []) {
+    if (bet.status === 'won') {
+      won += 1;
+      totalProfit += Number.isFinite(bet.profit) ? bet.profit : 0;
+    } else if (bet.status === 'lost') {
+      lost += 1;
+      totalProfit += Number.isFinite(bet.profit) ? bet.profit : 0;
+    } else if (bet.status === 'void') {
+      voided += 1;
+      continue;
+    } else {
+      pending += 1;
+      continue;
+    }
+
+    const y = bet.status === 'won' ? 1 : 0;
+    const hasModelProb =
+      typeof bet.modelProb === 'number' && Number.isFinite(bet.modelProb) && bet.modelProb > 0 && bet.modelProb < 100;
+
+    if (hasModelProb) {
+      const pModel = bet.modelProb! / 100;
+      const err2 = (pModel - y) * (pModel - y);
+      modelBrierSum += err2;
+      modelBrierCount += 1;
+
+      const bin = binAcc.find((b) => bet.modelProb! >= b.minProb && bet.modelProb! < b.maxProb);
+      if (bin) {
+        bin.count += 1;
+        bin.wins += y;
+        bin.predSum += bet.modelProb!;
+      }
+
+      if (
+        bet.hasPinnacleBenchmark === true &&
+        typeof bet.pinnacleFairProb === 'number' &&
+        Number.isFinite(bet.pinnacleFairProb) &&
+        bet.pinnacleFairProb > 0 &&
+        bet.pinnacleFairProb < 100
+      ) {
+        const pPin = bet.pinnacleFairProb / 100;
+        pinnacleBrierSum += (pPin - y) * (pPin - y);
+        modelOnPinnacleBrierSum += err2;
+        pinnacleSampleCount += 1;
+      }
+    }
+
+    const marketProb =
+      bet.hasPinnacleBenchmark === true &&
+      typeof bet.pinnacleFairProb === 'number' &&
+      bet.pinnacleFairProb > 0 &&
+      bet.pinnacleFairProb < 100
+        ? bet.pinnacleFairProb / 100
+        : typeof bet.odd === 'number' && bet.odd > 1.01
+        ? 1 / bet.odd
+        : null;
+
+    if (marketProb !== null) {
+      marketBrierSum += (marketProb - y) * (marketProb - y);
+      marketSampleCount += 1;
+    }
+  }
+
+  const settledCount = won + lost;
+  const winRate = settledCount > 0 ? (won / settledCount) * 100 : 0;
+  const currentBankroll = initialBankroll + totalProfit;
+  const roi = (totalProfit / initialBankroll) * 100;
+
+  const round4 = (n: number) => Math.round(n * 10000) / 10000;
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+
+  const calibrationBins: ShadowCalibrationBin[] = binAcc.map((b) => {
+    const avgPredicted = b.count > 0 ? round1(b.predSum / b.count) : 0;
+    const actualWinRate = b.count > 0 ? round1((b.wins / b.count) * 100) : 0;
+    return {
+      label: b.label,
+      minProb: b.minProb,
+      maxProb: b.maxProb,
+      count: b.count,
+      wins: b.wins,
+      avgPredicted,
+      actualWinRate,
+      gap: b.count > 0 ? round1(actualWinRate - avgPredicted) : 0,
+    };
+  });
+
+  return {
+    won,
+    lost,
+    pending,
+    voided,
+    settledCount,
+    totalProfit,
+    currentBankroll,
+    roi,
+    winRate,
+    modelBrier: modelBrierCount > 0 ? round4(modelBrierSum / modelBrierCount) : null,
+    modelBrierCount,
+    pinnacleBrier: pinnacleSampleCount > 0 ? round4(pinnacleBrierSum / pinnacleSampleCount) : null,
+    modelBrierOnPinnacleSample:
+      pinnacleSampleCount > 0 ? round4(modelOnPinnacleBrierSum / pinnacleSampleCount) : null,
+    pinnacleSampleCount,
+    marketBrier: marketSampleCount > 0 ? round4(marketBrierSum / marketSampleCount) : null,
+    marketSampleCount,
+    calibrationBins,
+  };
+}
+
