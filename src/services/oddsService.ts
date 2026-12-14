@@ -4,6 +4,7 @@
  */
 
 import { ShadowBet, TennisMatch } from '../types/tennis';
+import { syncWebPushProfileToServer } from '../utils/notifications.js';
 import {
   OddsSource,
   DEFAULT_APPROX_MARGIN,
@@ -13,11 +14,10 @@ import {
   fetchFallback1PolymarketOdds,
   fetchFallback2BetBetterOdds,
   extractBookmakersFromFallbackEvents,
-  getOddsWithFallback,
 } from './oddsFallbackService.js';
 
 export type { OddsSource };
-export { computeModelApproxOdds, getOddsWithFallback };
+export { computeModelApproxOdds };
 
 export type BetStatus = 'APOSTAR' | 'DUDOSO' | 'NO_APOSTAR';
 
@@ -99,9 +99,7 @@ export function saveRiskProfileSettings(settings: RiskProfileSettings): void {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(RISK_PROFILE_STORAGE_KEY, JSON.stringify(settings));
-      import('../utils/notifications.js')
-        .then((mod) => mod.syncWebPushProfileToServer({ riskSettings: settings }))
-        .catch(() => { });
+      syncWebPushProfileToServer({ riskSettings: settings }).catch(() => { });
     } catch { }
   }
 }
@@ -126,9 +124,7 @@ export function saveSemaphoreThresholds(thresholds: SemaphoreThresholds): void {
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem(SEMAPHORE_STORAGE_KEY, JSON.stringify(thresholds));
-      import('../utils/notifications.js')
-        .then((mod) => mod.syncWebPushProfileToServer({ semaphoreThresholds: thresholds }))
-        .catch(() => { });
+      syncWebPushProfileToServer({ semaphoreThresholds: thresholds }).catch(() => { });
     } catch { }
   }
 }
@@ -933,6 +929,13 @@ let oddsMemoryCache: {
   blockedReason?: string;
   cacheKey?: string;
 } = { timestamp: 0, data: new Map() };
+
+export async function getOddsWithFallback(
+  matches: TennisMatch[],
+  options: GetOddsWithFallbackOptions = {}
+): Promise<Map<string, MatchOddsComparison>> {
+  return resolveOddsWithFallbackCascade(matches, options);
+}
 
 export async function getOddsForMatches(
   matches: TennisMatch[],

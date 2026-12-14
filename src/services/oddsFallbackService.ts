@@ -378,14 +378,3 @@ export function clearFallbackOddsCache(): void {
   fallback2Cache = { timestamp: 0, events: [] };
 }
 
-/**
- * Standalone fail-safe cascade entrypoint:
- * 1) The Odds API -> 2) fallback_1 (Polymarket) -> 3) fallback_2 (Bet Better) -> 4) model_approx
- */
-export async function getOddsWithFallback(
-  matches: TennisMatch[],
-  options: GetOddsWithFallbackOptions = {}
-): Promise<Map<string, MatchOddsComparison>> {
-  const oddsService = await import('./oddsService.js');
-  return oddsService.resolveOddsWithFallbackCascade(matches, options);
-}

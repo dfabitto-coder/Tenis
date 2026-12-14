@@ -54,6 +54,36 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-ui',
+                test: /node_modules[\\/](lucide-react|motion|framer-motion|canvas-confetti)[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'app-modals',
+                test: /src[\\/]components[\\/](CloudSyncModal|PushNotificationModal|LearningHistoryModal|MatchDetailModal|H2HSimulatorModal|ShadowDashboard|RiskProfileManager|StatisticsSection|ApiConfigModal)\.tsx$/,
+                priority: 15,
+              },
+              {
+                name: 'app-services',
+                test: /src[\\/](services|utils|data)[\\/]/,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       hmr: false,
       watch: null,
