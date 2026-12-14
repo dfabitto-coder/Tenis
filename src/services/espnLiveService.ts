@@ -1,4 +1,4 @@
-import { TennisMatch, CourtConditions, ModelWeights, FinishedMatchResult } from '../types/tennis.js';
+import { TennisMatch, ModelWeights, FinishedMatchResult } from '../types/tennis.js';
 import { computeMatchPrediction, sortMatchesByProbability, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import { buildRealPlayerProfile, getTourH2H, TOUR_PLAYERS_STATS } from './playerStatsService.js';
 
@@ -422,7 +422,7 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
 
       const player1 = buildRealPlayerProfile(
         item.n1,
-        item.p1.athlete?.rank || 25,
+        item.p1.athlete?.rank || undefined,
         surface,
         rankingsMap.get(item.n1.toLowerCase().trim()),
         tourneyLoadsMap.get(item.n1)
@@ -430,7 +430,7 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
 
       const player2 = buildRealPlayerProfile(
         item.n2,
-        item.p2.athlete?.rank || 40,
+        item.p2.athlete?.rank || undefined,
         surface,
         rankingsMap.get(item.n2.toLowerCase().trim()),
         tourneyLoadsMap.get(item.n2)
@@ -462,13 +462,6 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
         } catch (e) {}
       }
 
-      const courtConditions: CourtConditions = {
-        paceIndex: item.tournamentName.includes('Shanghai') ? 'Rápida (CPI > 40)' : 'Media (CPI 35-40)',
-        isIndoor: false,
-        altitudeMeters: item.tournamentName.includes('Shanghai') ? 4 : 50,
-        weatherSummary: 'Despejado 21°C • Humedad 55% • Viento moderado',
-      };
-
       const match: TennisMatch = {
         id: `espn-${item.c.id || idx}`,
         tournament: item.tournamentName,
@@ -485,36 +478,25 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
         dataSource: 'ESPN Live API',
         player1,
         player2,
-        courtConditions,
         liveScore:
           matchState === 'live' && sets.length > 0
             ? {
                 statusText: item.detail,
                 currentSet: sets.length,
                 sets,
-                currentGame: { p1: '30', p2: '40' },
+                currentGame: { p1: '-', p2: '-' },
                 servingPlayerId: player1.id,
               }
             : undefined,
         h2h: getTourH2H(player1, player2, surface),
         aiPrediction: {
           predictedWinnerId: player1.id,
-          winProbability: 70,
-          confidenceTier: 'medium',
-          expectedSets: '2 - 0',
+          winProbability: 50,
+          confidenceTier: 'moderate',
+          expectedSets: '2 - 1',
           keyFactors: [],
           tacticalAnalysis: '',
-          featureContributions: {
-            h2hSurface: 16,
-            fatigueRest: 14,
-            returnPressure: 13,
-            serveMetrics: 12,
-            surfaceWinRate: 12,
-            ranking: 11,
-            handMatchup: 5,
-            courtPace: 5,
-            tournamentStakes: 4,
-          },
+          featureContributions: {},
         },
         userFeedback: 'pending',
       };
@@ -522,10 +504,14 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
       return match;
     });
 
-    const calculated = parsedMatches.map((m) => ({
-      ...m,
-      aiPrediction: computeMatchPrediction(m, weights),
-    }));
+    const calculated = parsedMatches.map((m) => {
+      const prediction = computeMatchPrediction(m, weights);
+      return {
+        ...m,
+        dataQuality: prediction.dataQuality,
+        aiPrediction: prediction,
+      };
+    });
 
     return {
       matches: sortMatchesByProbability(calculated),

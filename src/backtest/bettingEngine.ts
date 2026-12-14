@@ -5,7 +5,8 @@
 
 export interface BettingStrategyConfig {
   kellyFraction: number; // e.g. 0.25 (1/4 Kelly)
-  minExpectedValue: number; // e.g. 0.03 (+3% edge)
+  minExpectedValue: number; // e.g. 0.042 (+4.2% edge)
+  maxExpectedValue?: number; // e.g. 0.07 (+7.0% cap matching live oddsService)
   maxStakePercent: number; // e.g. 0.03 (max 3% of bankroll per bet)
   minOdds: number; // e.g. 1.25
   maxOdds: number; // e.g. 5.50
@@ -13,7 +14,8 @@ export interface BettingStrategyConfig {
 
 export const DEFAULT_BETTING_CONFIG: BettingStrategyConfig = {
   kellyFraction: 0.25,
-  minExpectedValue: 0.03,
+  minExpectedValue: 0.042,
+  maxExpectedValue: 0.07,
   maxStakePercent: 0.03,
   minOdds: 1.25,
   maxOdds: 5.50,
@@ -100,6 +102,7 @@ export class BettingEngine {
   } {
     const ev1 = p1Prob * odds1 - 1;
     const ev2 = p2Prob * odds2 - 1;
+    const maxEv = this.config.maxExpectedValue ?? 0.07;
 
     let valueSide: 'P1' | 'P2' | null = null;
     let chosenOdds = 0;
@@ -109,9 +112,10 @@ export class BettingEngine {
     // Check Player 1
     if (
       ev1 >= this.config.minExpectedValue &&
+      ev1 <= maxEv &&
       odds1 >= this.config.minOdds &&
       odds1 <= this.config.maxOdds &&
-      ev1 > ev2
+      ev1 >= ev2
     ) {
       valueSide = 'P1';
       chosenOdds = odds1;
@@ -121,6 +125,7 @@ export class BettingEngine {
     // Check Player 2
     else if (
       ev2 >= this.config.minExpectedValue &&
+      ev2 <= maxEv &&
       odds2 >= this.config.minOdds &&
       odds2 <= this.config.maxOdds
     ) {

@@ -1311,7 +1311,7 @@ export async function runCronCheckOddsAndNotify(options?: {
     if (globalApostarPicks.length > 0) {
       for (const pick of globalApostarPicks) {
         const text =
-          `🟢 <b>Oportunidad detectada: </b>\n<i>TENIS</i>\n\n` +
+          `🟢 <b>[MODO SOMBRA] Oportunidad detectada:</b>\n<i>TENIS</i>\n\n` +
           `🎾 <b>Partido:</b> ${pick.playerName} vs ${pick.opponentName}\n` +
           `🏆 <b>Torneo:</b> ${pick.tournament || 'ATP / WTA Tour'}\n` +
           `🕒 <b>Hora:</b> ${pick.matchTime || 'Hoy • Próximamente (Tu hora local)'}\n` +
@@ -1321,9 +1321,9 @@ export async function runCronCheckOddsAndNotify(options?: {
           `📈 <b>Cuota:</b> @<b>${Number(pick.odd).toFixed(2)}</b> (en <b>${pick.bookmaker || 'Pinnacle'}</b>)\n` +
           `📊 <b>Prob. Modelo Estadístico:</b> <b>${Number(pick.appProb).toFixed(1)}%</b>\n` +
           `⚡ <b>Ventaja (Edge):</b> <b>+${Number(pick.edge).toFixed(1)}%</b>\n` +
-          `💰 <b>Stake 1/4 Kelly:</b> <b>+${Number(pick.kellyUnits).toFixed(1)} u.</b>\n` +
+          `💰 <b>Stake 1/4 Kelly (simulado):</b> <b>+${Number(pick.kellyUnits).toFixed(1)} u.</b>\n` +
           `━━━━━━━━━━━━━━━━━━━━━\n\n` +
-          `⏰ <i>Evaluado automáticamente según tu perfil y horario programado.</i>`;
+          `⚠️ <i>Registro automático en Modo Sombra para validación estadística (no dinero real).</i>`;
 
         try {
           const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -1348,7 +1348,6 @@ export async function runCronCheckOddsAndNotify(options?: {
               if (!cloudProfile.shadowBets) {
                   cloudProfile.shadowBets = [];
               }
-              // Revisamos que no esté ya guardada para no duplicar
               const alreadyExists = cloudProfile.shadowBets.some((b: ShadowBet) => b.matchId === pick.matchId);
               if (!alreadyExists) {
                   cloudProfile.shadowBets.push({
@@ -1359,9 +1358,10 @@ export async function runCronCheckOddsAndNotify(options?: {
                       kellyUnits: pick.kellyUnits,
                       date: nowIso,
                       status: 'pending',
-                      profit: 0
+                      profit: 0,
+                      modelProb: pick.appProb,
+                      isShadow: true,
                   });
-                  // Guardamos solo las últimas 500 apuestas para no saturar
                   if (cloudProfile.shadowBets.length > 500) {
                       cloudProfile.shadowBets = cloudProfile.shadowBets.slice(-500);
                   }

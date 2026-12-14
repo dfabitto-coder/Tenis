@@ -813,8 +813,12 @@ export function buildMatchOddsComparison(
     beatPinnacleP1, beatPinnacleP2, pinnacleEdgeP1, pinnacleEdgeP2,
   };
 
-  if (match.status === 'finished') {
-    const reason = 'Partido Finalizado';
+  const effectiveDataQuality = match.aiPrediction?.dataQuality || match.dataQuality;
+  if (match.status === 'finished' || effectiveDataQuality === 'estimated') {
+    const reason =
+      match.status === 'finished'
+        ? 'Partido Finalizado'
+        : 'Datos incompletos (sin ranking/historial real)';
     bestOptionP1.status = 'NO_APOSTAR'; bestOptionP1.kellyStakeUnits = 0; bestOptionP1.kellyStakePercent = 0;
     bestOptionP1.isDoubleSignal = false; bestOptionP1.satisfiesActiveProfile = false;
     bestOptionP1.profileFailureReasons = [reason];

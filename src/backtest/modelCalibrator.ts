@@ -1,36 +1,35 @@
 /**
- * Backtesting Module - Statistical Model Calibrator
- * Pure mathematical Multivariate Logistic Regression with SGD on Log-Loss. No AI/LLM.
+ * Backtesting Module - Unified Statistical Model Calibrator
+ * Uses the EXACT same predictCoreProbability() engine as the live application.
+ * Fits L2-regularized logistic regression deterministically (batch GD) strictly on prior years.
  */
 
 import { MatchFeatures } from './types';
+import {
+  CoreFeatureVector,
+  CoreModelCoefficients,
+  DEFAULT_CORE_COEFFICIENTS,
+  predictCoreProbability,
+} from '../utils/corePredictionModel.js';
 
-export interface ModelCoefficients {
-  surfaceElo: number;
-  overallElo: number;
-  h2h: number;
-  recentForm: number;
-  surfaceWinRate: number;
-  rank: number;
-  restDays: number;
-  bias: number;
-  scalingK: number;
+export interface ModelCoefficients extends CoreModelCoefficients {}
+
+export const DEFAULT_COEFFICIENTS: ModelCoefficients = { ...DEFAULT_CORE_COEFFICIENTS };
+
+function toCoreVector(features: MatchFeatures): CoreFeatureVector {
+  return {
+    surfaceEloAdv: features.surfaceEloAdv,
+    overallEloAdv: features.overallEloAdv,
+    rankingAdv: features.rankAdv,
+    surfaceWinRateAdv: features.surfaceWinRateAdv,
+    recentFormAdv: features.recentFormAdv,
+    h2hAdv: features.h2hAdv,
+    fatigueRestAdv: features.restDaysAdv,
+  };
 }
 
-export const DEFAULT_COEFFICIENTS: ModelCoefficients = {
-  surfaceElo: 0.36,
-  overallElo: 0.24,
-  h2h: 0.12,
-  recentForm: 0.10,
-  surfaceWinRate: 0.08,
-  rank: 0.06,
-  restDays: 0.04,
-  bias: 0.0,
-  scalingK: 2.2,
-};
-
 export class ModelCalibrator {
-  private coeffs: ModelCoefficients;
+  private coeffs: CoreModelCoefficients;
 
   constructor(initialCoeffs?: Partial<ModelCoefficients>) {
     this.coeffs = { ...DEFAULT_COEFFICIENTS, ...(initialCoeffs || {}) };
@@ -41,80 +40,79 @@ export class ModelCalibrator {
   }
 
   /**
-   * Predict win probability for Player 1 (between 0.01 and 0.99)
+   * Predict win probability for Player 1 using the exact same core logistic model as live production.
    */
   public predictProbability(features: MatchFeatures): number {
-    const c = this.coeffs;
-
-    const z =
-      c.surfaceElo * features.surfaceEloAdv +
-      c.overallElo * features.overallEloAdv +
-      c.h2h * features.h2hAdv +
-      c.recentForm * features.recentFormAdv +
-      c.surfaceWinRate * features.surfaceWinRateAdv +
-      c.rank * features.rankAdv +
-      c.restDays * features.restDaysAdv +
-      c.bias;
-
-    // Logistic sigmoid
-    const prob = 1 / (1 + Math.exp(-c.scalingK * z));
-    return Math.max(0.02, Math.min(0.98, prob));
+    const { p1Prob } = predictCoreProbability(toCoreVector(features), this.coeffs);
+    return p1Prob;
   }
 
   /**
-   * Trains/refines model weights on historical match dataset using Log-Loss SGD
+   * Deterministic L2-regularized Batch Gradient Descent on Binary Cross-Entropy (Log-Loss).
+   * Strictly fits on historical training samples without lookahead or randomness.
    */
   public trainOnDataset(
     trainingSamples: { features: MatchFeatures; p1Won: boolean }[],
-    epochs: number = 3,
-    learningRate: number = 0.02
+    epochs: number = 300,
+    learningRate: number = 0.8,
+    l2Lambda: number = 0.005
   ): void {
-    if (trainingSamples.length === 0) return;
+    const n = trainingSamples.length;
+    if (n === 0) return;
 
-    for (let ep = 0; ep < epochs; ep++) {
-      // Shuffle samples
-      const shuffled = [...trainingSamples].sort(() => Math.random() - 0.5);
+    // Fit strictly from zero prior on past years so collinear features (Elo + rank) converge cleanly
+    const w: CoreModelCoefficients = {
+      surfaceElo: 0,
+      overallElo: 0,
+      ranking: 0,
+      surfaceWinRate: 0,
+      recentForm: 0,
+      h2h: 0,
+      fatigueRest: 0,
+      bias: 0,
+    };
+    const effectiveEpochs = Math.max(250, epochs);
+    const baseLr = learningRate < 0.2 ? 0.8 : learningRate;
 
-      for (const sample of shuffled) {
-        const { features, p1Won } = sample;
-        const y = p1Won ? 1.0 : 0.0;
-        const p = this.predictProbability(features);
+    for (let ep = 0; ep < effectiveEpochs; ep++) {
+      let gSurfElo = 0;
+      let gOverElo = 0;
+      let gRank = 0;
+      let gSurfWr = 0;
+      let gForm = 0;
+      let gH2H = 0;
+      let gRest = 0;
+      let gBias = 0;
 
-        // Derivative of log loss w.r.t z is (p - y)
-        const error = p - y;
+      for (let i = 0; i < n; i++) {
+        const sample = trainingSamples[i];
+        const vec = toCoreVector(sample.features);
+        const y = sample.p1Won ? 1.0 : 0.0;
+        const { p1Prob: p } = predictCoreProbability(vec, w);
+        const err = p - y;
 
-        // Gradient descent step: w_i = w_i - lr * error * x_i
-        const lr = learningRate / (1 + ep * 0.2);
-
-        this.coeffs.surfaceElo = Math.max(0.05, this.coeffs.surfaceElo - lr * error * features.surfaceEloAdv);
-        this.coeffs.overallElo = Math.max(0.05, this.coeffs.overallElo - lr * error * features.overallEloAdv);
-        this.coeffs.h2h = Math.max(0.02, this.coeffs.h2h - lr * error * features.h2hAdv);
-        this.coeffs.recentForm = Math.max(0.02, this.coeffs.recentForm - lr * error * features.recentFormAdv);
-        this.coeffs.surfaceWinRate = Math.max(0.02, this.coeffs.surfaceWinRate - lr * error * features.surfaceWinRateAdv);
-        this.coeffs.rank = Math.max(0.02, this.coeffs.rank - lr * error * features.rankAdv);
-        this.coeffs.restDays = Math.max(0.01, this.coeffs.restDays - lr * error * features.restDaysAdv);
-        this.coeffs.bias = this.coeffs.bias - lr * error * 0.1;
+        gSurfElo += err * vec.surfaceEloAdv;
+        gOverElo += err * vec.overallEloAdv;
+        gRank += err * vec.rankingAdv;
+        gSurfWr += err * vec.surfaceWinRateAdv;
+        gForm += err * vec.recentFormAdv;
+        gH2H += err * vec.h2hAdv;
+        gRest += err * vec.fatigueRestAdv;
+        gBias += err;
       }
 
-      // Re-normalize weights so sum of feature coefficients is ~1.0
-      const sum =
-        this.coeffs.surfaceElo +
-        this.coeffs.overallElo +
-        this.coeffs.h2h +
-        this.coeffs.recentForm +
-        this.coeffs.surfaceWinRate +
-        this.coeffs.rank +
-        this.coeffs.restDays;
+      const lr = baseLr / (1 + ep * 0.005);
 
-      if (sum > 0) {
-        this.coeffs.surfaceElo = (this.coeffs.surfaceElo / sum) * 1.0;
-        this.coeffs.overallElo = (this.coeffs.overallElo / sum) * 1.0;
-        this.coeffs.h2h = (this.coeffs.h2h / sum) * 1.0;
-        this.coeffs.recentForm = (this.coeffs.recentForm / sum) * 1.0;
-        this.coeffs.surfaceWinRate = (this.coeffs.surfaceWinRate / sum) * 1.0;
-        this.coeffs.rank = (this.coeffs.rank / sum) * 1.0;
-        this.coeffs.restDays = (this.coeffs.restDays / sum) * 1.0;
-      }
+      w.surfaceElo = Math.max(0, w.surfaceElo - lr * (gSurfElo / n + l2Lambda * w.surfaceElo));
+      w.overallElo = Math.max(0, w.overallElo - lr * (gOverElo / n + l2Lambda * w.overallElo));
+      w.ranking = Math.max(0, w.ranking - lr * (gRank / n + l2Lambda * w.ranking));
+      w.surfaceWinRate = Math.max(0, w.surfaceWinRate - lr * (gSurfWr / n + l2Lambda * w.surfaceWinRate));
+      w.recentForm = Math.max(0, w.recentForm - lr * (gForm / n + l2Lambda * w.recentForm));
+      w.h2h = Math.max(0, w.h2h - lr * (gH2H / n + l2Lambda * w.h2h));
+      w.fatigueRest = Math.max(0, w.fatigueRest - lr * (gRest / n + l2Lambda * w.fatigueRest));
+      w.bias = Math.max(-0.15, Math.min(0.15, w.bias - lr * (gBias / n) * 0.2));
     }
+
+    this.coeffs = w;
   }
 }

@@ -46,7 +46,13 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
 
         {/* Contenido */}
         <div className="p-4 overflow-y-auto flex-1">
-          
+          <div className="mb-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
+            <div className="font-bold">Modo Sombra Obligatorio · Validación sin dinero real</div>
+            <div className="text-[11px] mt-0.5 text-amber-800/90 dark:text-amber-300/90">
+              Evidencia acumulada: <strong>{stats.won + stats.lost} / 50</strong> apuestas liquidadas. No activar apuestas con dinero real hasta validar ROI positivo sostenido en muestra suficiente.
+            </div>
+          </div>
+
           {/* Tarjetas de Estadísticas */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
             <div className="bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -93,7 +99,14 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
                 <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-xs shadow-sm">
                   <div>
                     <div className="font-bold text-slate-800 dark:text-slate-200">{bet.playerName} <span className="text-slate-400 font-normal">vs {bet.opponentName}</span></div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">{new Date(bet.date).toLocaleString()}</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      {new Date(bet.date).toLocaleString()}
+                      {typeof bet.modelProb === 'number' && (
+                        <span className="ml-2 font-mono text-indigo-600 dark:text-indigo-400">
+                          Prob. modelo: {bet.modelProb.toFixed(1)}%
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center space-x-4 mt-2 sm:mt-0">
                     <div className="text-right">

@@ -1,15 +1,23 @@
+export type DataQualityLevel = 'verified' | 'partial' | 'estimated';
+
 export interface PlayerStats {
   rank: number;
   country: string;
   countryCode: string;
   hand: 'Right' | 'Left';
-  surfaceWinRate: number;
-  overallWinRateLast10: number;
-  firstServePercentage: number;
-  breakPointsSavedPercentage: number;
-  acesPerMatch: number;
+  surfaceWinRate?: number;
+  overallWinRateLast10?: number;
+  firstServePercentage?: number;
+  breakPointsSavedPercentage?: number;
+  acesPerMatch?: number;
   recentForm: ('W' | 'L')[];
-  // 11 Analytical Variables
+  // Real-data provenance flags
+  hasRealRank?: boolean;
+  hasTourProfile?: boolean;
+  hasRealLoad?: boolean;
+  overallElo?: number;
+  surfaceMatchesPlayed?: number;
+  // Optional tour stats (only populated when backed by real source)
   secondServePointsWon?: number;
   returnPointsWon?: number;
   winRateVsOpposingHand?: number;
@@ -17,12 +25,11 @@ export interface PlayerStats {
   hoursOnCourtLast3Days?: number;
   pointsToDefend?: number;
   raceToTurinRank?: number;
-  // 5 New Advanced Variables
-  surfaceElo?: number;                 // 1. Elo Rating específico en la superficie actual
-  breakPointClutch?: number;           // 2. Factor 'Clutch' en bolas de break en momentos de presión
-  restDays?: number;                   // 3. Días de descanso / gap de viaje y recuperación
-  windAltitudeSensitivity?: number;    // 4. Sensibilidad al viento y altitud en pista exterior
-  liveMomentumIndex?: number;          // 5. Índice de inercia y momentum de juegos/sets recientes
+  surfaceElo?: number;
+  breakPointClutch?: number;
+  restDays?: number;
+  windAltitudeSensitivity?: number;
+  liveMomentumIndex?: number;
 }
 
 export interface PlayerProfile {
@@ -47,6 +54,7 @@ export interface H2HData {
   surfaceP1Wins?: number;
   surfaceP2Wins?: number;
   matches: H2HMatch[];
+  isVerified?: boolean;
 }
 
 export interface CourtConditions {
@@ -74,6 +82,9 @@ export interface AIPrediction {
   keyFactors: string[];
   tacticalAnalysis: string;
   featureContributions: Record<string, number>;
+  dataQuality?: DataQualityLevel;
+  dataCompletenessScore?: number;
+  missingDataReasons?: string[];
 }
 
 export type PredictionFeedback = 'hit' | 'miss' | 'void' | 'pending';
@@ -124,6 +135,7 @@ export interface TennisMatch {
   autoValidated?: boolean;
   injuryAlert?: PlayerInjuryAlert;
   dataSource: 'ESPN Live API' | 'ATP/WTA Official Feed' | 'Circuit Real Feed';
+  dataQuality?: DataQualityLevel;
   isPostponed?: boolean;
   statusDetail?: string;
 }
@@ -222,5 +234,8 @@ export interface ShadowBet {
   date: string;
   status: 'pending' | 'won' | 'lost' | 'void';
   profit: number;
+  modelProb?: number;
+  dataQuality?: DataQualityLevel;
+  isShadow?: boolean;
 }
 

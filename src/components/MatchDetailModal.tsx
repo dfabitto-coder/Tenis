@@ -324,119 +324,85 @@ export const MatchDetailModal: React.FC<MatchDetailModalProps> = ({
                 <span className="text-sky-600 dark:text-sky-400">{player2.name}</span>
               </div>
 
-              {/* Comparative Metrics Bars */}
+              {/* Comparative Metrics Bars - Strictly real available metrics */}
               {[
                 {
                   label: 'Ranking ATP / WTA (Menor es mejor)',
-                  v1: `#${player1.stats.rank}`,
-                  v2: `#${player2.stats.rank}`,
-                  p1Better: player1.stats.rank < player2.stats.rank,
-                  pct1: Math.min(100, Math.max(10, 100 - player1.stats.rank)),
-                  pct2: Math.min(100, Math.max(10, 100 - player2.stats.rank)),
+                  v1: player1.stats.rank > 0 ? `#${player1.stats.rank}` : 'N/D',
+                  v2: player2.stats.rank > 0 ? `#${player2.stats.rank}` : 'N/D',
+                  p1Better:
+                    player1.stats.rank > 0 &&
+                    (player2.stats.rank <= 0 || player1.stats.rank < player2.stats.rank),
+                  pct1: player1.stats.rank > 0 ? Math.min(100, Math.max(10, 100 - player1.stats.rank)) : 0,
+                  pct2: player2.stats.rank > 0 ? Math.min(100, Math.max(10, 100 - player2.stats.rank)) : 0,
                 },
                 {
-                  label: `1. Elo Rating en ${match.surface} (Pts Elo)`,
-                  v1: `${player1.stats.surfaceElo || 2000} pts`,
-                  v2: `${player2.stats.surfaceElo || 2000} pts`,
-                  p1Better: (player1.stats.surfaceElo || 2000) >= (player2.stats.surfaceElo || 2000),
-                  pct1: Math.min(100, Math.max(20, ((player1.stats.surfaceElo || 2000) - 1500) / 9)),
-                  pct2: Math.min(100, Math.max(20, ((player2.stats.surfaceElo || 2000) - 1500) / 9)),
+                  label: `Elo en ${match.surface} (Pts Elo)`,
+                  v1: typeof player1.stats.surfaceElo === 'number' ? `${player1.stats.surfaceElo} pts` : 'N/D',
+                  v2: typeof player2.stats.surfaceElo === 'number' ? `${player2.stats.surfaceElo} pts` : 'N/D',
+                  p1Better: (player1.stats.surfaceElo ?? 0) >= (player2.stats.surfaceElo ?? 0),
+                  pct1:
+                    typeof player1.stats.surfaceElo === 'number'
+                      ? Math.min(100, Math.max(15, (player1.stats.surfaceElo - 1500) / 9))
+                      : 0,
+                  pct2:
+                    typeof player2.stats.surfaceElo === 'number'
+                      ? Math.min(100, Math.max(15, (player2.stats.surfaceElo - 1500) / 9))
+                      : 0,
                 },
                 {
-                  label: '2. Factor Clutch en Bolas de Break (%)',
-                  v1: `${player1.stats.breakPointClutch || 62}%`,
-                  v2: `${player2.stats.breakPointClutch || 62}%`,
-                  p1Better: (player1.stats.breakPointClutch || 62) >= (player2.stats.breakPointClutch || 62),
-                  pct1: player1.stats.breakPointClutch || 62,
-                  pct2: player2.stats.breakPointClutch || 62,
+                  label: 'Carga Real en Pista ESPN (últimos 3 días)',
+                  v1: typeof player1.stats.hoursOnCourtLast3Days === 'number' ? `${player1.stats.hoursOnCourtLast3Days}h` : 'N/D',
+                  v2: typeof player2.stats.hoursOnCourtLast3Days === 'number' ? `${player2.stats.hoursOnCourtLast3Days}h` : 'N/D',
+                  p1Better: (player1.stats.hoursOnCourtLast3Days ?? 0) <= (player2.stats.hoursOnCourtLast3Days ?? 0),
+                  pct1:
+                    typeof player1.stats.hoursOnCourtLast3Days === 'number'
+                      ? Math.min(100, player1.stats.hoursOnCourtLast3Days * 15)
+                      : 0,
+                  pct2:
+                    typeof player2.stats.hoursOnCourtLast3Days === 'number'
+                      ? Math.min(100, player2.stats.hoursOnCourtLast3Days * 15)
+                      : 0,
                 },
                 {
-                  label: '3. Horas en Pista (3D) y Fatiga Acumulada',
-                  v1: `${player1.stats.hoursOnCourtLast3Days || 0}h (Fatiga: ${player1.stats.fatigueIndex || 25})`,
-                  v2: `${player2.stats.hoursOnCourtLast3Days || 0}h (Fatiga: ${player2.stats.fatigueIndex || 25})`,
-                  p1Better: (player1.stats.fatigueIndex || 25) <= (player2.stats.fatigueIndex || 25),
-                  pct1: Math.max(15, 100 - (player1.stats.fatigueIndex || 25)),
-                  pct2: Math.max(15, 100 - (player2.stats.fatigueIndex || 25)),
+                  label: `Eficacia en ${match.surface} (%)`,
+                  v1: typeof player1.stats.surfaceWinRate === 'number' ? `${player1.stats.surfaceWinRate}%` : 'N/D',
+                  v2: typeof player2.stats.surfaceWinRate === 'number' ? `${player2.stats.surfaceWinRate}%` : 'N/D',
+                  p1Better: (player1.stats.surfaceWinRate ?? 0) >= (player2.stats.surfaceWinRate ?? 0),
+                  pct1: player1.stats.surfaceWinRate ?? 0,
+                  pct2: player2.stats.surfaceWinRate ?? 0,
                 },
                 {
-                  label: '4. Días de Descanso y Ventana de Viaje',
-                  v1: `${player1.stats.restDays || 2} días`,
-                  v2: `${player2.stats.restDays || 2} días`,
-                  p1Better: (player1.stats.restDays || 2) >= (player2.stats.restDays || 2),
-                  pct1: Math.min(100, (player1.stats.restDays || 2) * 25),
-                  pct2: Math.min(100, (player2.stats.restDays || 2) * 25),
+                  label: 'Forma últimos 10 partidos (%)',
+                  v1: typeof player1.stats.overallWinRateLast10 === 'number' ? `${player1.stats.overallWinRateLast10}%` : 'N/D',
+                  v2: typeof player2.stats.overallWinRateLast10 === 'number' ? `${player2.stats.overallWinRateLast10}%` : 'N/D',
+                  p1Better: (player1.stats.overallWinRateLast10 ?? 0) >= (player2.stats.overallWinRateLast10 ?? 0),
+                  pct1: player1.stats.overallWinRateLast10 ?? 0,
+                  pct2: player2.stats.overallWinRateLast10 ?? 0,
                 },
                 {
-                  label: '5. Presión al Resto: Ptos 2º Saque Ganados',
-                  v1: `${player1.stats.secondServePointsWon || 52}%`,
-                  v2: `${player2.stats.secondServePointsWon || 52}%`,
-                  p1Better: (player1.stats.secondServePointsWon || 52) >= (player2.stats.secondServePointsWon || 52),
-                  pct1: player1.stats.secondServePointsWon || 52,
-                  pct2: player2.stats.secondServePointsWon || 52,
+                  label: 'Primer Servicio (%)',
+                  v1: typeof player1.stats.firstServePercentage === 'number' ? `${player1.stats.firstServePercentage}%` : 'N/D',
+                  v2: typeof player2.stats.firstServePercentage === 'number' ? `${player2.stats.firstServePercentage}%` : 'N/D',
+                  p1Better: (player1.stats.firstServePercentage ?? 0) >= (player2.stats.firstServePercentage ?? 0),
+                  pct1: player1.stats.firstServePercentage ?? 0,
+                  pct2: player2.stats.firstServePercentage ?? 0,
                 },
                 {
-                  label: `6. Eficacia en ${match.surface} (%)`,
-                  v1: `${player1.stats.surfaceWinRate}%`,
-                  v2: `${player2.stats.surfaceWinRate}%`,
-                  p1Better: player1.stats.surfaceWinRate >= player2.stats.surfaceWinRate,
-                  pct1: player1.stats.surfaceWinRate,
-                  pct2: player2.stats.surfaceWinRate,
+                  label: 'Bolas de Break Salvadas (%)',
+                  v1: typeof player1.stats.breakPointsSavedPercentage === 'number' ? `${player1.stats.breakPointsSavedPercentage}%` : 'N/D',
+                  v2: typeof player2.stats.breakPointsSavedPercentage === 'number' ? `${player2.stats.breakPointsSavedPercentage}%` : 'N/D',
+                  p1Better: (player1.stats.breakPointsSavedPercentage ?? 0) >= (player2.stats.breakPointsSavedPercentage ?? 0),
+                  pct1: player1.stats.breakPointsSavedPercentage ?? 0,
+                  pct2: player2.stats.breakPointsSavedPercentage ?? 0,
                 },
                 {
-                  label: '7. Adaptación al Viento y Clima Exterior',
-                  v1: `Sensibilidad ${player1.stats.windAltitudeSensitivity || 35}/100`,
-                  v2: `Sensibilidad ${player2.stats.windAltitudeSensitivity || 35}/100`,
-                  p1Better: (player1.stats.windAltitudeSensitivity || 35) <= (player2.stats.windAltitudeSensitivity || 35),
-                  pct1: Math.max(20, 100 - (player1.stats.windAltitudeSensitivity || 35)),
-                  pct2: Math.max(20, 100 - (player2.stats.windAltitudeSensitivity || 35)),
-                },
-                {
-                  label: '8. Momentum en Vivo y Dinámica Reciente',
-                  v1: `Índice ${player1.stats.liveMomentumIndex || 50}/100`,
-                  v2: `Índice ${player2.stats.liveMomentumIndex || 50}/100`,
-                  p1Better: (player1.stats.liveMomentumIndex || 50) >= (player2.stats.liveMomentumIndex || 50),
-                  pct1: player1.stats.liveMomentumIndex || 50,
-                  pct2: player2.stats.liveMomentumIndex || 50,
-                },
-                {
-                  label: '9. Puntos a Defender en este Torneo',
-                  v1: `${player1.stats.pointsToDefend || 90} pts`,
-                  v2: `${player2.stats.pointsToDefend || 90} pts`,
-                  p1Better: (player1.stats.pointsToDefend || 90) >= (player2.stats.pointsToDefend || 90),
-                  pct1: Math.min(100, Math.max(15, (player1.stats.pointsToDefend || 90) / 7)),
-                  pct2: Math.min(100, Math.max(15, (player2.stats.pointsToDefend || 90) / 7)),
-                },
-                {
-                  label: '10. Victorias últimos 10 partidos (%)',
-                  v1: `${player1.stats.overallWinRateLast10}%`,
-                  v2: `${player2.stats.overallWinRateLast10}%`,
-                  p1Better: player1.stats.overallWinRateLast10 >= player2.stats.overallWinRateLast10,
-                  pct1: player1.stats.overallWinRateLast10,
-                  pct2: player2.stats.overallWinRateLast10,
-                },
-                {
-                  label: '11. Primer Servicio (%)',
-                  v1: `${player1.stats.firstServePercentage}%`,
-                  v2: `${player2.stats.firstServePercentage}%`,
-                  p1Better: player1.stats.firstServePercentage >= player2.stats.firstServePercentage,
-                  pct1: player1.stats.firstServePercentage,
-                  pct2: player2.stats.firstServePercentage,
-                },
-                {
-                  label: '12. Bolas de Break Salvadas (%)',
-                  v1: `${player1.stats.breakPointsSavedPercentage}%`,
-                  v2: `${player2.stats.breakPointsSavedPercentage}%`,
-                  p1Better: player1.stats.breakPointsSavedPercentage >= player2.stats.breakPointsSavedPercentage,
-                  pct1: player1.stats.breakPointsSavedPercentage,
-                  pct2: player2.stats.breakPointsSavedPercentage,
-                },
-                {
-                  label: '13. Aces por Partido (Media)',
-                  v1: `${player1.stats.acesPerMatch}`,
-                  v2: `${player2.stats.acesPerMatch}`,
-                  p1Better: player1.stats.acesPerMatch >= player2.stats.acesPerMatch,
-                  pct1: Math.min(100, player1.stats.acesPerMatch * 8),
-                  pct2: Math.min(100, player2.stats.acesPerMatch * 8),
+                  label: 'Aces por Partido (Media)',
+                  v1: typeof player1.stats.acesPerMatch === 'number' ? `${player1.stats.acesPerMatch}` : 'N/D',
+                  v2: typeof player2.stats.acesPerMatch === 'number' ? `${player2.stats.acesPerMatch}` : 'N/D',
+                  p1Better: (player1.stats.acesPerMatch ?? 0) >= (player2.stats.acesPerMatch ?? 0),
+                  pct1: typeof player1.stats.acesPerMatch === 'number' ? Math.min(100, player1.stats.acesPerMatch * 8) : 0,
+                  pct2: typeof player2.stats.acesPerMatch === 'number' ? Math.min(100, player2.stats.acesPerMatch * 8) : 0,
                 },
               ].map((metric, i) => (
                 <div key={i} className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/60 text-xs">

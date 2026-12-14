@@ -171,7 +171,7 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Comparativa probabilística: Ventaja matemática real (Value Edge) con la Mejor Cuota del Mercado & Criterio 1/4 Kelly.
+            Modo Sombra activo (validación sin dinero real): solo se evalúan partidos con ranking oficial y cuotas reales de mercado; los partidos con datos incompletos o cuota estimada quedan bloqueados automáticamente.
           </p>
         </div>
 

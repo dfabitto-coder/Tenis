@@ -5,6 +5,12 @@
 
 import { NormalizedMatch, MatchFeatures } from './types';
 import { EloTracker, BASELINE_ELO } from './eloTracker';
+import {
+  clamp,
+  computeEloAdvantage,
+  computeH2HAdvantage,
+  computeRankingAdvantage,
+} from '../utils/corePredictionModel.js';
 
 interface PlayerStateInternal {
   name: string;
@@ -19,7 +25,6 @@ interface PlayerStateInternal {
 export class FeaturePipeline {
   private eloTracker: EloTracker = new EloTracker();
   private players: Map<string, PlayerStateInternal> = new Map();
-  // Key: "PlayerA_vs_PlayerB" sorted alphabetically -> { pAWins, pBWins, pASurfWins, pBSurfWins }
   private h2hMap: Map<string, { [player: string]: { overall: number; bySurface: Record<string, number> } }> = new Map();
 
   private getPlayer(name: string): PlayerStateInternal {
@@ -56,7 +61,7 @@ export class FeaturePipeline {
   }
 
   /**
-   * STEP 1: Compute features for match strictly BEFORE it takes place
+   * STEP 1: Compute features for match strictly BEFORE it takes place using the same formulas as live app
    */
   public extractFeatures(match: NormalizedMatch): MatchFeatures {
     const { player1, player2, surface, p1Rank, p2Rank, date } = match;
@@ -64,63 +69,54 @@ export class FeaturePipeline {
     const p1State = this.getPlayer(player1);
     const p2State = this.getPlayer(player2);
 
-    // 1. Elo features
+    // 1. Elo features (same divisor = 400 as corePredictionModel)
     const p1OverallElo = this.eloTracker.getOverallElo(player1);
     const p2OverallElo = this.eloTracker.getOverallElo(player2);
-    const overallEloAdv = Math.max(-1, Math.min(1, (p1OverallElo - p2OverallElo) / 350));
+    const overallEloAdv = computeEloAdvantage(p1OverallElo, p2OverallElo, 400);
 
     const p1SurfaceElo = this.eloTracker.getSurfaceElo(player1, surface);
     const p2SurfaceElo = this.eloTracker.getSurfaceElo(player2, surface);
-    const surfaceEloAdv = Math.max(-1, Math.min(1, (p1SurfaceElo - p2SurfaceElo) / 300));
+    const surfaceEloAdv = computeEloAdvantage(p1SurfaceElo, p2SurfaceElo, 400);
 
-    // 2. Recent form (last 10 matches)
-    const p1FormWins = p1State.recentForm.filter(Boolean).length;
+    // 2. Recent form (last 10 matches, strictly observed)
     const p1FormTotal = p1State.recentForm.length;
-    const p1FormRate = p1FormTotal > 0 ? p1FormWins / p1FormTotal : 0.55;
-
-    const p2FormWins = p2State.recentForm.filter(Boolean).length;
+    const p1FormRate = p1FormTotal >= 3 ? p1State.recentForm.filter(Boolean).length / p1FormTotal : 0.5;
     const p2FormTotal = p2State.recentForm.length;
-    const p2FormRate = p2FormTotal > 0 ? p2FormWins / p2FormTotal : 0.55;
-    const recentFormAdv = Math.max(-1, Math.min(1, (p1FormRate - p2FormRate) * 1.5));
+    const p2FormRate = p2FormTotal >= 3 ? p2State.recentForm.filter(Boolean).length / p2FormTotal : 0.5;
+    const recentFormAdv =
+      p1FormTotal >= 3 && p2FormTotal >= 3 ? clamp((p1FormRate - p2FormRate) * 1.5, -1, 1) : 0;
 
-    // 3. Head-to-Head
+    // 3. Head-to-Head (sample-damped via unified core helper)
     const h2h = this.getH2H(player1, player2, surface);
-    let h2hAdv = 0;
-    const surfTotal = h2h.p1Surface + h2h.p2Surface;
-    if (surfTotal > 0) {
-      h2hAdv = (h2h.p1Surface - h2h.p2Surface) / surfTotal;
-    } else {
-      const allTotal = h2h.p1Overall + h2h.p2Overall;
-      if (allTotal > 0) {
-        h2hAdv = ((h2h.p1Overall - h2h.p2Overall) / allTotal) * 0.75;
-      }
-    }
+    const h2hAdv = computeH2HAdvantage(h2h.p1Overall, h2h.p2Overall, h2h.p1Surface, h2h.p2Surface);
 
-    // 4. Rest days
+    // 4. Rest days (strictly observed)
     const getDaysDiff = (lastDate: Date | null): number => {
-      if (!lastDate) return 3; // Baseline default
+      if (!lastDate) return 3;
       const diffMs = date.getTime() - lastDate.getTime();
       const days = Math.round(diffMs / (1000 * 60 * 60 * 24));
       return Math.max(0, Math.min(30, days));
     };
     const p1Rest = getDaysDiff(p1State.lastMatchDate);
     const p2Rest = getDaysDiff(p2State.lastMatchDate);
-    // Ideal rest is 2-4 days; > 20 days indicates rust/inactivity
     const restScore = (r: number) => (r >= 2 && r <= 6 ? 1 : r < 2 ? 0.3 : 0.6);
-    const restDaysAdv = Math.max(-1, Math.min(1, (restScore(p1Rest) - restScore(p2Rest)) * 1.2));
+    const restDaysAdv =
+      p1State.lastMatchDate && p2State.lastMatchDate
+        ? clamp((restScore(p1Rest) - restScore(p2Rest)) * 1.0, -1, 1)
+        : 0;
 
-    // 5. Surface historical win rate
+    // 5. Surface historical win rate (only when both have >= 5 matches on surface)
     const p1SurfPlayed = p1State.surfaceMatches[surface] || 0;
     const p1SurfRate = p1SurfPlayed >= 5 ? (p1State.surfaceWins[surface] || 0) / p1SurfPlayed : 0.5;
-
     const p2SurfPlayed = p2State.surfaceMatches[surface] || 0;
     const p2SurfRate = p2SurfPlayed >= 5 ? (p2State.surfaceWins[surface] || 0) / p2SurfPlayed : 0.5;
-    const surfaceWinRateAdv = Math.max(-1, Math.min(1, (p1SurfRate - p2SurfRate) * 2));
+    const surfaceWinRateAdv =
+      p1SurfPlayed >= 5 && p2SurfPlayed >= 5 ? clamp((p1SurfRate - p2SurfRate) * 1.5, -1, 1) : 0;
 
-    // 6. Ranking Differential (Logarithmic)
-    const r1 = p1Rank > 0 ? p1Rank : 100;
-    const r2 = p2Rank > 0 ? p2Rank : 100;
-    const rankAdv = Math.max(-1, Math.min(1, (Math.log(r2) - Math.log(r1)) / Math.log(10)));
+    // 6. Ranking Differential (unified log10 helper; 0 if missing)
+    const r1 = p1Rank > 0 ? p1Rank : 0;
+    const r2 = p2Rank > 0 ? p2Rank : 0;
+    const rankAdv = computeRankingAdvantage(r1, r2);
 
     return {
       p1OverallElo,
@@ -143,8 +139,8 @@ export class FeaturePipeline {
       p1SurfaceWinRate: p1SurfRate,
       p2SurfaceWinRate: p2SurfRate,
       surfaceWinRateAdv,
-      p1Rank: r1,
-      p2Rank: r2,
+      p1Rank: r1 || 999,
+      p2Rank: r2 || 999,
       rankAdv,
     };
   }

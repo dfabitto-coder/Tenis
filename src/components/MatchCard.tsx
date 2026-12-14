@@ -198,7 +198,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
           >
             <div className="flex items-center space-x-1.5 min-w-0 pr-2 flex-wrap gap-y-1">
               <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                #{player1.stats.rank}
+                {player1.stats.rank > 0 ? `#${player1.stats.rank}` : '#N/D'}
               </span>
               <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white break-words">
                 {player1.name}
@@ -216,9 +216,11 @@ export const MatchCard: React.FC<MatchCardProps> = ({
             </div>
 
             <div className="flex items-center space-x-2 shrink-0 text-[10px] font-mono text-slate-400">
-              <span title={`Desgaste: ${player1.stats.hoursOnCourtLast3Days}h en pista`}>
-                {player1.stats.hoursOnCourtLast3Days}h
-              </span>
+              {typeof player1.stats.hoursOnCourtLast3Days === 'number' && player1.stats.hoursOnCourtLast3Days > 0 && (
+                <span title={`Carga real ESPN últimos 3 días: ${player1.stats.hoursOnCourtLast3Days}h`}>
+                  {player1.stats.hoursOnCourtLast3Days}h
+                </span>
+              )}
               <span className="font-bold">{player1.stats.countryCode}</span>
             </div>
           </div>
@@ -233,7 +235,7 @@ export const MatchCard: React.FC<MatchCardProps> = ({
           >
             <div className="flex items-center space-x-1.5 min-w-0 pr-2 flex-wrap gap-y-1">
               <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                #{player2.stats.rank}
+                {player2.stats.rank > 0 ? `#${player2.stats.rank}` : '#N/D'}
               </span>
               <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white break-words">
                 {player2.name}
@@ -251,20 +253,34 @@ export const MatchCard: React.FC<MatchCardProps> = ({
             </div>
 
             <div className="flex items-center space-x-2 shrink-0 text-[10px] font-mono text-slate-400">
-              <span title={`Desgaste: ${player2.stats.hoursOnCourtLast3Days}h en pista`}>
-                {player2.stats.hoursOnCourtLast3Days}h
-              </span>
+              {typeof player2.stats.hoursOnCourtLast3Days === 'number' && player2.stats.hoursOnCourtLast3Days > 0 && (
+                <span title={`Carga real ESPN últimos 3 días: ${player2.stats.hoursOnCourtLast3Days}h`}>
+                  {player2.stats.hoursOnCourtLast3Days}h
+                </span>
+              )}
               <span className="font-bold">{player2.stats.countryCode}</span>
             </div>
           </div>
         </div>
 
-        {/* Probability & Win Odds Bar */}
+        {/* Probability & Data Quality Bar */}
         <div className="mb-3 px-1">
-          <div className="flex justify-between items-center text-[11px] mb-1">
-            <span className="text-slate-500 font-medium">
-              Probabilidad proyectada:
-            </span>
+          <div className="flex justify-between items-center text-[11px] mb-1 gap-2 flex-wrap">
+            <div className="flex items-center space-x-1.5">
+              <span className="text-slate-500 font-medium">
+                Probabilidad proyectada:
+              </span>
+              {(aiPrediction.dataQuality || match.dataQuality) === 'estimated' && (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                  Datos incompletos · Bloqueado
+                </span>
+              )}
+              {(aiPrediction.dataQuality || match.dataQuality) === 'partial' && (
+                <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                  Solo ranking ESPN
+                </span>
+              )}
+            </div>
             <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono text-xs">
               {predicted.shortName} <span className="text-slate-900 dark:text-white">{prob}%</span>
             </span>
@@ -787,114 +803,73 @@ export const MatchCard: React.FC<MatchCardProps> = ({
             onClick={() => setShowAnalysis(!showAnalysis)}
             className="flex items-center space-x-1 text-[11px] text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white font-medium transition"
           >
-            <span>{showAnalysis ? 'Ocultar' : 'Factores (11)'}</span>
+            <span>{showAnalysis ? 'Ocultar' : 'Factores reales'}</span>
             {showAnalysis ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
 
-        {/* Real-time Web Search Medical & Injury Alert Badge */}
-        {match.injuryAlert && match.injuryAlert.hasIssue && (
-          <div className="mt-2.5 p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-[11px] text-rose-800 dark:text-rose-200 flex items-start space-x-2 animate-in fade-in">
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-            <div className="leading-tight">
-              <span className="font-bold">🚨 Rastreo en Internet: </span>
-              <span>
-                {match.injuryAlert.headline} ({match.injuryAlert.details}). Probabilidad ajustada -{match.injuryAlert.impactPercentage}%.
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Technical Drawer */}
+        {/* Technical Drawer - Strictly real measured variables */}
         {showAnalysis && (
           <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 space-y-2.5 bg-slate-50 dark:bg-slate-900/70 p-3 rounded-lg">
             <p className="leading-relaxed text-slate-800 dark:text-slate-200">
               {aiPrediction.tacticalAnalysis}
             </p>
 
-            {/* 11 Statistical Factors Matrix */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono text-[10px]">
               <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">1. Elo en {match.surface}</span>
+                <span className="text-slate-500 font-sans block text-[10px]">Ranking ATP/WTA</span>
+                <span className="font-bold text-slate-900 dark:text-white">
+                  {player1.stats.rank > 0 ? `#${player1.stats.rank}` : 'N/D'} vs {player2.stats.rank > 0 ? `#${player2.stats.rank}` : 'N/D'}
+                </span>
+              </div>
+
+              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
+                <span className="text-slate-500 font-sans block text-[10px]">Elo en {match.surface}</span>
                 <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                  {player1.stats.surfaceElo || 2000} vs {player2.stats.surfaceElo || 2000} pts
+                  {player1.stats.surfaceElo ?? 'N/D'} vs {player2.stats.surfaceElo ?? 'N/D'}
                 </span>
               </div>
 
               <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">2. Horas en Pista (3D)</span>
+                <span className="text-slate-500 font-sans block text-[10px]">H2H Verificado</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {player1.shortName}: {player1.stats.hoursOnCourtLast3Days}h vs {player2.shortName}: {player2.stats.hoursOnCourtLast3Days}h
+                  {h2h.isVerified ? `${h2h.p1Wins} - ${h2h.p2Wins}` : 'Sin registro'}
                 </span>
               </div>
 
               <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">3. H2H en {match.surface}</span>
+                <span className="text-slate-500 font-sans block text-[10px]">Carga ESPN (3 días)</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {h2h.surfaceP1Wins} - {h2h.surfaceP2Wins} victorias
+                  {typeof player1.stats.hoursOnCourtLast3Days === 'number' ? `${player1.stats.hoursOnCourtLast3Days}h` : 'N/D'} vs{' '}
+                  {typeof player2.stats.hoursOnCourtLast3Days === 'number' ? `${player2.stats.hoursOnCourtLast3Days}h` : 'N/D'}
                 </span>
               </div>
 
               <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">4. Clutch Bolas de Break</span>
-                <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                  {player1.stats.breakPointClutch}% vs {player2.stats.breakPointClutch}%
-                </span>
-              </div>
-
-              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">5. Puntos 2º Saque</span>
+                <span className="text-slate-500 font-sans block text-[10px]">Eficacia Superficie</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {player1.stats.secondServePointsWon}% vs {player2.stats.secondServePointsWon}%
+                  {typeof player1.stats.surfaceWinRate === 'number' ? `${player1.stats.surfaceWinRate}%` : 'N/D'} vs{' '}
+                  {typeof player2.stats.surfaceWinRate === 'number' ? `${player2.stats.surfaceWinRate}%` : 'N/D'}
                 </span>
               </div>
 
               <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">6. Días de Descanso / Gap</span>
-                <span className="font-bold text-sky-600 dark:text-sky-400">
-                  {player1.stats.restDays}d vs {player2.stats.restDays}d
-                </span>
-              </div>
-
-              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">7. Dinámica de Mano</span>
+                <span className="text-slate-500 font-sans block text-[10px]">Calidad de Datos</span>
                 <span className="font-bold text-slate-900 dark:text-white">
-                  {player1.stats.hand === 'Left' ? 'Zurdo' : 'Diestro'} vs {player2.stats.hand === 'Left' ? 'Zurdo' : 'Diestro'}
-                </span>
-              </div>
-
-              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">8. Velocidad CPI & Aces</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  {courtConditions?.paceIndex?.split(' ')[0] || 'Rápida'} • Aces: {player1.stats.acesPerMatch} vs {player2.stats.acesPerMatch}
-                </span>
-              </div>
-
-              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">9. Clima y Viento</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  Sensibilidad {player1.stats.windAltitudeSensitivity}/100 vs {player2.stats.windAltitudeSensitivity}/100
-                </span>
-              </div>
-
-              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800">
-                <span className="text-slate-500 font-sans block text-[10px]">10. Momentum Reciente</span>
-                <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                  Índice {player1.stats.liveMomentumIndex}/100 vs {player2.stats.liveMomentumIndex}/100
-                </span>
-              </div>
-
-              <div className="p-2 rounded bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
-                <span className="text-slate-500 font-sans block text-[10px]">11. Puntos a Defender</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  {player1.stats.pointsToDefend} pts vs {player2.stats.pointsToDefend} pts
+                  {aiPrediction.dataCompletenessScore !== undefined ? `${aiPrediction.dataCompletenessScore}/100` : 'N/D'}
                 </span>
               </div>
             </div>
 
+            {aiPrediction.missingDataReasons && aiPrediction.missingDataReasons.length > 0 && (
+              <div className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded p-2">
+                <strong>Datos faltantes:</strong> {aiPrediction.missingDataReasons.join(' · ')}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-200/60 dark:border-slate-800">
               <span>Sets Proyectados: <strong className="text-slate-900 dark:text-white">{aiPrediction.expectedSets}</strong></span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">11 Factores Cuantitativos • ESPN Live API</span>
+              <span className="text-emerald-600 dark:text-emerald-400 font-medium">Modelo Unificado · Datos Reales ESPN</span>
             </div>
           </div>
         )}

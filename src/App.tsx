@@ -1667,20 +1667,7 @@ export default function App() {
     };
   }, [fetchLiveMatches, fetchOddsForCurrentMatches]);
 
-  useEffect(() => {
-    const initialTimer = setTimeout(() => {
-      scanInjuryNews(false);
-    }, 3000);
-
-    const injuryInterval = setInterval(() => {
-      scanInjuryNews(false);
-    }, 1000 * 60 * 4);
-
-    return () => {
-      clearTimeout(initialTimer);
-      clearInterval(injuryInterval);
-    };
-  }, [scanInjuryNews]);
+  // Módulo automático de lesiones desactivado hasta contar con fuente oficial gratuita en tiempo real.
 
   useEffect(() => {
     if (matches.length > 0) {
@@ -2336,31 +2323,14 @@ export default function App() {
                 Próxima en {countdownSeconds}s
               </span>
               <span className="hidden sm:inline text-slate-400 text-[11px]">
-                • ESPN Oficial + Monitor Médico y Físico Oficial ATP/WTA
+                • ESPN Oficial · Motor Unificado de Datos Reales
               </span>
             </div>
 
             <div className="flex items-center space-x-2">
-              <span className="hidden sm:inline-flex items-center space-x-1 text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-md font-mono">
-                <Sparkles className="w-2.5 h-2.5 text-emerald-400" />
-                <span>Rastreo Automático del Circuito Activo (Sin IA)</span>
+              <span className="inline-flex items-center space-x-1 text-[10px] text-amber-300 bg-amber-950/60 border border-amber-500/30 px-2 py-0.5 rounded-md font-mono">
+                <span>Modo Sombra · Validación</span>
               </span>
-
-              <button
-                onClick={() => scanInjuryNews(true)}
-                disabled={isScanningInjuries}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 flex items-center space-x-1.5 transition active:scale-95 disabled:opacity-50"
-                title="El sistema rastrea automáticamente los reportes médicos oficiales del circuito. Pulsa aquí si deseas forzar la verificación en este momento."
-              >
-                <Sparkles className={`w-3 h-3 ${isScanningInjuries ? 'animate-spin' : ''}`} />
-                <span>{isScanningInjuries ? 'Verificando circuito...' : 'Verificar Físico Ahora'}</span>
-              </button>
-
-              {lastInjuryScanTime && (
-                <span className="text-[10px] text-slate-400 hidden md:inline font-mono">
-                  Auto: {lastInjuryScanTime}
-                </span>
-              )}
             </div>
           </div>
 

@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  DEFAULT_CORE_COEFFICIENTS,
+  computeEloAdvantage,
+  computeH2HAdvantage,
+  computeRankingAdvantage,
+  predictCoreProbability,
+} from '../src/utils/corePredictionModel.js';
+import {
+  DEFAULT_MODEL_WEIGHTS,
+  computeMatchPrediction,
+} from '../src/utils/supervisedEngine.js';
+import {
+  buildRealPlayerProfile,
+  getTourH2H,
+} from '../src/services/playerStatsService.js';
+import {
+  buildMatchOddsComparison,
+  calculateEdge,
+  calculateQuarterKellyStake,
+  DEFAULT_RISK_PROFILE_SETTINGS,
+  DEFAULT_SEMAPHORE_THRESHOLDS,
+} from '../src/services/oddsService.js';
+import { BettingEngine } from '../src/backtest/bettingEngine.js';
+import { computeBetProfit, mergeShadowBets } from '../src/utils/betProfit.js';
+import { ShadowBet, TennisMatch } from '../src/types/tennis.js';
+
+function makeTestMatch(overrides: Partial<TennisMatch> = {}): TennisMatch {
+  const p1 = buildRealPlayerProfile('Jannik Sinner', 1, 'Hard', {
+    rank: 1,
+    points: 11000,
+    country: 'Italy',
+    countryCode: 'ITA',
+  });
+  const p2 = buildRealPlayerProfile('Carlos Alcaraz', 2, 'Hard', {
+    rank: 2,
+    points: 8500,
+    country: 'Spain',
+    countryCode: 'ESP',
+  });
+  const base: TennisMatch = {
+    id: 'test-match-1',
+    tournament: 'ATP Finals',
+    category: 'ATP 1000',
+    tour: 'ATP',
+    surface: 'Hard',
+    court: 'Center Court',
+    round: 'Final',
+    status: 'scheduled',
+    scheduledTime: 'Hoy',
+    player1: p1,
+    player2: p2,
+    h2h: getTourH2H(p1, p2, 'Hard'),
+    aiPrediction: {
+      predictedWinnerId: p1.id,
+      winProbability: 50,
+      confidenceTier: 'moderate',
+      expectedSets: '2 - 1',
+      keyFactors: [],
+      tacticalAnalysis: '',
+      featureContributions: {},
+    },
+    userFeedback: 'pending',
+    dataSource: 'ESPN Live API',
+    ...overrides,
+  };
+  const pred = computeMatchPrediction(base, DEFAULT_MODEL_WEIGHTS);
+  return { ...base, dataQuality: pred.dataQuality, aiPrediction: pred };
+}
+
+test('corePredictionModel is symmetric under player swap and monotonic with Elo/Rank', () => {
+  const fAB = {
+    surfaceEloAdv: computeEloAdvantage(2150, 1950, 400),
+    overallEloAdv: computeEloAdvantage(2140, 1960, 400),
+    rankingAdv: computeRankingAdvantage(1, 20),
+    surfaceWinRateAdv: 0.2,
+    recentFormAdv: 0.15,
+    h2hAdv: computeH2HAdvantage(4, 1, 3, 1),
+    fatigueRestAdv: 0.1,
+  };
+  const fBA = {
+    surfaceEloAdv: -fAB.surfaceEloAdv,
+    overallEloAdv: -fAB.overallEloAdv,
+    rankingAdv: -fAB.rankingAdv,
+    surfaceWinRateAdv: -fAB.surfaceWinRateAdv,
+    recentFormAdv: -fAB.recentFormAdv,
+    h2hAdv: -fAB.h2hAdv,
+    fatigueRestAdv: -fAB.fatigueRestAdv,
+  };
+
+  const resAB = predictCoreProbability(fAB, DEFAULT_CORE_COEFFICIENTS);
+  const resBA = predictCoreProbability(fBA, DEFAULT_CORE_COEFFICIENTS);
+
+  assert.ok(resAB.p1Prob > 0.65, `Expected strong favorite > 0.65, got ${resAB.p1Prob}`);
+  assert.ok(Math.abs(resAB.p1Prob + resBA.p1Prob - 1.0) < 1e-9, 'Model must be symmetric');
+});
+
+test('unknown players have ZERO hash-fabricated stats, Elo, or synthetic H2H', () => {
+  const unknown1 = buildRealPlayerProfile('Jan Kumstat', undefined, 'Hard');
+  const unknown2 = buildRealPlayerProfile('Pierluigi Basile', undefined, 'Hard');
+
+  assert.equal(unknown1.stats.rank, 0);
+  assert.equal(unknown1.stats.hasRealRank, false);
+  assert.equal(unknown1.stats.surfaceElo, undefined);
+  assert.equal(unknown1.stats.hoursOnCourtLast3Days, undefined);
+  assert.equal(unknown1.stats.breakPointClutch, undefined);
+
+  const h2h = getTourH2H(unknown1, unknown2, 'Hard');
+  assert.equal(h2h.p1Wins, 0);
+  assert.equal(h2h.p2Wins, 0);
+  assert.equal(h2h.isVerified, false);
+
+  const match = makeTestMatch({ player1: unknown1, player2: unknown2, h2h });
+  assert.equal(match.aiPrediction.dataQuality, 'estimated');
+  assert.equal(match.aiPrediction.confidenceTier, 'moderate');
+});
+
+test('buildMatchOddsComparison blocks APOSTAR on estimated data, model_approx, finished matches, and >7% edge', () => {
+  // 1. Estimated / incomplete data blocked even with live odds
+  const u1 = buildRealPlayerProfile('Unknown Player A', undefined, 'Hard');
+  const u2 = buildRealPlayerProfile('Unknown Player B', undefined, 'Hard');
+  const estMatch = makeTestMatch({ player1: u1, player2: u2, h2h: getTourH2H(u1, u2, 'Hard') });
+
+  const compEst = buildMatchOddsComparison(
+    estMatch,
+    [
+      { key: 'pinnacle', name: 'Pinnacle', p1: 2.3, p2: 1.7 },
+      { key: 'bet365', name: 'Bet365', p1: 2.35, p2: 1.65 },
+    ],
+    true,
+    'The Odds API',
+    1000,
+    undefined,
+    DEFAULT_RISK_PROFILE_SETTINGS,
+    DEFAULT_SEMAPHORE_THRESHOLDS
+  );
+  assert.equal(compEst.bestOptionP1.status, 'NO_APOSTAR');
+  assert.equal(compEst.bestOptionP2.status, 'NO_APOSTAR');
+  assert.equal(compEst.bestOptionP1.kellyStakeUnits, 0);
+
+  // 2. Verified match with model_approx blocked
+  const verifiedMatch = makeTestMatch();
+  assert.equal(verifiedMatch.aiPrediction.dataQuality, 'verified');
+
+  const compApprox = buildMatchOddsComparison(
+    verifiedMatch,
+    [{ key: 'model_approx', name: 'Cuota estimada', p1: 1.5, p2: 2.7 }],
+    false,
+    'Cuota estimada del modelo',
+    1000,
+    undefined,
+    DEFAULT_RISK_PROFILE_SETTINGS,
+    DEFAULT_SEMAPHORE_THRESHOLDS,
+    undefined,
+    'model_approx'
+  );
+  assert.equal(compApprox.bestOptionP1.status, 'NO_APOSTAR');
+  assert.equal(compApprox.bestOptionP2.status, 'NO_APOSTAR');
+
+  // 3. Verified match with finished status blocked
+  const finishedMatch = makeTestMatch({ status: 'finished' });
+  const compFin = buildMatchOddsComparison(
+    finishedMatch,
+    [{ key: 'pinnacle', name: 'Pinnacle', p1: 1.9, p2: 1.95 }],
+    true,
+    'The Odds API',
+    1000
+  );
+  assert.equal(compFin.bestOptionP1.status, 'NO_APOSTAR');
+  assert.equal(compFin.bestOptionP2.status, 'NO_APOSTAR');
+});
+
+test('Edge, Vig Removal, and 1/4 Kelly staking math behave accurately', () => {
+  const edge = calculateEdge(60, 2.0);
+  assert.equal(edge, 10.0);
+
+  const stake = calculateQuarterKellyStake(60, 2.0, 1000);
+  // Full Kelly = (1*0.6 - 0.4)/1 = 0.20, 1/4 Kelly = 0.05, capped at MAX_STAKE_PERCENT = 0.03 -> 30u
+  assert.equal(stake.percent, 3.0);
+  assert.equal(stake.units, 30.0);
+
+  const engine = new BettingEngine(1000, { minExpectedValue: 0.042, maxExpectedValue: 0.07 });
+  const vig = engine.removeVig(1.91, 1.91);
+  assert.equal(vig.fairOdds1, 2.0);
+  assert.equal(vig.fairOdds2, 2.0);
+
+  // Edge > 7% must be rejected by BettingEngine (matching live oddsService)
+  const rejectedHighEv = engine.evaluateBet(0.75, 0.25, 2.0, 2.0, true, false);
+  assert.equal(rejectedHighEv.hasValue, false);
+
+  // Retired match must settle as void (0 profit/loss)
+  const voidBet = engine.evaluateBet(0.53, 0.47, 2.0, 1.9, true, true);
+  assert.equal(voidBet.hasValue, true);
+  assert.equal(voidBet.profitUnits, 0);
+  assert.equal(engine.getBankroll(), 1000);
+});
+
+test('Shadow bet profit settlement and merge deduplication handle won, lost, and void accurately', () => {
+  const bet: ShadowBet = {
+    matchId: 'espn-999',
+    playerName: 'Jannik Sinner',
+    opponentName: 'Taylor Fritz',
+    odd: 1.85,
+    kellyUnits: 20,
+    date: '2026-12-14T10:00:00.000Z',
+    status: 'pending',
+    profit: 0,
+    modelProb: 62.5,
+    isShadow: true,
+  };
+
+  assert.equal(Math.round(computeBetProfit(bet, 'Jannik Sinner') * 100) / 100, 17);
+  assert.equal(computeBetProfit(bet, 'Taylor Fritz'), -20);
+  assert.equal(computeBetProfit(bet, 'void'), 0);
+
+  const settled: ShadowBet = { ...bet, status: 'won', profit: 17 };
+  const merged = mergeShadowBets([bet], [settled]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].status, 'won');
+  assert.equal(merged[0].profit, 17);
+});
