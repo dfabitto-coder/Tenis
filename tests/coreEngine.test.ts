@@ -20,9 +20,12 @@ import {
   buildMatchOddsComparison,
   calculateEdge,
   calculateQuarterKellyStake,
+  evaluateShadowGate,
+  SHADOW_MIN_SETTLED_BETS,
   DEFAULT_RISK_PROFILE_SETTINGS,
   DEFAULT_SEMAPHORE_THRESHOLDS,
 } from '../src/services/oddsService.js';
+import { parseEspnRankingsEntries } from '../src/services/espnLiveService.js';
 import { BettingEngine } from '../src/backtest/bettingEngine.js';
 import { computeBetProfit, mergeShadowBets } from '../src/utils/betProfit.js';
 import { ShadowBet, TennisMatch } from '../src/types/tennis.js';
@@ -221,3 +224,102 @@ test('Shadow bet profit settlement and merge deduplication handle won, lost, and
   assert.equal(merged[0].status, 'won');
   assert.equal(merged[0].profit, 17);
 });
+
+test('parseEspnRankingsEntries never fabricates rank 50 for missing/invalid current rank', () => {
+  const map = parseEspnRankingsEntries(
+    [
+      { current: 1, points: 11000, athlete: { displayName: 'Jannik Sinner', citizenshipCountry: 'Italy' } },
+      { current: undefined, points: undefined, athlete: { displayName: 'Unranked Prospect' } },
+      { current: 0, points: 0, athlete: { displayName: 'Zero Rank Player' } },
+      { current: null, athlete: { displayName: 'Null Rank Player' } },
+    ],
+    'ATP Tour'
+  );
+
+  assert.equal(map.get('jannik sinner')?.rank, 1);
+  assert.equal(map.has('unranked prospect'), false);
+  assert.equal(map.has('zero rank player'), false);
+  assert.equal(map.has('null rank player'), false);
+
+  // Confirm downstream player profile does NOT receive fake rank 50 or hasRealRank: true
+  const p = buildRealPlayerProfile('Unranked Prospect', undefined, 'Hard', map.get('unranked prospect'));
+  assert.equal(p.stats.rank, 0);
+  assert.equal(p.stats.hasRealRank, false);
+});
+
+test('Shadow Mode hard gate blocks APOSTAR until >=50 settled bets with positive profit while preserving shadow candidate', () => {
+  const match = makeTestMatch();
+  const isP1Fav = match.aiPrediction.predictedWinnerId === match.player1.id;
+  const favProb = match.aiPrediction.winProbability / 100;
+  // Construct real live odds that yield ~+5.5% probability-point edge (inside 4.2%-7.0% green zone)
+  const targetFavOdd = Math.round((1 / Math.max(0.15, favProb - 0.055)) * 100) / 100;
+  const targetDogOdd = Math.round((1 / Math.max(0.15, 1.04 - 1 / targetFavOdd)) * 100) / 100;
+  const bookies = [
+    { key: 'pinnacle', name: 'Pinnacle', p1: isP1Fav ? targetFavOdd : targetDogOdd, p2: isP1Fav ? targetDogOdd : targetFavOdd },
+    { key: 'bet365', name: 'Bet365', p1: isP1Fav ? targetFavOdd : targetDogOdd, p2: isP1Fav ? targetDogOdd : targetFavOdd },
+  ];
+
+  // 1. Default / <50 settled bets: MUST block real APOSTAR and set real stake to 0, while flagging shadow candidate
+  const lockedComp = buildMatchOddsComparison(
+    match,
+    bookies,
+    true,
+    'The Odds API (2 casas)',
+    1000,
+    undefined,
+    DEFAULT_RISK_PROFILE_SETTINGS,
+    DEFAULT_SEMAPHORE_THRESHOLDS,
+    undefined,
+    'the_odds_api',
+    []
+  );
+  const lockedFavOpt = isP1Fav ? lockedComp.bestOptionP1 : lockedComp.bestOptionP2;
+  assert.equal(lockedComp.shadowGate?.isLocked, true);
+  assert.equal(lockedFavOpt.status, 'NO_APOSTAR');
+  assert.equal(lockedFavOpt.kellyStakeUnits, 0);
+  assert.equal(lockedFavOpt.isShadowCandidate, true);
+  assert.ok((lockedFavOpt.shadowKellyStakeUnits ?? 0) > 0, 'Simulated shadow stake must remain positive for bot logging');
+
+  // 2. 50 settled bets with NEGATIVE profit: MUST stay locked
+  const losing50: ShadowBet[] = Array.from({ length: SHADOW_MIN_SETTLED_BETS }, (_, idx) => ({
+    matchId: `loss-${idx}`,
+    playerName: 'A',
+    opponentName: 'B',
+    odd: 2.0,
+    kellyUnits: 10,
+    date: '2026-12-01T00:00:00.000Z',
+    status: idx < 20 ? 'won' : 'lost',
+    profit: idx < 20 ? 10 : -10,
+  }));
+  assert.equal(evaluateShadowGate(losing50).isLocked, true);
+
+  // 3. 50 settled bets with POSITIVE profit: MUST unlock real APOSTAR
+  const winning50: ShadowBet[] = Array.from({ length: SHADOW_MIN_SETTLED_BETS }, (_, idx) => ({
+    matchId: `win-${idx}`,
+    playerName: 'A',
+    opponentName: 'B',
+    odd: 2.0,
+    kellyUnits: 10,
+    date: '2026-12-01T00:00:00.000Z',
+    status: idx < 30 ? 'won' : 'lost',
+    profit: idx < 30 ? 10 : -10,
+  }));
+  const unlockedComp = buildMatchOddsComparison(
+    match,
+    bookies,
+    true,
+    'The Odds API (2 casas)',
+    1000,
+    undefined,
+    DEFAULT_RISK_PROFILE_SETTINGS,
+    DEFAULT_SEMAPHORE_THRESHOLDS,
+    undefined,
+    'the_odds_api',
+    winning50
+  );
+  const unlockedFavOpt = isP1Fav ? unlockedComp.bestOptionP1 : unlockedComp.bestOptionP2;
+  assert.equal(unlockedComp.shadowGate?.isLocked, false);
+  assert.equal(unlockedFavOpt.status, 'APOSTAR');
+  assert.ok(unlockedFavOpt.kellyStakeUnits > 0);
+});
+

@@ -3,7 +3,7 @@
  * [FIX] Si no hay datos reales (isLiveApi = false), NO genera cuotas sintéticas.
  */
 
-import { TennisMatch } from '../types/tennis';
+import { ShadowBet, TennisMatch } from '../types/tennis';
 import {
   OddsSource,
   DEFAULT_APPROX_MARGIN,
@@ -193,6 +193,50 @@ export interface PlayerBetOption {
   isDoubleSignal: boolean;
   satisfiesActiveProfile?: boolean;
   profileFailureReasons?: string[];
+  isShadowCandidate?: boolean;
+  shadowKellyStakeUnits?: number;
+  shadowKellyStakePercent?: number;
+  shadowLockedReason?: string;
+}
+
+export const SHADOW_MIN_SETTLED_BETS = 50;
+
+export interface ShadowGateState {
+  isLocked: boolean;
+  settledCount: number;
+  requiredCount: number;
+  totalProfit: number;
+  roi: number;
+  reason: string;
+}
+
+export function evaluateShadowGate(shadowBets: ShadowBet[] = []): ShadowGateState {
+  let settledCount = 0;
+  let totalProfit = 0;
+  for (const bet of shadowBets) {
+    if (bet.status === 'won' || bet.status === 'lost') {
+      settledCount += 1;
+      totalProfit += Number.isFinite(bet.profit) ? bet.profit : 0;
+    }
+  }
+  const roi = Math.round((totalProfit / DEFAULT_BANKROLL) * 10000) / 100;
+  const hasSample = settledCount >= SHADOW_MIN_SETTLED_BETS;
+  const hasPositiveProfit = totalProfit > 0;
+  const isLocked = !hasSample || !hasPositiveProfit;
+  const reason = !hasSample
+    ? `Modo Sombra obligatorio (${settledCount}/${SHADOW_MIN_SETTLED_BETS} liquidadas · sin dinero real)`
+    : !hasPositiveProfit
+    ? `Modo Sombra bloqueado (ROI ${roi.toFixed(2)}% ≤ 0% en ${settledCount} liquidadas)`
+    : `Validado (${settledCount} liquidadas · ROI +${roi.toFixed(2)}%)`;
+
+  return {
+    isLocked,
+    settledCount,
+    requiredCount: SHADOW_MIN_SETTLED_BETS,
+    totalProfit: Math.round(totalProfit * 100) / 100,
+    roi,
+    reason,
+  };
 }
 
 export interface MatchOddsComparison {
@@ -215,6 +259,7 @@ export interface MatchOddsComparison {
   requestsRemaining?: number | null;
   requestsUsed?: number | null;
   blockedReason?: string;
+  shadowGate?: ShadowGateState;
 }
 
 export const ODDS_STORAGE_KEY = 'tenis_odds_api_key';
@@ -478,7 +523,8 @@ export function getOrCreateMatchOdds(
   oddsMap?: Map<string, MatchOddsComparison>,
   bankroll: number = DEFAULT_BANKROLL,
   riskSettings?: RiskProfileSettings,
-  semaphoreThresholds?: SemaphoreThresholds
+  semaphoreThresholds?: SemaphoreThresholds,
+  shadowBets?: ShadowBet[]
 ): MatchOddsComparison {
   if (oddsMap && oddsMap.has(match.id)) {
     return oddsMap.get(match.id)!;
@@ -497,7 +543,8 @@ export function getOrCreateMatchOdds(
     riskSettings,
     semaphoreThresholds,
     undefined,
-    'model_approx'
+    'model_approx',
+    shadowBets
   );
 }
 
@@ -520,9 +567,11 @@ export function buildMatchOddsComparison(
   riskSettings?: RiskProfileSettings,
   semaphoreThresholds?: SemaphoreThresholds,
   blockedReason?: string,
-  oddsSource?: OddsSource
+  oddsSource?: OddsSource,
+  shadowBets?: ShadowBet[]
 ): MatchOddsComparison {
   const effectiveSource: OddsSource = oddsSource || (isLiveApi ? 'the_odds_api' : 'model_approx');
+  const shadowGate = evaluateShadowGate(shadowBets);
 
   // [FIX] Si no hay datos reales NI bookmakers de fallback/estimación, devolvemos estructura vacía
   if (!isLiveApi && availableBookmakers.length === 0) {
@@ -825,6 +874,31 @@ export function buildMatchOddsComparison(
     bestOptionP2.status = 'NO_APOSTAR'; bestOptionP2.kellyStakeUnits = 0; bestOptionP2.kellyStakePercent = 0;
     bestOptionP2.isDoubleSignal = false; bestOptionP2.satisfiesActiveProfile = false;
     bestOptionP2.profileFailureReasons = [reason];
+  } else if (shadowGate.isLocked) {
+    // Bloqueo duro de Modo Sombra: impide señales reales APOSTAR/DUDOSO y fuerza stake real = 0
+    // hasta superar >=50 apuestas liquidadas con ROI positivo, preservando isShadowCandidate para registro simulado.
+    for (const opt of [bestOptionP1, bestOptionP2]) {
+      if (opt.status === 'APOSTAR') {
+        opt.isShadowCandidate = true;
+        opt.shadowKellyStakeUnits = opt.kellyStakeUnits;
+        opt.shadowKellyStakePercent = opt.kellyStakePercent;
+        opt.shadowLockedReason = shadowGate.reason;
+        opt.status = 'NO_APOSTAR';
+        opt.kellyStakeUnits = 0;
+        opt.kellyStakePercent = 0;
+        opt.isDoubleSignal = false;
+        opt.satisfiesActiveProfile = false;
+        opt.profileFailureReasons = [shadowGate.reason, ...(opt.profileFailureReasons || [])];
+      } else if (opt.status === 'DUDOSO') {
+        opt.shadowLockedReason = shadowGate.reason;
+        opt.status = 'NO_APOSTAR';
+        opt.kellyStakeUnits = 0;
+        opt.kellyStakePercent = 0;
+        opt.isDoubleSignal = false;
+        opt.satisfiesActiveProfile = false;
+        opt.profileFailureReasons = [shadowGate.reason, ...(opt.profileFailureReasons || [])];
+      }
+    }
   }
 
   let recommendedPick: PlayerBetOption | null = null;
@@ -848,6 +922,7 @@ export function buildMatchOddsComparison(
     sourceLabel,
     updatedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     requestsRemaining: quotaInfo?.remaining ?? null, requestsUsed: quotaInfo?.used ?? null,
+    shadowGate,
   };
 }
 
@@ -864,13 +939,15 @@ export async function getOddsForMatches(
   bankroll: number = DEFAULT_BANKROLL,
   forceRefresh: boolean = false,
   riskSettings?: RiskProfileSettings,
-  semaphoreThresholds?: SemaphoreThresholds
+  semaphoreThresholds?: SemaphoreThresholds,
+  shadowBets?: ShadowBet[]
 ): Promise<Map<string, MatchOddsComparison>> {
   return resolveOddsWithFallbackCascade(matches, {
     bankroll,
     forceRefresh,
     riskSettings,
     semaphoreThresholds,
+    shadowBets,
   });
 }
 
@@ -883,6 +960,8 @@ export async function resolveOddsWithFallbackCascade(
   const riskSettings = options.riskSettings;
   const semaphoreThresholds = options.semaphoreThresholds;
   const approxMargin = options.approxMargin ?? DEFAULT_APPROX_MARGIN;
+  const shadowBets = options.shadowBets;
+  const shadowGate = evaluateShadowGate(shadowBets);
 
   const now = Date.now();
   const currentRisk = riskSettings || (typeof window !== 'undefined' ? loadRiskProfileSettings() : DEFAULT_RISK_PROFILE_SETTINGS);
@@ -894,6 +973,7 @@ export async function resolveOddsWithFallbackCascade(
     b: bankroll,
     k: userApiKey.slice(0, 8),
     m: approxMargin,
+    sg: `${shadowGate.isLocked ? 'L' : 'U'}_${shadowGate.settledCount}`,
   });
 
   if (
@@ -1093,7 +1173,8 @@ export async function resolveOddsWithFallbackCascade(
         currentRisk,
         currentSemaphore,
         blockedReason,
-        'the_odds_api'
+        'the_odds_api',
+        shadowBets
       );
       result.set(match.id, comparison);
     } else {
@@ -1120,7 +1201,8 @@ export async function resolveOddsWithFallbackCascade(
             currentRisk,
             currentSemaphore,
             blockedReason,
-            'fallback_1'
+            'fallback_1',
+            shadowBets
           )
         );
       } else {
@@ -1148,7 +1230,8 @@ export async function resolveOddsWithFallbackCascade(
             currentRisk,
             currentSemaphore,
             blockedReason,
-            'fallback_2'
+            'fallback_2',
+            shadowBets
           )
         );
       } else {
@@ -1175,7 +1258,8 @@ export async function resolveOddsWithFallbackCascade(
         currentRisk,
         currentSemaphore,
         blockedReason,
-        'model_approx'
+        'model_approx',
+        shadowBets
       )
     );
   }

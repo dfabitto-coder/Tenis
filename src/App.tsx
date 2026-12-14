@@ -389,7 +389,8 @@ export default function App() {
         bankrollRef.current,
         force,
         riskSettingsRef.current,
-        semaphoreThresholdsRef.current
+        semaphoreThresholdsRef.current,
+        shadowBetsRef.current
       );
 
       const values = Array.from(results.values());
@@ -2118,7 +2119,7 @@ export default function App() {
     const picks: any[] = [];
     top5EvaluatedMatches.forEach((m) => {
       if (m.status === 'finished') return;
-      const odds = oddsMap.get(m.id) || getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds);
+      const odds = oddsMap.get(m.id) || getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds, shadowBets);
       const sched = getMatchScheduleInfo(m.isoDate, m.scheduledTime || 'Hoy');
       const baseTime = `${sched.day} • ${sched.localTime} (Tu hora local)`;
       const matchTime =
@@ -2150,7 +2151,7 @@ export default function App() {
       });
     });
     return picks.sort((a, b) => b.edge - a.edge);
-  }, [top5EvaluatedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+  }, [top5EvaluatedMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds, shadowBets]);
 
   const qualifyingBetsCount = activeGreenPicksSnapshot.length;
 
@@ -2186,7 +2187,7 @@ export default function App() {
     if (oddsStatusFilter === 'all') return filteredMatches;
 
     return filteredMatches.filter((match) => {
-      const odds = oddsMap.get(match.id) || getOrCreateMatchOdds(match, oddsMap, bankroll, riskSettings, semaphoreThresholds);
+      const odds = oddsMap.get(match.id) || getOrCreateMatchOdds(match, oddsMap, bankroll, riskSettings, semaphoreThresholds, shadowBets);
       if (!odds) return false;
 
       if (oddsStatusFilter === 'double_signal') {
@@ -2203,7 +2204,7 @@ export default function App() {
       }
       return true;
     });
-  }, [filteredMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+  }, [filteredMatches, oddsStatusFilter, oddsMap, bankroll, riskSettings, semaphoreThresholds, shadowBets]);
 
   return (
     <ErrorBoundary>
@@ -2664,6 +2665,7 @@ export default function App() {
                     onStatusFilterChange={(f) => setOddsStatusFilter(f)}
                     riskSettings={riskSettings}
                     semaphoreThresholds={semaphoreThresholds}
+                    shadowBets={shadowBets}
                     title="🎯 Apuestas Recomendadas (Top 5)"
                   />
                 </>

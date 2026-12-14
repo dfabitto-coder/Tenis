@@ -8,8 +8,9 @@ import {
   getOrCreateMatchOdds,
   RiskProfileSettings,
   SemaphoreThresholds,
+  evaluateShadowGate,
 } from '../services/oddsService';
-import { TennisMatch } from '../types/tennis';
+import { ShadowBet, TennisMatch } from '../types/tennis';
 import {
   TrendingUp,
   Key,
@@ -44,6 +45,7 @@ interface RecommendedBetsSectionProps {
   onStatusFilterChange?: (newFilter: OddsFilterType) => void;
   riskSettings?: RiskProfileSettings;
   semaphoreThresholds?: SemaphoreThresholds;
+  shadowBets?: ShadowBet[];
 }
 
 export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
@@ -60,7 +62,9 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
   onStatusFilterChange,
   riskSettings,
   semaphoreThresholds,
+  shadowBets,
 }) => {
+  const shadowGate = useMemo(() => evaluateShadowGate(shadowBets), [shadowBets]);
   const [showConfig, setShowConfig] = useState(false);
   const [inputKey, setInputKey] = useState(apiKey);
   const [inputBankroll, setInputBankroll] = useState(String(bankroll));
@@ -88,11 +92,11 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
   const comparisons = useMemo(() => {
     if (topMatches && topMatches.length > 0) {
       return topMatches.map((m) =>
-        getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds)
+        getOrCreateMatchOdds(m, oddsMap, bankroll, riskSettings, semaphoreThresholds, shadowBets)
       );
     }
     return Array.from(oddsMap.values());
-  }, [topMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds]);
+  }, [topMatches, oddsMap, bankroll, riskSettings, semaphoreThresholds, shadowBets]);
 
   // Aggregate bet options across all evaluated matches
   const allBetOptions: { comparison: MatchOddsComparison; option: PlayerBetOption }[] = [];
@@ -171,7 +175,9 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Modo Sombra activo (validación sin dinero real): solo se evalúan partidos con ranking oficial y cuotas reales de mercado; los partidos con datos incompletos o cuota estimada quedan bloqueados automáticamente.
+            {shadowGate.isLocked
+              ? `Bloqueo duro de Modo Sombra activo (${shadowGate.settledCount}/${shadowGate.requiredCount} liquidadas · ROI ${shadowGate.roi >= 0 ? '+' : ''}${shadowGate.roi.toFixed(2)}%): el motor bloquea señales APOSTAR y stake real hasta superar 50 apuestas liquidadas con beneficio positivo.`
+              : `Validación Sombra superada (${shadowGate.settledCount} liquidadas · ROI +${shadowGate.roi.toFixed(2)}%): señales reales habilitadas solo con ranking oficial y cuotas reales de mercado.`}
           </p>
         </div>
 

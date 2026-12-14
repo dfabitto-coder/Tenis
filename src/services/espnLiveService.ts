@@ -31,13 +31,49 @@ export function getRealNowMs(): number {
   return Date.now() + realClockOffsetMs;
 }
 
-export async function fetchLiveEspnRankings(): Promise<Map<string, { rank: number; points: number; country: string; countryCode: string; headshot?: string }>> {
+export interface EspnLiveRankEntry {
+  rank: number;
+  points: number;
+  country: string;
+  countryCode: string;
+  headshot?: string;
+}
+
+/**
+ * Parses ESPN rankings entries strictly: ignores any entry without a valid positive numeric rank.
+ * Never fabricates fallback ranks (e.g. 50) or fallback points (e.g. 1000).
+ */
+export function parseEspnRankingsEntries(
+  ranks: any[] | undefined,
+  defaultTourLabel: string,
+  targetMap: Map<string, EspnLiveRankEntry> = new Map()
+): Map<string, EspnLiveRankEntry> {
+  if (!Array.isArray(ranks)) return targetMap;
+  for (const item of ranks) {
+    const name = item?.athlete?.displayName;
+    const parsedRank = Number(item?.current);
+    if (!name || !Number.isFinite(parsedRank) || parsedRank <= 0) {
+      continue;
+    }
+    const parsedPoints = Number(item?.points);
+    targetMap.set(name.toLowerCase().trim(), {
+      rank: Math.floor(parsedRank),
+      points: Number.isFinite(parsedPoints) && parsedPoints > 0 ? parsedPoints : 0,
+      country: item.athlete?.birthPlace?.summary || item.athlete?.citizenshipCountry || defaultTourLabel,
+      countryCode: (item.athlete?.citizenshipCountry || 'INT').toUpperCase().slice(0, 3),
+      headshot: item.athlete?.headshot,
+    });
+  }
+  return targetMap;
+}
+
+export async function fetchLiveEspnRankings(): Promise<Map<string, EspnLiveRankEntry>> {
   const now = Date.now();
   if (cachedRankingsMap && now - lastRankingsFetch < 1000 * 60 * 30) {
     return cachedRankingsMap;
   }
 
-  const map = new Map<string, { rank: number; points: number; country: string; countryCode: string; headshot?: string }>();
+  const map = new Map<string, EspnLiveRankEntry>();
 
   try {
     const [atpRes, wtaRes] = await Promise.all([
@@ -48,35 +84,13 @@ export async function fetchLiveEspnRankings(): Promise<Map<string, { rank: numbe
     if (atpRes && atpRes.ok) {
       updateRealClockFromHeader(atpRes.headers.get('date'));
       const atpData = await atpRes.json();
-      atpData?.rankings?.[0]?.ranks?.forEach((item: any) => {
-        const name = item.athlete?.displayName;
-        if (name) {
-          map.set(name.toLowerCase().trim(), {
-            rank: item.current || 50,
-            points: item.points || 1000,
-            country: item.athlete?.birthPlace?.summary || item.athlete?.citizenshipCountry || 'ATP Tour',
-            countryCode: (item.athlete?.citizenshipCountry || 'INT').toUpperCase().slice(0, 3),
-            headshot: item.athlete?.headshot,
-          });
-        }
-      });
+      parseEspnRankingsEntries(atpData?.rankings?.[0]?.ranks, 'ATP Tour', map);
     }
 
     if (wtaRes && wtaRes.ok) {
       updateRealClockFromHeader(wtaRes.headers.get('date'));
       const wtaData = await wtaRes.json();
-      wtaData?.rankings?.[0]?.ranks?.forEach((item: any) => {
-        const name = item.athlete?.displayName;
-        if (name) {
-          map.set(name.toLowerCase().trim(), {
-            rank: item.current || 50,
-            points: item.points || 1000,
-            country: item.athlete?.birthPlace?.summary || item.athlete?.citizenshipCountry || 'WTA Tour',
-            countryCode: (item.athlete?.citizenshipCountry || 'INT').toUpperCase().slice(0, 3),
-            headshot: item.athlete?.headshot,
-          });
-        }
-      });
+      parseEspnRankingsEntries(wtaData?.rankings?.[0]?.ranks, 'WTA Tour', map);
     }
 
     cachedRankingsMap = map;

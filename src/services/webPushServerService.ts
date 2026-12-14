@@ -1238,7 +1238,10 @@ export async function runCronCheckOddsAndNotify(options?: {
         userBankroll,
         { remaining, used },
         userRisk,
-        userSemaphore
+        userSemaphore,
+        undefined,
+        availableBookmakers.length > 0 ? 'the_odds_api' : 'model_approx',
+        cloudProfile?.shadowBets
       );
 
       const userTz = pushSettings.userTimeZone || 'America/Bogota';
@@ -1251,7 +1254,9 @@ export async function runCronCheckOddsAndNotify(options?: {
       const matchTime = match.status === 'live' ? `🔴 EN DIRECTO • ${baseTime}` : baseTime;
 
       [comparison.bestOptionP1, comparison.bestOptionP2].forEach((opt) => {
-        if (opt && opt.status === 'APOSTAR' && opt.satisfiesActiveProfile !== false && opt.appProb >= 50) {
+        const isRealPick = opt && opt.status === 'APOSTAR' && opt.satisfiesActiveProfile !== false;
+        const isShadowPick = opt && opt.isShadowCandidate === true;
+        if (opt && (isRealPick || isShadowPick) && opt.appProb >= 50) {
           picks.push({
             matchId: match.id,
             tournament: match.tournament,
@@ -1262,8 +1267,8 @@ export async function runCronCheckOddsAndNotify(options?: {
             odd: opt.odd,
             appProb: opt.appProb,
             edge: opt.edge,
-            kellyUnits: opt.kellyStakeUnits,
-            kellyPercent: opt.kellyStakePercent,
+            kellyUnits: isRealPick ? opt.kellyStakeUnits : (opt.shadowKellyStakeUnits ?? 0),
+            kellyPercent: isRealPick ? opt.kellyStakePercent : (opt.shadowKellyStakePercent ?? 0),
             isDoubleSignal: opt.isDoubleSignal,
             riskMode: userRisk.activeMode === 'favoritos_seguros' ? 'Favoritos Seguros' : 'Value Puro',
           });

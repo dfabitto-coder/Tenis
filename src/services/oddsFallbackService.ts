@@ -8,7 +8,7 @@
  * 4. 'model_approx'  -> Deterministic fallback from internal model winProbability (1 / p with margin)
  */
 
-import type { TennisMatch } from '../types/tennis.js';
+import type { ShadowBet, TennisMatch } from '../types/tennis.js';
 import type {
   BookmakerDetail,
   MatchOddsComparison,
@@ -52,6 +52,7 @@ export interface GetOddsWithFallbackOptions {
   primaryBlockedReason?: string;
   skipPrimaryFetch?: boolean;
   apiKey?: string;
+  shadowBets?: ShadowBet[];
 }
 
 export const DEFAULT_APPROX_MARGIN = 0.05;
