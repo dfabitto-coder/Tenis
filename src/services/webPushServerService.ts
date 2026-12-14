@@ -13,6 +13,7 @@ import { fetchUpcomingAndFinishedFromEspnDirect, getRealNowMs, updateRealClockFr
 import { computeMatchPrediction, DEFAULT_MODEL_WEIGHTS } from '../utils/supervisedEngine.js';
 import {
   buildMatchOddsComparison,
+  isBookmakerQuoteFresh,
   BOOKMAKER_DISPLAY_NAMES,
   DEFAULT_RISK_PROFILE_SETTINGS,
   DEFAULT_SEMAPHORE_THRESHOLDS,
@@ -1215,6 +1216,7 @@ export async function runCronCheckOddsAndNotify(options?: {
           const key = (b.key || '').toLowerCase();
           const market = b.markets?.find((m: any) => m.key === 'h2h');
           if (!market || !Array.isArray(market.outcomes)) continue;
+          if (!isBookmakerQuoteFresh(market.last_update || b.last_update, effectiveNowMs)) continue;
 
           let o1 = 0;
           let o2 = 0;

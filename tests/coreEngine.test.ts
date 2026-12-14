@@ -416,10 +416,13 @@ test('computeShadowMetrics calculates live Brier Score (Model vs Pinnacle) and c
   assert.equal(bin80?.count, 0);
 });
 
-test('isBookmakerQuoteFresh rejects stale odds (>6h), flags >7% edge out-of-range, and blocks unresolved >20% bookmaker disagreement', () => {
+test('isBookmakerQuoteFresh rejects stale (>6h) and missing/invalid timestamps, flags >7% edge out-of-range, and blocks unresolved >20% bookmaker disagreement', () => {
   const now = Date.parse('2026-12-14T18:00:00.000Z');
   assert.equal(isBookmakerQuoteFresh('2026-12-14T16:30:00.000Z', now), true);
   assert.equal(isBookmakerQuoteFresh('2026-12-14T08:00:00.000Z', now), false);
+  assert.equal(isBookmakerQuoteFresh(undefined, now), false);
+  assert.equal(isBookmakerQuoteFresh('', now), false);
+  assert.equal(isBookmakerQuoteFresh('not-a-date', now), false);
 
   const match = makeTestMatch();
   const winning50: ShadowBet[] = Array.from({ length: SHADOW_MIN_SETTLED_BETS }, (_, idx) => ({

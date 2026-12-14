@@ -200,9 +200,9 @@ export const MAX_VALID_EDGE_PERCENT = 7.0;
 export const MAX_BOOKMAKER_STALE_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export function isBookmakerQuoteFresh(lastUpdate?: string, nowMs: number = Date.now()): boolean {
-  if (!lastUpdate) return true;
+  if (!lastUpdate || typeof lastUpdate !== 'string') return false;
   const ts = Date.parse(lastUpdate);
-  if (!Number.isFinite(ts)) return true;
+  if (!Number.isFinite(ts) || ts <= 0) return false;
   return nowMs - ts <= MAX_BOOKMAKER_STALE_MS;
 }
 
