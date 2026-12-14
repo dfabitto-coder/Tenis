@@ -25,6 +25,16 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleReload = () => {
+    try {
+      const msg = (this.state.error?.message || '').toLowerCase();
+      if (this.state.error?.name === 'QuotaExceededError' || msg.includes('quota') || msg.includes('storage')) {
+        localStorage.removeItem('acepredict_upcoming_matches_v2');
+        localStorage.removeItem('acepredict_top10_validation_v2');
+        localStorage.removeItem('acepredict_tracked_pending_v2');
+        localStorage.removeItem('tenis_odds_api_events_cache_v4');
+        localStorage.removeItem('ace_offline_backup_v1');
+      }
+    } catch { }
     window.location.reload();
   };
 

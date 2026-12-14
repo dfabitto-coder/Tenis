@@ -65,6 +65,29 @@ const STORAGE_KEY_PUSH_SETTINGS = 'acepredict_push_settings_v3';
 const STORAGE_KEY_PUSH_FALLBACK = 'acepredict_push_settings';
 const STORAGE_KEY_TRACKED_PENDING = 'acepredict_tracked_pending_v2';
 
+// Safely persists bounded match caches to localStorage without ever crashing on QuotaExceededError
+function safeSetMatchesStorage(key: string, items: TennisMatch[], maxItems: number): void {
+  if (typeof window === 'undefined') return;
+  const pending = items.filter((m) => !m.userFeedback || m.userFeedback === 'pending');
+  const completed = items.filter((m) => m.userFeedback && m.userFeedback !== 'pending');
+  const bounded = [...pending, ...completed].slice(0, maxItems);
+  try {
+    localStorage.setItem(key, JSON.stringify(bounded));
+  } catch {
+    try {
+      // Evict bulky replaceable caches first to free mobile localStorage quota (~5MB)
+      localStorage.removeItem('tenis_odds_api_events_cache_v4');
+      localStorage.removeItem('ace_offline_backup_v1');
+      localStorage.removeItem(STORAGE_KEY_TRACKED_PENDING);
+      localStorage.removeItem(STORAGE_KEY_MATCHES);
+      localStorage.removeItem(STORAGE_KEY_TOP10_VALIDATION);
+      localStorage.setItem(key, JSON.stringify(bounded.slice(0, 20)));
+    } catch {
+      // Storage still full or restricted (private mode): continue safely in memory
+    }
+  }
+}
+
 // Strictly purges phantom matches and deduplicates fixtures & players
 function cleanAndDeduplicateMatches(matchesList: TennisMatch[]): TennisMatch[] {
   const seenMatchups = new Set<string>();
@@ -235,9 +258,7 @@ export default function App() {
   useEffect(() => {
     setMatches((prev) => {
       const cleaned = pruneActiveMatches(prev);
-      try {
-        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(cleaned));
-      } catch (e) { }
+      safeSetMatchesStorage(STORAGE_KEY_MATCHES, cleaned, 60);
       return cleaned;
     });
     setValidationTop10((prev) => {
@@ -255,10 +276,8 @@ export default function App() {
           scheduledTime: m.finalScore ? `Finalizado (${m.finalScore})` : 'Finalizado',
         }));
       const cleanedPending = cleanAndDeduplicateMatches(pending).slice(0, 5);
-      const combined = [...cleanedPending, ...completed];
-      try {
-        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
-      } catch (e) { }
+      const combined = [...cleanedPending, ...completed.slice(0, 25)];
+      safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, combined, 30);
       return combined;
     });
   }, []);
@@ -543,7 +562,7 @@ export default function App() {
       try {
         localStorage.setItem(
           STORAGE_KEY_TRACKED_PENDING,
-          JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()))
+          JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()).slice(-60))
         );
       } catch (e) { }
     }
@@ -612,9 +631,7 @@ export default function App() {
                   };
                 });
                 const cleaned = pruneActiveMatches(updated);
-                try {
-                  localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(cleaned));
-                } catch (e) { }
+                safeSetMatchesStorage(STORAGE_KEY_MATCHES, cleaned, 60);
                 return cleaned;
               });
 
@@ -639,10 +656,8 @@ export default function App() {
                 );
                 const completed = updated.filter((m) => m.userFeedback && m.userFeedback !== 'pending');
                 const cleanedPending = cleanAndDeduplicateMatches(pending).slice(0, 5);
-                const combined = [...cleanedPending, ...completed];
-                try {
-                  localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
-                } catch (e) { }
+                const combined = [...cleanedPending, ...completed.slice(0, 25)];
+                safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, combined, 30);
                 return combined;
               });
             }
@@ -1014,7 +1029,7 @@ export default function App() {
         try {
           localStorage.setItem(
             STORAGE_KEY_TRACKED_PENDING,
-            JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()))
+            JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()).slice(-60))
           );
         } catch (e) { }
 
@@ -1039,9 +1054,7 @@ export default function App() {
             };
           });
           const sorted = sortMatchesByProbability(cleanAndDeduplicateMatches(updated));
-          try {
-            localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
-          } catch (e) { }
+          safeSetMatchesStorage(STORAGE_KEY_MATCHES, sorted, 60);
           return sorted;
         });
 
@@ -1065,9 +1078,7 @@ export default function App() {
               aiPrediction: computeMatchPrediction(item, curWeights),
             };
           });
-          try {
-            localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
-          } catch (e) { }
+          safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, updated, 30);
           return updated;
         });
 
@@ -1165,7 +1176,7 @@ export default function App() {
         try {
           localStorage.setItem(
             STORAGE_KEY_TRACKED_PENDING,
-            JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()))
+            JSON.stringify(Array.from(trackedPendingMatchesRef.current.values()).slice(-60))
           );
         } catch (e) { }
       }
@@ -1195,9 +1206,7 @@ export default function App() {
 
         const cleaned = pruneActiveMatches([...merged, ...recentlyFinished], liveEspnIds);
         const sorted = sortMatchesByProbability(cleaned);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
-        }
+        safeSetMatchesStorage(STORAGE_KEY_MATCHES, sorted, 60);
         return sorted;
       });
 
@@ -1250,10 +1259,8 @@ export default function App() {
           }));
 
         const combinedPending = [...updatedExistingPending, ...newCandidates].slice(0, 5);
-        const combined = [...combinedPending, ...completed];
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
-        }
+        const combined = [...combinedPending, ...completed.slice(0, 25)];
+        safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, combined, 30);
         return combined;
       });
 
@@ -1372,12 +1379,10 @@ export default function App() {
         });
 
         const pendingOnes = dedupedAccumulated.filter((m) => m.userFeedback === 'pending').slice(0, 5);
-        const completedOnes = dedupedAccumulated.filter((m) => m.userFeedback !== 'pending');
+        const completedOnes = dedupedAccumulated.filter((m) => m.userFeedback !== 'pending').slice(0, 25);
         const combined = [...pendingOnes, ...completedOnes];
 
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
-        }
+        safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, combined, 30);
         return combined;
       });
     }
@@ -1406,16 +1411,12 @@ export default function App() {
   const handleClearCompletedValidation = useCallback(() => {
     setMatches((prev) => {
       const remaining = prev.filter((m) => !m.userFeedback || m.userFeedback === 'pending');
-      try {
-        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(remaining));
-      } catch (e) { }
+      safeSetMatchesStorage(STORAGE_KEY_MATCHES, remaining, 60);
       return remaining;
     });
     setValidationTop10((prev) => {
       const remaining = prev.filter((m) => !m.userFeedback || m.userFeedback === 'pending');
-      try {
-        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(remaining));
-      } catch (e) { }
+      safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, remaining, 30);
       return remaining;
     });
     showToast('Partidos ya validados eliminados de la lista. Todos los pendientes se conservan.');
@@ -1730,7 +1731,7 @@ export default function App() {
           };
         });
         nextMatches = sortMatchesByProbability(updated);
-        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(nextMatches));
+        safeSetMatchesStorage(STORAGE_KEY_MATCHES, nextMatches, 60);
         return nextMatches;
       });
 
@@ -1747,7 +1748,7 @@ export default function App() {
             aiPrediction: computeMatchPrediction(m, updatedWeights),
           };
         });
-        localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
+        safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, updated, 30);
         return updated;
       });
 
@@ -1815,12 +1816,12 @@ export default function App() {
     setMatches((prev) => {
       const updated = prev.map((m) => (m.id === targetMatch.id ? restoreMatch(m) : m));
       nextMatches = updated;
-      localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(updated));
+      safeSetMatchesStorage(STORAGE_KEY_MATCHES, updated, 60);
       return updated;
     });
     setValidationTop10((prev) => {
       const updated = prev.map((m) => (m.id === targetMatch.id ? restoreMatch(m) : m));
-      localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(updated));
+      safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, updated, 30);
       return updated;
     });
     const email = getSavedSyncKey();
@@ -1899,7 +1900,7 @@ export default function App() {
           aiPrediction: computeMatchPrediction(m, data.weights),
         }));
         const sorted = sortMatchesByProbability(recomputed);
-        localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
+        safeSetMatchesStorage(STORAGE_KEY_MATCHES, sorted, 60);
         return sorted;
       });
 
@@ -1989,9 +1990,7 @@ export default function App() {
         });
         const cleaned = pruneActiveMatches(recomputed);
         const sorted = sortMatchesByProbability(cleaned);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(STORAGE_KEY_MATCHES, JSON.stringify(sorted));
-        }
+        safeSetMatchesStorage(STORAGE_KEY_MATCHES, sorted, 60);
         return sorted;
       });
 
@@ -2007,10 +2006,8 @@ export default function App() {
         const pending = recomputed.filter((m) => m.userFeedback === 'pending');
         const completed = recomputed.filter((m) => m.userFeedback !== 'pending');
         const sortedPending = sortMatchesByProbability(cleanAndDeduplicateMatches(pending)).slice(0, 5);
-        const combined = [...sortedPending, ...completed];
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(STORAGE_KEY_TOP10_VALIDATION, JSON.stringify(combined));
-        }
+        const combined = [...sortedPending, ...completed.slice(0, 25)];
+        safeSetMatchesStorage(STORAGE_KEY_TOP10_VALIDATION, combined, 30);
         return combined;
       });
 
