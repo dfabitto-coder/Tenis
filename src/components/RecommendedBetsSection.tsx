@@ -105,8 +105,21 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
     if (comp.bestOptionP2) allBetOptions.push({ comparison: comp, option: comp.bestOptionP2 });
   });
 
-  // Sort by Value Edge descending so the best bets appear at the top
-  allBetOptions.sort((a, b) => b.option.edge - a.option.edge);
+  // Sort valid actionable live options first; push out-of-range (>7%) and fallback/approx rows to the bottom
+  const rankOption = (entry: { comparison: MatchOddsComparison; option: PlayerBetOption }): number => {
+    if (entry.option.status === 'APOSTAR') return 4;
+    if (entry.option.status === 'DUDOSO') return 3;
+    if (entry.option.isShadowCandidate) return 2;
+    const isFallback = !entry.comparison.isLiveApi;
+    const isOutOfRange = entry.option.isEdgeOutOfRange || entry.option.edge > 7.0;
+    if (!isFallback && !isOutOfRange) return 1;
+    return 0;
+  };
+  allBetOptions.sort((a, b) => {
+    const rDiff = rankOption(b) - rankOption(a);
+    if (rDiff !== 0) return rDiff;
+    return b.option.edge - a.option.edge;
+  });
 
   // Filter categories
   const greenBets = allBetOptions.filter((b) => b.option.status === 'APOSTAR');
@@ -605,22 +618,38 @@ export const RecommendedBetsSection: React.FC<RecommendedBetsSectionProps> = ({
 
                     {/* Value Edge % */}
                     <td className="py-3 px-3 text-right font-mono">
-                      <span
-                        className={`font-black text-xs sm:text-sm px-2 py-0.5 rounded ${
-                          comparison.oddsSource === 'model_approx'
-                            ? 'text-slate-400 font-medium'
-                            : isGreen
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
-                            : isYellow
-                            ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
-                            : 'text-slate-500'
-                        }`}
-                        title={comparison.oddsSource === 'model_approx' ? 'Sin cuota de casa real para calcular ventaja' : undefined}
-                      >
-                        {comparison.oddsSource === 'model_approx'
-                          ? '—'
-                          : `${option.edge >= 0 ? '+' : ''}${option.edge.toFixed(1)}%`}
-                      </span>
+                      {(() => {
+                        const isFallback = !comparison.isLiveApi;
+                        const isOutOfRange = !isFallback && (option.isEdgeOutOfRange || option.edge > 7.0);
+                        return (
+                          <span
+                            className={`font-black text-xs sm:text-sm px-2 py-0.5 rounded ${
+                              isFallback
+                                ? 'text-slate-400 font-medium'
+                                : isOutOfRange
+                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold font-sans'
+                                : isGreen
+                                ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
+                                : isYellow
+                                ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                                : 'text-slate-500'
+                            }`}
+                            title={
+                              isFallback
+                                ? 'Sin cuota real multicasa para calcular ventaja'
+                                : isOutOfRange
+                                ? 'Ventaja bloqueada por superar el límite máximo fiable (+7.0%)'
+                                : undefined
+                            }
+                          >
+                            {isFallback
+                              ? '—'
+                              : isOutOfRange
+                              ? 'Fuera de rango'
+                              : `${option.edge >= 0 ? '+' : ''}${option.edge.toFixed(1)}%`}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     {/* Staking: 1/4 Kelly on Bankroll */}

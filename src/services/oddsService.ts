@@ -189,10 +189,21 @@ export interface PlayerBetOption {
   isDoubleSignal: boolean;
   satisfiesActiveProfile?: boolean;
   profileFailureReasons?: string[];
+  isEdgeOutOfRange?: boolean;
   isShadowCandidate?: boolean;
   shadowKellyStakeUnits?: number;
   shadowKellyStakePercent?: number;
   shadowLockedReason?: string;
+}
+
+export const MAX_VALID_EDGE_PERCENT = 7.0;
+export const MAX_BOOKMAKER_STALE_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+export function isBookmakerQuoteFresh(lastUpdate?: string, nowMs: number = Date.now()): boolean {
+  if (!lastUpdate) return true;
+  const ts = Date.parse(lastUpdate);
+  if (!Number.isFinite(ts)) return true;
+  return nowMs - ts <= MAX_BOOKMAKER_STALE_MS;
 }
 
 export const SHADOW_MIN_SETTLED_BETS = 50;
@@ -649,6 +660,7 @@ export function buildMatchOddsComparison(
       kellyStakePercent: 0,
       satisfiesActiveProfile: false,
       profileFailureReasons: [reason],
+      isEdgeOutOfRange: p1Edge > MAX_VALID_EDGE_PERCENT,
       pinnacleFairOdd: 0,
       pinnacleEdge: 0,
       beatsPinnacleFair: false,
@@ -669,6 +681,7 @@ export function buildMatchOddsComparison(
       kellyStakePercent: 0,
       satisfiesActiveProfile: false,
       profileFailureReasons: [reason],
+      isEdgeOutOfRange: p2Edge > MAX_VALID_EDGE_PERCENT,
       pinnacleFairOdd: 0,
       pinnacleEdge: 0,
       beatsPinnacleFair: false,
@@ -753,12 +766,16 @@ export function buildMatchOddsComparison(
   });
 
   const nonOutliersP1 = safeBookies.filter((b) => !b.isOutlierP1);
-  const cleanListP1 = nonOutliersP1.length > 0 ? nonOutliersP1 : safeBookies;
+  const allP1Disagree = safeBookies.length >= 2 && nonOutliersP1.length === 0;
+  const pinOnly = safeBookies.filter((b) => b.key === 'pinnacle');
+  const cleanListP1 = nonOutliersP1.length > 0 ? nonOutliersP1 : pinOnly.length > 0 ? pinOnly : safeBookies;
   const avgP1 = Math.round((cleanListP1.reduce((acc, b) => acc + b.p1, 0) / cleanListP1.length) * 100) / 100;
 
   const nonOutliersP2 = safeBookies.filter((b) => !b.isOutlierP2);
-  const cleanListP2 = nonOutliersP2.length > 0 ? nonOutliersP2 : safeBookies;
+  const allP2Disagree = safeBookies.length >= 2 && nonOutliersP2.length === 0;
+  const cleanListP2 = nonOutliersP2.length > 0 ? nonOutliersP2 : pinOnly.length > 0 ? pinOnly : safeBookies;
   const avgP2 = Math.round((cleanListP2.reduce((acc, b) => acc + b.p2, 0) / cleanListP2.length) * 100) / 100;
+  const unresolvedDisagreement = (allP1Disagree || allP2Disagree) && pinOnly.length === 0;
 
   const consensus: ConsensusQuote = {
     p1: avgP1, p2: avgP2, count: safeBookies.length,
@@ -797,6 +814,7 @@ export function buildMatchOddsComparison(
     isOutlierOdd: p1HasOutlier, usedConsensusForStake: p1HasOutlier,
     outlierWarning: p1HasOutlier ? `Cuota Atípica detectada. Stake calculado con consenso.` : undefined,
     satisfiesActiveProfile: p1Eval.satisfies, profileFailureReasons: p1Eval.failureReasons,
+    isEdgeOutOfRange: p1Edge > MAX_VALID_EDGE_PERCENT,
     pinnacleFairOdd: 0, pinnacleEdge: 0, beatsPinnacleFair: false, isDoubleSignal: false,
   };
 
@@ -818,6 +836,7 @@ export function buildMatchOddsComparison(
     isOutlierOdd: p2HasOutlier, usedConsensusForStake: p2HasOutlier,
     outlierWarning: p2HasOutlier ? `Cuota Atípica detectada. Stake calculado con consenso.` : undefined,
     satisfiesActiveProfile: p2Eval.satisfies, profileFailureReasons: p2Eval.failureReasons,
+    isEdgeOutOfRange: p2Edge > MAX_VALID_EDGE_PERCENT,
     pinnacleFairOdd: 0, pinnacleEdge: 0, beatsPinnacleFair: false, isDoubleSignal: false,
   };
 
@@ -859,10 +878,12 @@ export function buildMatchOddsComparison(
   };
 
   const effectiveDataQuality = match.aiPrediction?.dataQuality || match.dataQuality;
-  if (match.status === 'finished' || effectiveDataQuality === 'estimated') {
+  if (match.status === 'finished' || effectiveDataQuality === 'estimated' || unresolvedDisagreement) {
     const reason =
       match.status === 'finished'
         ? 'Partido Finalizado'
+        : unresolvedDisagreement
+        ? 'Discrepancia extrema entre casas (>20%)'
         : 'Datos incompletos (sin ranking/historial real)';
     bestOptionP1.status = 'NO_APOSTAR'; bestOptionP1.kellyStakeUnits = 0; bestOptionP1.kellyStakePercent = 0;
     bestOptionP1.isDoubleSignal = false; bestOptionP1.satisfiesActiveProfile = false;
@@ -1153,6 +1174,8 @@ export async function resolveOddsWithFallbackCascade(
         const key = (b.key || '').toLowerCase();
         const market = b.markets?.find((m: any) => m.key === 'h2h');
         if (!market || !Array.isArray(market.outcomes)) continue;
+        // Descartar líneas sin actualización reciente (>6h)
+        if (!isBookmakerQuoteFresh(market.last_update || b.last_update, now)) continue;
         let o1 = 0, o2 = 0;
         for (const out of market.outcomes) {
           if (nameMatches(out.name, p1Name)) o1 = out.price;

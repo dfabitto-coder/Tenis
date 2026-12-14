@@ -21,6 +21,7 @@ import {
   calculateEdge,
   calculateQuarterKellyStake,
   evaluateShadowGate,
+  isBookmakerQuoteFresh,
   SHADOW_MIN_SETTLED_BETS,
   DEFAULT_RISK_PROFILE_SETTINGS,
   DEFAULT_SEMAPHORE_THRESHOLDS,
@@ -414,5 +415,64 @@ test('computeShadowMetrics calculates live Brier Score (Model vs Pinnacle) and c
   const bin80 = metrics.calibrationBins.find((b) => b.label === '80%+');
   assert.equal(bin80?.count, 0);
 });
+
+test('isBookmakerQuoteFresh rejects stale odds (>6h), flags >7% edge out-of-range, and blocks unresolved >20% bookmaker disagreement', () => {
+  const now = Date.parse('2026-12-14T18:00:00.000Z');
+  assert.equal(isBookmakerQuoteFresh('2026-12-14T16:30:00.000Z', now), true);
+  assert.equal(isBookmakerQuoteFresh('2026-12-14T08:00:00.000Z', now), false);
+
+  const match = makeTestMatch();
+  const winning50: ShadowBet[] = Array.from({ length: SHADOW_MIN_SETTLED_BETS }, (_, idx) => ({
+    matchId: `w-${idx}`,
+    playerName: 'A',
+    opponentName: 'B',
+    odd: 2.0,
+    kellyUnits: 10,
+    date: '2026-12-01T00:00:00.000Z',
+    status: idx < 30 ? 'won' : 'lost',
+    profit: idx < 30 ? 10 : -10,
+  }));
+
+  // Extreme edge (>7%) must flag isEdgeOutOfRange and force NO_APOSTAR even with unlocked shadow gate
+  const outOfRangeComp = buildMatchOddsComparison(
+    match,
+    [
+      { key: 'pinnacle', name: 'Pinnacle', p1: 3.5, p2: 1.35 },
+      { key: 'bet365', name: 'Bet365', p1: 3.5, p2: 1.35 },
+    ],
+    true,
+    'The Odds API (2 casas)',
+    1000,
+    undefined,
+    DEFAULT_RISK_PROFILE_SETTINGS,
+    DEFAULT_SEMAPHORE_THRESHOLDS,
+    undefined,
+    'the_odds_api',
+    winning50
+  );
+  assert.equal(outOfRangeComp.bestOptionP1.isEdgeOutOfRange, true);
+  assert.equal(outOfRangeComp.bestOptionP1.status, 'NO_APOSTAR');
+
+  // Unresolved >20% disagreement between 2 non-Pinnacle bookmakers must block APOSTAR
+  const disagreeComp = buildMatchOddsComparison(
+    match,
+    [
+      { key: 'bet365', name: 'Bet365', p1: 1.5, p2: 2.6 },
+      { key: 'draftkings', name: 'DraftKings', p1: 2.2, p2: 1.7 },
+    ],
+    true,
+    'The Odds API (2 casas)',
+    1000,
+    undefined,
+    DEFAULT_RISK_PROFILE_SETTINGS,
+    DEFAULT_SEMAPHORE_THRESHOLDS,
+    undefined,
+    'the_odds_api',
+    winning50
+  );
+  assert.equal(disagreeComp.bestOptionP1.status, 'NO_APOSTAR');
+  assert.equal(disagreeComp.bestOptionP2.status, 'NO_APOSTAR');
+});
+
 
 

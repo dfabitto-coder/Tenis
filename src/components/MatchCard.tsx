@@ -481,26 +481,51 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                     </div>
 
                     {/* Ventaja Matemática % */}
-                    <div className="min-w-[62px]">
-                      <span
-                        className={`inline-block font-black text-xs px-1.5 py-0.5 rounded ${
-                          effectiveOdds.oddsSource === 'model_approx'
-                            ? 'text-slate-400 font-medium'
-                            : effectiveOdds.bestOptionP1.status === 'APOSTAR'
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
-                            : effectiveOdds.bestOptionP1.status === 'DUDOSO'
-                            ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
-                            : 'text-slate-500'
-                        }`}
-                        title={effectiveOdds.oddsSource === 'model_approx' ? 'Sin cuota de casa real para calcular ventaja de mercado' : undefined}
-                      >
-                        {effectiveOdds.oddsSource === 'model_approx'
-                          ? '—'
-                          : `${effectiveOdds.bestOptionP1.edge >= 0 ? '+' : ''}${effectiveOdds.bestOptionP1.edge.toFixed(1)}%`}
-                      </span>
-                      <div className="text-[9px] text-slate-400">
-                        {effectiveOdds.oddsSource === 'model_approx' ? 'Sin casa' : 'Ventaja'}
-                      </div>
+                    <div className="min-w-[68px]">
+                      {(() => {
+                        const opt = effectiveOdds.bestOptionP1;
+                        const isFallback = !effectiveOdds.isLiveApi;
+                        const isOutOfRange = !isFallback && (opt.isEdgeOutOfRange || opt.edge > 7.0);
+                        return (
+                          <>
+                            <span
+                              className={`inline-block font-black text-xs px-1.5 py-0.5 rounded ${
+                                isFallback
+                                  ? 'text-slate-400 font-medium'
+                                  : isOutOfRange
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold'
+                                  : opt.status === 'APOSTAR'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
+                                  : opt.status === 'DUDOSO'
+                                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                                  : 'text-slate-500'
+                              }`}
+                              title={
+                                isFallback
+                                  ? 'Sin cuota real multicasa para calcular ventaja'
+                                  : isOutOfRange
+                                  ? 'Ventaja bloqueada por superar el límite máximo fiable (+7.0%)'
+                                  : undefined
+                              }
+                            >
+                              {isFallback
+                                ? '—'
+                                : isOutOfRange
+                                ? 'Fuera de rango'
+                                : `${opt.edge >= 0 ? '+' : ''}${opt.edge.toFixed(1)}%`}
+                            </span>
+                            <div className="text-[9px] text-slate-400">
+                              {effectiveOdds.oddsSource === 'model_approx'
+                                ? 'Sin casa'
+                                : isFallback
+                                ? 'Respaldo'
+                                : isOutOfRange
+                                ? '>7% bloq.'
+                                : 'Ventaja'}
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {/* Monto Kelly */}
@@ -636,26 +661,51 @@ export const MatchCard: React.FC<MatchCardProps> = ({
                     </div>
 
                     {/* Ventaja Matemática % */}
-                    <div className="min-w-[62px]">
-                      <span
-                        className={`inline-block font-black text-xs px-1.5 py-0.5 rounded ${
-                          effectiveOdds.oddsSource === 'model_approx'
-                            ? 'text-slate-400 font-medium'
-                            : effectiveOdds.bestOptionP2.status === 'APOSTAR'
-                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
-                            : effectiveOdds.bestOptionP2.status === 'DUDOSO'
-                            ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
-                            : 'text-slate-500'
-                        }`}
-                        title={effectiveOdds.oddsSource === 'model_approx' ? 'Sin cuota de casa real para calcular ventaja de mercado' : undefined}
-                      >
-                        {effectiveOdds.oddsSource === 'model_approx'
-                          ? '—'
-                          : `${effectiveOdds.bestOptionP2.edge >= 0 ? '+' : ''}${effectiveOdds.bestOptionP2.edge.toFixed(1)}%`}
-                      </span>
-                      <div className="text-[9px] text-slate-400">
-                        {effectiveOdds.oddsSource === 'model_approx' ? 'Sin casa' : 'Ventaja'}
-                      </div>
+                    <div className="min-w-[68px]">
+                      {(() => {
+                        const opt = effectiveOdds.bestOptionP2;
+                        const isFallback = !effectiveOdds.isLiveApi;
+                        const isOutOfRange = !isFallback && (opt.isEdgeOutOfRange || opt.edge > 7.0);
+                        return (
+                          <>
+                            <span
+                              className={`inline-block font-black text-xs px-1.5 py-0.5 rounded ${
+                                isFallback
+                                  ? 'text-slate-400 font-medium'
+                                  : isOutOfRange
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-[10px] font-bold'
+                                  : opt.status === 'APOSTAR'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 font-extrabold'
+                                  : opt.status === 'DUDOSO'
+                                  ? 'bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
+                                  : 'text-slate-500'
+                              }`}
+                              title={
+                                isFallback
+                                  ? 'Sin cuota real multicasa para calcular ventaja'
+                                  : isOutOfRange
+                                  ? 'Ventaja bloqueada por superar el límite máximo fiable (+7.0%)'
+                                  : undefined
+                              }
+                            >
+                              {isFallback
+                                ? '—'
+                                : isOutOfRange
+                                ? 'Fuera de rango'
+                                : `${opt.edge >= 0 ? '+' : ''}${opt.edge.toFixed(1)}%`}
+                            </span>
+                            <div className="text-[9px] text-slate-400">
+                              {effectiveOdds.oddsSource === 'model_approx'
+                                ? 'Sin casa'
+                                : isFallback
+                                ? 'Respaldo'
+                                : isOutOfRange
+                                ? '>7% bloq.'
+                                : 'Ventaja'}
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
 
                     {/* Monto Kelly */}
