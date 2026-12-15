@@ -5,39 +5,39 @@ async function main() {
   console.log(`[Scheduled Check] Iniciando evaluación automática 24/7 (force=${force})...`);
 
   const vercelUrl = process.env.VERCEL_APP_URL || process.env.APP_URL;
-  let intentoVercel = false;
+  let vercelSucceeded = false;
 
   if (vercelUrl && !vercelUrl.includes('tu-app')) {
-    intentoVercel = true; // Marcamos que intentaremos en Vercel
     try {
       const cleanUrl = vercelUrl.replace(/\/+$/, '');
       const endpoint = `${cleanUrl}/api/cron/check-odds?automated=1${force ? '&force=1' : ''}`;
       console.log(`[Scheduled Check] Notificando endpoint en la nube: ${endpoint}`);
-      
+
       const res = await fetch(endpoint, {
         method: 'GET',
         headers: { 'Accept': 'application/json' },
       });
-      
+
       if (res.ok) {
         const json = await res.json();
         console.log('[Scheduled Check] Respuesta de Vercel/Cloud:', JSON.stringify(json, null, 2));
+        vercelSucceeded = true;
       } else {
-        console.warn(`[Scheduled Check] Vercel respondió con error ${res.status}.`);
+        console.warn(`[Scheduled Check] Vercel respondió con error ${res.status}. Ejecutando respaldo local...`);
       }
     } catch (e) {
-      console.warn('[Scheduled Check] Aviso: Vercel demoró o falló la conexión.', e);
+      console.warn('[Scheduled Check] Aviso: Vercel demoró o falló la conexión. Ejecutando respaldo local...', e);
     }
   }
 
-  // SI YA INTENTAMOS EN VERCEL, NOS SALIMOS PARA NO DUPLICAR EL MENSAJE
-  if (intentoVercel) {
-    console.log('[Scheduled Check] Proceso delegado a Vercel. Saliendo para evitar duplicados.');
+  // Si Vercel respondió OK, salimos para no duplicar el mensaje
+  if (vercelSucceeded) {
+    console.log('[Scheduled Check] Proceso completado en Vercel. Saliendo para evitar duplicados.');
     process.exit(0);
   }
 
-  // Solo ejecuta localmente si NO hay URL de Vercel configurada
-  console.log('[Scheduled Check] No hay URL de Vercel, ejecutando localmente...');
+  // Ejecuta localmente si no hay URL de Vercel configurada o si Vercel falló
+  console.log('[Scheduled Check] Ejecutando evaluación localmente...');
   try {
     const result = await runCronCheckOddsAndNotify({
       forceResendAlreadyNotified: force,

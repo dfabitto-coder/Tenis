@@ -6,7 +6,7 @@ on:
       force:
         description: 'Forzar revisión inmediata ignorando el filtro de horario'
         required: false
-        default: 'false'
+        default: 'true'
 
 jobs:
   check-tennis-odds:
@@ -52,8 +52,8 @@ jobs:
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
           VERCEL_APP_URL: ${{ secrets.VERCEL_APP_URL }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force }}" = "true" ]; then
-            npx tsx scripts/run-scheduled-check.ts --force
-          else
+          if [ "${{ github.event.inputs.force }}" = "false" ]; then
             npx tsx scripts/run-scheduled-check.ts
+          else
+            npx tsx scripts/run-scheduled-check.ts --force
           fi
