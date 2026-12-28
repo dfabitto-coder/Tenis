@@ -1,4 +1,35 @@
 import { PlayerProfile } from '../types/tennis.js';
+import { HISTORICAL_ELO_RATINGS, HistoricalEloEntry } from '../data/eloRatingsData.js';
+
+function normalizeNameTokens(name: string): string[] {
+  return String(name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean);
+}
+
+/**
+ * Looks up real historical Elo computed from ATP 2019-2023 matches (tennis-data "lastname f" format).
+ * Returns undefined when player is absent (< 10 matches or unknown). Never fabricates ratings.
+ */
+export function lookupHistoricalElo(name: string): HistoricalEloEntry | undefined {
+  const tokens = normalizeNameTokens(name);
+  if (tokens.length === 0) return undefined;
+  const fullKey = tokens.join(' ');
+  if (HISTORICAL_ELO_RATINGS[fullKey]) return HISTORICAL_ELO_RATINGS[fullKey];
+  if (tokens.length >= 2) {
+    const firstInitial = tokens[0][0];
+    const lastName = tokens[tokens.length - 1];
+    const tdKey = `${lastName} ${firstInitial}`;
+    if (HISTORICAL_ELO_RATINGS[tdKey]) return HISTORICAL_ELO_RATINGS[tdKey];
+  }
+  return undefined;
+}
 
 // Known left-handed ATP and WTA tour players for accurate tactical matchup dynamics
 export const LEFT_HANDED_PLAYERS = new Set([
@@ -733,10 +764,12 @@ export function buildRealPlayerProfile(
   fallbackRank?: number,
   surface: string = 'Hard',
   liveRankInfo?: { rank: number; points: number; country: string; countryCode: string; headshot?: string },
-  tourneyMatchLoad?: { matches: number; sets: number; hours: number }
+  tourneyMatchLoad?: { matches: number; sets: number; hours: number; lastMatchMs?: number },
+  upcomingMatchMs?: number
 ): PlayerProfile {
   const normName = name.trim();
   const known = TOUR_PLAYERS_STATS[normName];
+  const histElo = lookupHistoricalElo(normName);
 
   // 1. Real Rank only (live ESPN rankings > ESPN athlete rank > known tour baseline; 0 = unranked/unknown)
   const validFallbackRank = typeof fallbackRank === 'number' && fallbackRank > 0 ? fallbackRank : 0;
@@ -751,7 +784,7 @@ export function buildRealPlayerProfile(
   const isLeft = LEFT_HANDED_PLAYERS.has(normName) || known?.hand === 'Left';
   const hand: 'Left' | 'Right' = isLeft ? 'Left' : 'Right';
 
-  // 3. Real hours on court from ESPN completed matches in the last 3 days (undefined if not observed)
+  // 3. Real hours on court & restDays from ESPN completed match timestamps (undefined if not observed)
   const hasRealLoad = Boolean(tourneyMatchLoad && tourneyMatchLoad.hours > 0);
   const hoursOnCourtLast3Days = hasRealLoad
     ? Math.round(tourneyMatchLoad!.hours * 10) / 10
@@ -761,11 +794,14 @@ export function buildRealPlayerProfile(
     ? Math.min(85, Math.max(10, Math.round(hoursOnCourtLast3Days! * 10 + (tourneyMatchLoad!.matches || 1) * 5)))
     : undefined;
 
-  const restDays = hasRealLoad
-    ? Math.max(0.5, Math.round((3.0 - (tourneyMatchLoad!.matches || 1) * 0.7) * 10) / 10)
-    : undefined;
+  const lastMs = tourneyMatchLoad?.lastMatchMs;
+  const refMs = typeof upcomingMatchMs === 'number' && Number.isFinite(upcomingMatchMs) ? upcomingMatchMs : undefined;
+  const restDays =
+    typeof lastMs === 'number' && Number.isFinite(lastMs) && lastMs > 0 && refMs && refMs >= lastMs
+      ? Math.round(((refMs - lastMs) / (1000 * 60 * 60 * 24)) * 10) / 10
+      : undefined;
 
-  // 4. Tour baseline stats ONLY when player exists in verified table (no hash fabrication)
+  // 4. Tour baseline stats & real historical Elo (no hash fabrication)
   let surfaceWinRate: number | undefined;
   let surfaceElo: number | undefined;
   let overallElo: number | undefined;
@@ -791,6 +827,18 @@ export function buildRealPlayerProfile(
     if (eloVals.length > 0) {
       overallElo = Math.round(eloVals.reduce((s, v) => s + v, 0) / eloVals.length);
     }
+  }
+
+  if (!surfaceElo && histElo) {
+    surfaceElo =
+      surface === 'Clay'
+        ? histElo.clay
+        : surface === 'Grass'
+        ? histElo.grass
+        : histElo.hard;
+  }
+  if (!overallElo && histElo) {
+    overallElo = histElo.overall;
   }
 
   const shortParts = normName.split(' ');

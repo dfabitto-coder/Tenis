@@ -15,6 +15,7 @@ import {
 import {
   buildRealPlayerProfile,
   getTourH2H,
+  lookupHistoricalElo,
 } from '../src/services/playerStatsService.js';
 import {
   buildMatchOddsComparison,
@@ -28,7 +29,8 @@ import {
 } from '../src/services/oddsService.js';
 import { parseEspnRankingsEntries } from '../src/services/espnLiveService.js';
 import { BettingEngine } from '../src/backtest/bettingEngine.js';
-import { computeBetProfit, computeShadowMetrics, mergeShadowBets } from '../src/utils/betProfit.js';
+import { MetricsCalculator } from '../src/backtest/metricsCalculator.js';
+import { computeBetProfit, computeClvPercent, computeShadowMetrics, mergeShadowBets } from '../src/utils/betProfit.js';
 import { ShadowBet, TennisMatch } from '../src/types/tennis.js';
 
 function makeTestMatch(overrides: Partial<TennisMatch> = {}): TennisMatch {
@@ -532,3 +534,91 @@ test('buildMatchOddsComparison evaluates risk profile using the same consensus o
   assert.equal(favOpt.satisfiesActiveProfile, true);
   assert.equal(favOpt.status, 'APOSTAR');
 });
+
+test('CLV calculation, closing snapshot merge, and shadow avgClvPercent work accurately', () => {
+  assert.equal(computeClvPercent(2.0, 1.9), 5.3);
+  assert.equal(computeClvPercent(1.8, 2.0), -10);
+  assert.equal(computeClvPercent(1.8, undefined), null);
+
+  const open: ShadowBet = {
+    matchId: 'clv-1',
+    playerName: 'Jannik Sinner',
+    opponentName: 'Carlos Alcaraz',
+    odd: 2.0,
+    kellyUnits: 15,
+    date: '2026-12-20T10:00:00.000Z',
+    status: 'pending',
+    profit: 0,
+    pinnacleClosingOdd: 1.95,
+    pinnacleClosingUpdatedAt: '2026-12-20T11:00:00.000Z',
+    clvPercent: computeClvPercent(2.0, 1.95) ?? undefined,
+  };
+  const closer: ShadowBet = {
+    ...open,
+    pinnacleClosingOdd: 1.85,
+    pinnacleClosingUpdatedAt: '2026-12-20T13:30:00.000Z',
+    clvPercent: computeClvPercent(2.0, 1.85) ?? undefined,
+  };
+
+  const merged = mergeShadowBets([open], [closer]);
+  assert.equal(merged[0].pinnacleClosingOdd, 1.85);
+  assert.equal(merged[0].clvPercent, 8.1);
+
+  const metrics = computeShadowMetrics(merged, 1000);
+  assert.equal(metrics.clvSampleCount, 1);
+  assert.equal(metrics.avgClvPercent, 8.1);
+});
+
+test('lookupHistoricalElo returns real ATP ratings for known tour players and undefined for unknowns', () => {
+  const sinner = lookupHistoricalElo('Jannik Sinner');
+  assert.ok(sinner && sinner.overall > 1500 && sinner.matchesPlayed >= 10);
+  assert.equal(lookupHistoricalElo('Jan Kumstat'), undefined);
+
+  const baseMs = Date.parse('2026-12-20T18:00:00.000Z');
+  const prevMs = baseMs - 2.5 * 24 * 60 * 60 * 1000;
+  const prof = buildRealPlayerProfile(
+    'Jannik Sinner',
+    1,
+    'Hard',
+    undefined,
+    { matches: 1, sets: 2, hours: 1.4, lastMatchMs: prevMs },
+    baseMs
+  );
+  assert.equal(prof.stats.restDays, 2.5);
+  assert.equal(prof.stats.surfaceElo, sinner.hard);
+});
+
+test('MetricsCalculator computes surface breakdown and out-of-sample Platt scaling', () => {
+  const makePred = (surface: 'Hard' | 'Clay', prob: number, p1Won: boolean): any => ({
+    match: {
+      surface,
+      winner: p1Won ? 'A' : 'B',
+      player1: 'A',
+      player2: 'B',
+    },
+    p1WinProb: prob,
+    marketOddsP1: 1.9,
+    marketOddsP2: 1.95,
+    hasValue: true,
+    stakeUnits: 10,
+    profitUnits: p1Won ? 9 : -10,
+    won: p1Won,
+  });
+
+  const breakdown = MetricsCalculator.calculateSurfaceBreakdown([
+    makePred('Hard', 0.65, true),
+    makePred('Clay', 0.65, false),
+  ]);
+  assert.equal(breakdown.length, 2);
+  assert.equal(breakdown.find((b) => b.surface === 'Hard')?.roi, 90);
+  assert.equal(breakdown.find((b) => b.surface === 'Clay')?.roi, -100);
+
+  const samples = Array.from({ length: 160 }, (_, i) => ({
+    predictedProb: i % 2 === 0 ? 0.8 : 0.2,
+    actuallyWon: i % 2 === 0 ? i % 10 !== 0 : i % 10 === 1,
+  }));
+  const platt = MetricsCalculator.evaluatePlattScalingOutOfSample(samples);
+  assert.equal(platt.sampleCount, 80);
+  assert.ok(Number.isFinite(platt.brierBefore) && Number.isFinite(platt.brierAfter));
+});
+

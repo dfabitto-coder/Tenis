@@ -100,6 +100,34 @@ function printAsciiDashboard(report: any): void {
     console.log(`${rng} | ${cnt} | ${pred} | ${obs} | ${diffStr}`);
   }
   console.log('-'.repeat(84));
+
+  if (Array.isArray(report.surfaceBreakdown) && report.surfaceBreakdown.length > 0) {
+    console.log('\n🏟️ DESGLOSE POR SUPERFICIE (MODELO VS BENCHMARK PINNACLE):');
+    console.log('-'.repeat(84));
+    console.log('Superficie | Partidos | Apuestas | Acierto % |   ROI %   | Brier Mod | Brier Pin');
+    console.log('-'.repeat(84));
+    for (const s of report.surfaceBreakdown) {
+      const sName = String(s.surface).padEnd(10);
+      const mStr = String(s.totalMatches).padStart(8);
+      const bStr = String(s.totalBets).padStart(8);
+      const accStr = `${s.betWinRate}%`.padStart(9);
+      const roiStr = `${s.roi >= 0 ? '+' : ''}${s.roi}%`.padStart(9);
+      const bmStr = s.brierModel.toFixed(4).padStart(9);
+      const bpStr = s.brierBenchmark.toFixed(4).padStart(9);
+      console.log(`${sName} | ${mStr} | ${bStr} | ${accStr} | ${roiStr} | ${bmStr} | ${bpStr}`);
+    }
+    console.log('-'.repeat(84));
+  }
+
+  if (report.plattScaling) {
+    const p = report.plattScaling;
+    console.log('\n📐 EXPERIMENTO PLATT SCALING (FUERA DE MUESTRA, SIN TOCAR PESOS):');
+    console.log(
+      `   • Parámetros (a=${p.a}, b=${p.b}) sobre ${p.sampleCount} partidos de test: ` +
+      `Brier ${p.brierBefore.toFixed(4)} → ${p.brierAfter.toFixed(4)} ` +
+      `(${p.deltaBrier >= 0 ? '+' : ''}${p.deltaBrier.toFixed(4)} · ${p.improved ? 'mejoró' : 'no mejoró'})`
+    );
+  }
 }
 
 async function main() {

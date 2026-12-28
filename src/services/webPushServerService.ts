@@ -23,7 +23,7 @@ import {
   BookmakerDetail,
 } from './oddsService.js';
 import { ModelWeights, TennisMatch, ShadowBet, FinishedMatchResult } from '../types/tennis.js';
-import { computeBetProfit } from '../utils/betProfit.js';
+import { computeBetProfit, computeClvPercent } from '../utils/betProfit.js';
 
 export const DEFAULT_VAPID_PUBLIC_KEY =
   'BOTJJVZA41ZUpyA_TIfN5x3D5RNadMtSfa3qhtoFjoXTAnqvs9kAiMFaEVy98NgldMe0JqNOJHa8t7Gb_hD8Hpo';
@@ -1344,6 +1344,34 @@ export async function runCronCheckOddsAndNotify(options?: {
       const hasRealPin = comparison.pinnacleBenchmark?.hasPinnacle === true;
       const effectiveDataQuality = match.aiPrediction?.dataQuality || match.dataQuality;
 
+      // Capture latest pre-match Pinnacle line as closing snapshot for pending ShadowBets (0 extra API credits)
+      if (hasRealPin && match.status === 'scheduled' && cloudProfile?.shadowBets?.length) {
+        const pendingIdx = cloudProfile.shadowBets.findIndex(
+          (b: ShadowBet) => b.matchId === match.id && b.status === 'pending'
+        );
+        if (pendingIdx >= 0) {
+          const pendingBet = cloudProfile.shadowBets[pendingIdx] as ShadowBet;
+          const isBetOnP1 = nameMatches(pendingBet.playerName, p1Name);
+          const closingFairOdd = isBetOnP1
+            ? comparison.pinnacleBenchmark.fairOddP1
+            : comparison.pinnacleBenchmark.fairOddP2;
+          const closingFairProb = isBetOnP1
+            ? comparison.pinnacleBenchmark.fairProbP1
+            : comparison.pinnacleBenchmark.fairProbP2;
+          const clv = computeClvPercent(pendingBet.odd, closingFairOdd);
+          if (clv !== null) {
+            cloudProfile.shadowBets[pendingIdx] = {
+              ...pendingBet,
+              pinnacleClosingOdd: closingFairOdd,
+              pinnacleClosingProb: Math.round(closingFairProb * 10) / 10,
+              pinnacleClosingUpdatedAt: nowIso,
+              clvPercent: clv,
+            };
+            clvUpdatedCount++;
+          }
+        }
+      }
+
       [
         { opt: comparison.bestOptionP1, isP1: true },
         { opt: comparison.bestOptionP2, isP1: false },
@@ -1383,6 +1411,8 @@ export async function runCronCheckOddsAndNotify(options?: {
 
     return picks.sort((a, b) => b.edge - a.edge);
   };
+
+  let clvUpdatedCount = 0;
 
   // Recalcular siempre con datos frescos de ESPN/Odds sobre todos los circuitos (ignora snapshot filtrado de UI)
   let globalApostarPicks: ApostarPickSummary[] = evaluateMatchesForUser(
@@ -1524,8 +1554,8 @@ export async function runCronCheckOddsAndNotify(options?: {
     }
   }
 
-  // Guardar la memoria de partidos enviados y shadowBets (incl. liquidaciones) en Upstash
-  if ((newlyNotifiedIds.length > 0 || settledShadowCount > 0 || prunedGreen) && cloudProfile) {
+  // Guardar la memoria de partidos enviados y shadowBets (incl. liquidaciones y snapshots CLV) en Upstash
+  if ((newlyNotifiedIds.length > 0 || settledShadowCount > 0 || prunedGreen || clvUpdatedCount > 0) && cloudProfile) {
     if (newlyNotifiedIds.length > 0) {
       const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
       cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };

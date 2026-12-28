@@ -237,6 +237,10 @@ export interface ShadowBet {
   modelProb?: number;
   pinnacleFairOdd?: number;
   pinnacleFairProb?: number;
+  pinnacleClosingOdd?: number;
+  pinnacleClosingProb?: number;
+  pinnacleClosingUpdatedAt?: string;
+  clvPercent?: number;
   hasPinnacleBenchmark?: boolean;
   edge?: number;
   bookmaker?: string;

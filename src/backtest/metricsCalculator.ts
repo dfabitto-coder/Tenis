@@ -3,7 +3,7 @@
  * Calculates Brier score, calibration curve, ROI, Sharpe ratio and yearly breakdowns.
  */
 
-import { CalibrationBin, YearlyMetrics, ModelPrediction } from './types';
+import { CalibrationBin, YearlyMetrics, SurfaceMetrics, PlattScalingSummary, ModelPrediction } from './types';
 
 export class MetricsCalculator {
   /**
@@ -127,5 +127,158 @@ export class MetricsCalculator {
     }
 
     return result;
+  }
+
+  /**
+   * Generates breakdown by surface (Hard / Clay / Grass / Carpet) comparing Model Brier vs Pinnacle/Market Brier.
+   */
+  public static calculateSurfaceBreakdown(predictions: ModelPrediction[]): SurfaceMetrics[] {
+    const bySurface = new Map<string, ModelPrediction[]>();
+
+    for (const pred of predictions) {
+      const surf = pred.match.surface || 'Hard';
+      if (!bySurface.has(surf)) bySurface.set(surf, []);
+      bySurface.get(surf)!.push(pred);
+    }
+
+    const surfaces = Array.from(bySurface.keys()).sort();
+    const out: SurfaceMetrics[] = [];
+
+    for (const surface of surfaces) {
+      const list = bySurface.get(surface)!;
+      const bets = list.filter((p) => p.hasValue && p.stakeUnits > 0);
+      const winningBets = bets.filter((b) => b.won).length;
+      const totalStaked = Math.round(bets.reduce((acc, b) => acc + b.stakeUnits, 0) * 100) / 100;
+      const totalProfit = Math.round(bets.reduce((acc, b) => acc + b.profitUnits, 0) * 100) / 100;
+
+      const brierModel = this.calculateBrierScore(
+        list.map((m) => ({
+          predictedProb: m.p1WinProb,
+          actuallyWon: m.match.winner === m.match.player1,
+        }))
+      );
+
+      const withOdds = list.filter((m) => m.marketOddsP1 > 1 && m.marketOddsP2 > 1);
+      const brierBenchmark = this.calculateBrierScore(
+        withOdds.map((m) => {
+          const r1 = 1 / m.marketOddsP1;
+          const r2 = 1 / m.marketOddsP2;
+          return {
+            predictedProb: r1 / (r1 + r2),
+            actuallyWon: m.match.winner === m.match.player1,
+          };
+        })
+      );
+
+      out.push({
+        surface,
+        totalMatches: list.length,
+        totalBets: bets.length,
+        winningBets,
+        betWinRate: bets.length > 0 ? Math.round((winningBets / bets.length) * 1000) / 10 : 0,
+        totalStaked,
+        totalProfit,
+        roi: totalStaked > 0 ? Math.round((totalProfit / totalStaked) * 1000) / 10 : 0,
+        brierModel,
+        brierBenchmark,
+      });
+    }
+
+    return out;
+  }
+
+  /**
+   * Fits 1D Platt scaling: p' = sigmoid(a * logit(p) + b) with mild L2 shrinkage toward identity (a=1, b=0).
+   */
+  public static fitPlattScaling(
+    samples: { predictedProb: number; actuallyWon: boolean }[],
+    epochs: number = 120,
+    lr: number = 0.05
+  ): { a: number; b: number } {
+    if (samples.length < 30) return { a: 1, b: 0 };
+
+    const clampP = (p: number) => Math.min(0.99, Math.max(0.01, p));
+    const xs = samples.map((s) => {
+      const p = clampP(s.predictedProb);
+      return Math.log(p / (1 - p));
+    });
+    const ys = samples.map((s) => (s.actuallyWon ? 1 : 0));
+
+    let a = 1.0;
+    let b = 0.0;
+    const n = samples.length;
+    const l2 = 0.01;
+
+    for (let ep = 0; ep < epochs; ep++) {
+      let ga = 0;
+      let gb = 0;
+      for (let i = 0; i < n; i++) {
+        const z = a * xs[i] + b;
+        const pHat = 1 / (1 + Math.exp(-Math.max(-20, Math.min(20, z))));
+        const err = pHat - ys[i];
+        ga += err * xs[i];
+        gb += err;
+      }
+      a -= lr * (ga / n + l2 * (a - 1));
+      b -= lr * (gb / n + l2 * b);
+      a = Math.max(0.3, Math.min(2.0, a));
+      b = Math.max(-1.0, Math.min(1.0, b));
+    }
+
+    return {
+      a: Math.round(a * 10000) / 10000,
+      b: Math.round(b * 10000) / 10000,
+    };
+  }
+
+  public static applyPlattScaling(prob: number, params: { a: number; b: number }): number {
+    const p = Math.min(0.99, Math.max(0.01, prob));
+    const x = Math.log(p / (1 - p));
+    const z = params.a * x + params.b;
+    return 1 / (1 + Math.exp(-Math.max(-20, Math.min(20, z))));
+  }
+
+  /**
+   * Evaluates Platt scaling strictly out-of-sample (fits on first chronological half, scores second half).
+   */
+  public static evaluatePlattScalingOutOfSample(
+    predictions: { predictedProb: number; actuallyWon: boolean }[]
+  ): PlattScalingSummary {
+    if (predictions.length < 100) {
+      const brier = this.calculateBrierScore(predictions);
+      return {
+        a: 1,
+        b: 0,
+        sampleCount: predictions.length,
+        brierBefore: brier,
+        brierAfter: brier,
+        deltaBrier: 0,
+        improved: false,
+      };
+    }
+
+    const split = Math.floor(predictions.length / 2);
+    const fitSet = predictions.slice(0, split);
+    const testSet = predictions.slice(split);
+
+    const params = this.fitPlattScaling(fitSet);
+    const brierBefore = this.calculateBrierScore(testSet);
+    const brierAfter = this.calculateBrierScore(
+      testSet.map((s) => ({
+        predictedProb: this.applyPlattScaling(s.predictedProb, params),
+        actuallyWon: s.actuallyWon,
+      }))
+    );
+    const deltaBrier = Math.round((brierAfter - brierBefore) * 10000) / 10000;
+
+    return {
+      a: params.a,
+      b: params.b,
+      sampleCount: testSet.length,
+      brierBefore,
+      brierAfter,
+      deltaBrier,
+      improved: brierAfter < brierBefore,
+    };
   }
 }

@@ -99,6 +99,23 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
                   <span>Mercado 1/cuota ({stats.marketSampleCount} liq.):</span>
                   <span>{stats.marketBrier !== null ? stats.marketBrier.toFixed(4) : 'N/D'}</span>
                 </div>
+                <div className="flex justify-between text-[11px] pt-1 border-t border-slate-200 dark:border-slate-800">
+                  <span className="text-slate-600 dark:text-slate-400">CLV vs cierre ({stats.clvSampleCount}):</span>
+                  <span className={`font-bold ${
+                    stats.avgClvPercent === null
+                      ? 'text-slate-400'
+                      : stats.avgClvPercent > 0
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}>
+                    {stats.avgClvPercent !== null
+                      ? `${stats.avgClvPercent > 0 ? '+' : ''}${stats.avgClvPercent.toFixed(2)}%`
+                      : 'N/D'}
+                  </span>
+                </div>
+                <div className="pt-1 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 font-sans">
+                  Histórico ATP 2022–2023 (5.335 p.): Brier <strong>0.2146</strong> vs Pinnacle <strong>0.2019</strong> (<span className="text-rose-600 dark:text-rose-400 font-semibold">peor</span> · ROI +0.2%).
+                </div>
               </div>
             </div>
 
@@ -155,6 +172,11 @@ export function ShadowDashboard({ isOpen, onClose, shadowBets }: { isOpen: boole
                       {bet.hasPinnacleBenchmark && typeof bet.pinnacleFairProb === 'number' && (
                         <span className="font-mono text-emerald-600 dark:text-emerald-400">
                           Pinnacle: {bet.pinnacleFairProb.toFixed(1)}%
+                        </span>
+                      )}
+                      {typeof bet.clvPercent === 'number' && Number.isFinite(bet.clvPercent) && (
+                        <span className={`font-mono font-semibold ${bet.clvPercent > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                          CLV: {bet.clvPercent > 0 ? '+' : ''}{bet.clvPercent.toFixed(1)}%
                         </span>
                       )}
                       {bet.dataQuality && (

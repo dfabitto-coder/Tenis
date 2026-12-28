@@ -30,6 +30,37 @@ export function computeBetProfit(bet: ShadowBet, winnerId: string): number {
   return 0;
 }
 
+/**
+ * Closing Line Value (%): compares taken decimal odd against Pinnacle no-vig closing fair odd.
+ * Positive CLV means the bet beat the closing market price.
+ */
+export function computeClvPercent(takenOdd?: number, closingFairOdd?: number): number | null {
+  if (
+    typeof takenOdd !== 'number' ||
+    typeof closingFairOdd !== 'number' ||
+    !Number.isFinite(takenOdd) ||
+    !Number.isFinite(closingFairOdd) ||
+    takenOdd <= 1.01 ||
+    closingFairOdd <= 1.01
+  ) {
+    return null;
+  }
+  return Math.round(((takenOdd / closingFairOdd) - 1) * 1000) / 10;
+}
+
+function pickNewerClosingFields(a: ShadowBet, b: ShadowBet): Partial<ShadowBet> {
+  const ta = a.pinnacleClosingUpdatedAt ? Date.parse(a.pinnacleClosingUpdatedAt) : 0;
+  const tb = b.pinnacleClosingUpdatedAt ? Date.parse(b.pinnacleClosingUpdatedAt) : 0;
+  const src = tb >= ta && tb > 0 ? b : ta > 0 ? a : null;
+  if (!src) return {};
+  return {
+    pinnacleClosingOdd: src.pinnacleClosingOdd,
+    pinnacleClosingProb: src.pinnacleClosingProb,
+    pinnacleClosingUpdatedAt: src.pinnacleClosingUpdatedAt,
+    clvPercent: src.clvPercent,
+  };
+}
+
 export function mergeShadowBets(
   prev: ShadowBet[] = [],
   next: ShadowBet[] = []
@@ -49,14 +80,15 @@ export function mergeShadowBets(
       continue;
     }
 
+    const closing = pickNewerClosingFields(existing, bet);
     if (bet.status !== 'pending' && existing.status === 'pending') {
-      map.set(bet.matchId, { ...existing, ...bet });
+      map.set(bet.matchId, { ...existing, ...bet, ...closing });
     } else if (bet.status === 'pending' && existing.status === 'pending') {
-      map.set(bet.matchId, { ...bet, ...existing });
+      map.set(bet.matchId, { ...bet, ...existing, ...closing });
     } else if (bet.status === 'pending' && existing.status !== 'pending') {
-      map.set(bet.matchId, { ...bet, ...existing });
+      map.set(bet.matchId, { ...bet, ...existing, ...closing });
     } else {
-      map.set(bet.matchId, { ...existing, ...bet });
+      map.set(bet.matchId, { ...existing, ...bet, ...closing });
     }
   }
 
@@ -91,6 +123,8 @@ export interface ShadowPerformanceMetrics {
   pinnacleSampleCount: number;
   marketBrier: number | null;
   marketSampleCount: number;
+  avgClvPercent: number | null;
+  clvSampleCount: number;
   calibrationBins: ShadowCalibrationBin[];
 }
 
@@ -119,6 +153,9 @@ export function computeShadowMetrics(
   let marketBrierSum = 0;
   let marketSampleCount = 0;
 
+  let clvSum = 0;
+  let clvSampleCount = 0;
+
   const binDefs = [
     { label: '50% - 60%', minProb: 50, maxProb: 60 },
     { label: '60% - 70%', minProb: 60, maxProb: 70 },
@@ -128,6 +165,17 @@ export function computeShadowMetrics(
   const binAcc = binDefs.map((d) => ({ ...d, count: 0, wins: 0, predSum: 0 }));
 
   for (const bet of shadowBets || []) {
+    if (bet.status !== 'void') {
+      const clv =
+        typeof bet.clvPercent === 'number' && Number.isFinite(bet.clvPercent)
+          ? bet.clvPercent
+          : computeClvPercent(bet.odd, bet.pinnacleClosingOdd);
+      if (clv !== null) {
+        clvSum += clv;
+        clvSampleCount += 1;
+      }
+    }
+
     if (bet.status === 'won') {
       won += 1;
       totalProfit += Number.isFinite(bet.profit) ? bet.profit : 0;
@@ -230,6 +278,8 @@ export function computeShadowMetrics(
     pinnacleSampleCount,
     marketBrier: marketSampleCount > 0 ? round4(marketBrierSum / marketSampleCount) : null,
     marketSampleCount,
+    avgClvPercent: clvSampleCount > 0 ? Math.round((clvSum / clvSampleCount) * 100) / 100 : null,
+    clvSampleCount,
     calibrationBins,
   };
 }

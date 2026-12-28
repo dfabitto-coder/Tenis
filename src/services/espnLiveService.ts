@@ -140,7 +140,7 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
     const recentFinishedResults: FinishedMatchResult[] = [];
     const seenFinishedCompetitionIds = new Set<string>();
     const seenCompetitionsUpcoming = new Set<string>();
-    const tourneyLoadsMap = new Map<string, { matches: number; sets: number; hours: number }>();
+    const tourneyLoadsMap = new Map<string, { matches: number; sets: number; hours: number; lastMatchMs?: number }>();
     const nowTimestamp = getRealNowMs();
 
     const processEvents = (events: any[], defaultTour: string) => {
@@ -229,24 +229,28 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
               }
 
               const matchTime = new Date(c.date).getTime();
-              if (nowTimestamp - matchTime <= 3 * 24 * 60 * 60 * 1000) {
-                const sets1 = p1.linescores?.length || 2;
-                const sets2 = p2.linescores?.length || 2;
-                const totalSets = Math.max(sets1, sets2);
-                const estHours = totalSets >= 3 ? 2.5 : 1.4;
+              const validMatchMs = Number.isFinite(matchTime) && matchTime > 0 ? matchTime : undefined;
+              if (validMatchMs) {
+                const prev1 = tourneyLoadsMap.get(n1) || { matches: 0, sets: 0, hours: 0 };
+                const prev2 = tourneyLoadsMap.get(n2) || { matches: 0, sets: 0, hours: 0 };
+                const within3Days = nowTimestamp - validMatchMs <= 3 * 24 * 60 * 60 * 1000;
+                const totalSets = within3Days
+                  ? Math.max(p1.linescores?.length || 2, p2.linescores?.length || 2)
+                  : 0;
+                const estHours = within3Days ? (totalSets >= 3 ? 2.5 : 1.4) : 0;
 
-                const cur1 = tourneyLoadsMap.get(n1) || { matches: 0, sets: 0, hours: 0 };
                 tourneyLoadsMap.set(n1, {
-                  matches: cur1.matches + 1,
-                  sets: cur1.sets + totalSets,
-                  hours: cur1.hours + estHours,
+                  matches: prev1.matches + (within3Days ? 1 : 0),
+                  sets: prev1.sets + totalSets,
+                  hours: prev1.hours + estHours,
+                  lastMatchMs: Math.max(prev1.lastMatchMs || 0, validMatchMs),
                 });
 
-                const cur2 = tourneyLoadsMap.get(n2) || { matches: 0, sets: 0, hours: 0 };
                 tourneyLoadsMap.set(n2, {
-                  matches: cur2.matches + 1,
-                  sets: cur2.sets + totalSets,
-                  hours: cur2.hours + estHours,
+                  matches: prev2.matches + (within3Days ? 1 : 0),
+                  sets: prev2.sets + totalSets,
+                  hours: prev2.hours + estHours,
+                  lastMatchMs: Math.max(prev2.lastMatchMs || 0, validMatchMs),
                 });
               }
               return; // Exclude finished matches from upcoming feed
@@ -434,12 +438,16 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
       const matchState = item.state === 'in' ? 'live' : 'scheduled';
       const surface = detectSurface(item.tournamentName);
 
+      const upcomingMs = item.date ? Date.parse(item.date) : NaN;
+      const validUpcomingMs = Number.isFinite(upcomingMs) && upcomingMs > 0 ? upcomingMs : undefined;
+
       const player1 = buildRealPlayerProfile(
         item.n1,
         item.p1.athlete?.rank || undefined,
         surface,
         rankingsMap.get(item.n1.toLowerCase().trim()),
-        tourneyLoadsMap.get(item.n1)
+        tourneyLoadsMap.get(item.n1),
+        validUpcomingMs
       );
 
       const player2 = buildRealPlayerProfile(
@@ -447,7 +455,8 @@ export async function fetchUpcomingAndFinishedFromEspnDirect(
         item.p2.athlete?.rank || undefined,
         surface,
         rankingsMap.get(item.n2.toLowerCase().trim()),
-        tourneyLoadsMap.get(item.n2)
+        tourneyLoadsMap.get(item.n2),
+        validUpcomingMs
       );
 
       const sets1 = item.p1.linescores || [];

@@ -166,6 +166,29 @@ export interface YearlyMetrics {
   maxDrawdown: number; // Percentage
 }
 
+export interface SurfaceMetrics {
+  surface: string;
+  totalMatches: number;
+  totalBets: number;
+  winningBets: number;
+  betWinRate: number;
+  totalStaked: number;
+  totalProfit: number;
+  roi: number;
+  brierModel: number;
+  brierBenchmark: number;
+}
+
+export interface PlattScalingSummary {
+  a: number;
+  b: number;
+  sampleCount: number;
+  brierBefore: number;
+  brierAfter: number;
+  deltaBrier: number;
+  improved: boolean;
+}
+
 export interface BacktestReport {
   timestamp: string;
   parameters: {
@@ -195,6 +218,8 @@ export interface BacktestReport {
     sharpeRatioEstimate: number;
   };
   yearlyBreakdown: YearlyMetrics[];
+  surfaceBreakdown?: SurfaceMetrics[];
+  plattScaling?: PlattScalingSummary;
   calibrationCurve: CalibrationBin[];
   bankrollCurveSample: { matchIndex: number; date: string; bankroll: number }[];
 }

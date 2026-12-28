@@ -230,6 +230,13 @@ export class WalkForwardEngine {
     );
 
     const yearlyBreakdown = MetricsCalculator.calculateYearlyBreakdown(evaluationPredictions);
+    const surfaceBreakdown = MetricsCalculator.calculateSurfaceBreakdown(evaluationPredictions);
+    const plattScaling = MetricsCalculator.evaluatePlattScalingOutOfSample(
+      evaluationPredictions.map((p) => ({
+        predictedProb: p.p1WinProb,
+        actuallyWon: p.match.winner === p.match.player1,
+      }))
+    );
 
     const report: BacktestReport = {
       timestamp: new Date().toISOString(),
@@ -262,6 +269,8 @@ export class WalkForwardEngine {
         sharpeRatioEstimate: Math.round((overallRoi / (bettingEngine.getMaxDrawdown() || 10)) * 100) / 100,
       },
       yearlyBreakdown,
+      surfaceBreakdown,
+      plattScaling,
       calibrationCurve,
       bankrollCurveSample,
     };
