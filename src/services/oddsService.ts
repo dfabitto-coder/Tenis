@@ -801,8 +801,8 @@ export function buildMatchOddsComparison(
   const p1Implied = Math.round((1 / avgP1) * 1000) / 10;
   const p1Edge = calculateEdge(p1AppProb, avgP1);
 
-  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: p1BestOdd, edge: p1Edge }, currentRisk, currentSemaphore, true);
-  const p1Status = getBetStatus(p1Edge, p1AppProb, p1BestOdd, currentRisk, currentSemaphore, true);
+  const p1Eval = evaluateRiskProfile({ appProb: p1AppProb, odd: avgP1, edge: p1Edge }, currentRisk, currentSemaphore, true);
+  const p1Status = getBetStatus(p1Edge, p1AppProb, avgP1, currentRisk, currentSemaphore, true);
   const p1Kelly = calculateQuarterKellyStake(p1AppProb, p1StakeOdd, bankroll);
 
   const bestOptionP1: PlayerBetOption = {
@@ -823,8 +823,8 @@ export function buildMatchOddsComparison(
   const p2Implied = Math.round((1 / avgP2) * 1000) / 10;
   const p2Edge = calculateEdge(p2AppProb, avgP2);
 
-  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: p2BestOdd, edge: p2Edge }, currentRisk, currentSemaphore, true);
-  const p2Status = getBetStatus(p2Edge, p2AppProb, p2BestOdd, currentRisk, currentSemaphore, true);
+  const p2Eval = evaluateRiskProfile({ appProb: p2AppProb, odd: avgP2, edge: p2Edge }, currentRisk, currentSemaphore, true);
+  const p2Status = getBetStatus(p2Edge, p2AppProb, avgP2, currentRisk, currentSemaphore, true);
   const p2Kelly = calculateQuarterKellyStake(p2AppProb, p2StakeOdd, bankroll);
 
   const bestOptionP2: PlayerBetOption = {

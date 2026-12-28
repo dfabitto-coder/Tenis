@@ -477,5 +477,58 @@ test('isBookmakerQuoteFresh rejects stale (>6h) and missing/invalid timestamps, 
   assert.equal(disagreeComp.bestOptionP2.status, 'NO_APOSTAR');
 });
 
+test('buildMatchOddsComparison evaluates risk profile using the same consensus odd it stores and computes edge from', () => {
+  const match = makeTestMatch();
+  const isP1Fav = match.aiPrediction.predictedWinnerId === match.player1.id;
+  const favProb = match.aiPrediction.winProbability;
+  const minFavOdd = Math.round((1 / Math.max(0.15, favProb / 100 - 0.055)) * 100) / 100;
+  // Choose two close non-outlier bookies where avg is inside maxOdd (minFavOdd + 0.05),
+  // while the higher single bookie exceeds maxOdd.
+  const maxOddLimit = Math.round((minFavOdd + 0.03) * 100) / 100;
+  const lowOdd = Math.round((minFavOdd - 0.02) * 100) / 100;
+  const highOdd = Math.round((minFavOdd + 0.06) * 100) / 100; // avg = minFavOdd + 0.02 <= maxOddLimit, highOdd > maxOddLimit
+  const oppOdd = Math.round((1 / Math.max(0.15, 1.04 - 1 / minFavOdd)) * 100) / 100;
 
+  const winning50: ShadowBet[] = Array.from({ length: SHADOW_MIN_SETTLED_BETS }, (_, idx) => ({
+    matchId: `c-${idx}`,
+    playerName: 'A',
+    opponentName: 'B',
+    odd: 2.0,
+    kellyUnits: 10,
+    date: '2026-12-01T00:00:00.000Z',
+    status: idx < 30 ? 'won' : 'lost',
+    profit: idx < 30 ? 10 : -10,
+  }));
 
+  const risk = {
+    ...DEFAULT_RISK_PROFILE_SETTINGS,
+    activeMode: 'value_puro' as const,
+    valuePuro: {
+      minEdge: 4.2,
+      minOdd: 1.01,
+      maxOdd: maxOddLimit,
+    },
+  };
+
+  const comp = buildMatchOddsComparison(
+    match,
+    [
+      { key: 'pinnacle', name: 'Pinnacle', p1: isP1Fav ? lowOdd : oppOdd, p2: isP1Fav ? oppOdd : lowOdd },
+      { key: 'bet365', name: 'Bet365', p1: isP1Fav ? highOdd : oppOdd, p2: isP1Fav ? oppOdd : highOdd },
+    ],
+    true,
+    'The Odds API (2 casas)',
+    1000,
+    undefined,
+    risk,
+    DEFAULT_SEMAPHORE_THRESHOLDS,
+    undefined,
+    'the_odds_api',
+    winning50
+  );
+
+  const favOpt = isP1Fav ? comp.bestOptionP1 : comp.bestOptionP2;
+  assert.ok(favOpt.odd <= maxOddLimit, `Expected consensus odd ${favOpt.odd} <= ${maxOddLimit}`);
+  assert.equal(favOpt.satisfiesActiveProfile, true);
+  assert.equal(favOpt.status, 'APOSTAR');
+});

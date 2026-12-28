@@ -135,40 +135,59 @@ app.post('/api/tennis/ai-deep-analysis', (req: Request, res: Response) => {
     const isP1Fav = match.aiPrediction?.predictedWinnerId === p1.id;
     const fav = isP1Fav ? p1 : p2;
     const und = isP1Fav ? p2 : p1;
-    const prob = match.aiPrediction?.winProbability || 68;
-    const sets = prob >= 72 ? '2-0' : '2-1';
+    const rawProb = match.aiPrediction?.winProbability;
+    const hasProb = typeof rawProb === 'number' && Number.isFinite(rawProb);
+    const sets = hasProb ? (rawProb >= 74 ? '2-0' : '2-1') : 'N/D';
+    const fmt = (val: unknown, suffix = '') =>
+      typeof val === 'number' && Number.isFinite(val) ? `${val}${suffix}` : 'N/D';
 
-    // Rigorous statistical calculations
-    const eloDelta = fav.stats.surfaceElo - und.stats.surfaceElo;
-    const fatigueDelta = (und.stats.fatigueIndex || 25) - (fav.stats.fatigueIndex || 20);
-    const serveDelta = (fav.stats.firstServePercentage || 65) - (und.stats.firstServePercentage || 62);
-    const returnDelta = (fav.stats.secondServePointsWon || 52) - (und.stats.secondServePointsWon || 48);
+    // Real measured values only (no fabricated fallback numbers)
+    const favElo = fav.stats?.surfaceElo;
+    const undElo = und.stats?.surfaceElo;
+    const eloLine =
+      typeof favElo === 'number' && typeof undElo === 'number'
+        ? `Diferencial favorable de ${favElo - undElo > 0 ? '+' : ''}${favElo - undElo} puntos Elo frente a ${und.name}.`
+        : 'N/D (sin Elo completo para ambos jugadores).';
 
-    const analysisText = `📊 DESGLOSE ESTADÍSTICO Y MATEMÁTICO (MODELO DETERMINISTA SUPERVISADO):
+    const favFatigue = fav.stats?.fatigueIndex;
+    const undFatigue = und.stats?.fatigueIndex;
+    const fatigueImpact =
+      typeof favFatigue === 'number' && typeof undFatigue === 'number'
+        ? undFatigue - favFatigue > 0
+          ? `Ventaja de frescura de +${undFatigue - favFatigue} pts para ${fav.shortName}.`
+          : `Desgaste similar o mayor en ${fav.shortName}.`
+        : 'N/D (sin índice de fatiga real para ambos jugadores).';
+
+    const favFirstServe = fav.stats?.firstServePercentage;
+    const undFirstServe = und.stats?.firstServePercentage;
+    const favSecondReturn = fav.stats?.secondServePointsWon;
+    const undSecondReturn = und.stats?.secondServePointsWon;
+
+    const analysisText = `📊 DESGLOSE ESTADÍSTICO Y MATEMÁTICO (MODELO DETERMINISTA):
 
 1. Proyección de Victoria:
-   • Ganador Proyectado: ${fav.name} con un ${prob}% de probabilidad matemática.
-   • Marcador de Sets Estimado: ${sets} (basado en distribución de Poisson y probabilidad por set de ${(prob * 0.95).toFixed(1)}%).
-   • Margen Elo en Superficie (${match.surface}): Diferencial favorable de ${eloDelta > 0 ? '+' : ''}${eloDelta} puntos Elo frente a ${und.name}.
+   • Ganador Proyectado: ${fav.name} (${hasProb ? `${rawProb}%` : 'N/D'} de probabilidad del modelo).
+   • Marcador de Sets Estimado: ${sets}.
+   • Margen Elo en Superficie (${match.surface}): ${eloLine}
 
 2. Factor Físico, Kilometraje y Descanso:
-   • ${fav.shortName}: Índice de fatiga ${fav.stats.fatigueIndex || 22}/100 (${fav.stats.hoursOnCourtLast3Days || 2.5}h en pista acumuladas).
-   • ${und.shortName}: Índice de fatiga ${und.stats.fatigueIndex || 34}/100 (${und.stats.hoursOnCourtLast3Days || 4.2}h en pista acumuladas).
-   • Impacto en Puntos de Quiebre: ${fatigueDelta >= 0 ? `Ventaja de frescura de +${fatigueDelta} pts para ${fav.shortName}, lo que optimiza su velocidad de reacción y disminuye errores no forzados.` : `Desgaste parejo entre ambos jugadores.`}
+   • ${fav.shortName}: Índice de fatiga ${fmt(favFatigue, '/100')} (${fmt(fav.stats?.hoursOnCourtLast3Days, 'h')} en pista últimos 3 días).
+   • ${und.shortName}: Índice de fatiga ${fmt(undFatigue, '/100')} (${fmt(und.stats?.hoursOnCourtLast3Days, 'h')} en pista últimos 3 días).
+   • Balance físico: ${fatigueImpact}
 
-3. Análisis Cuantitativo de Servicio y Presión al Resto:
-   • Efectividad al 1º Saque: ${fav.shortName} (${fav.stats.firstServePercentage || 65}%) vs ${und.shortName} (${und.stats.firstServePercentage || 62}%).
-   • Presión al 2º Saque rival: ${fav.shortName} gana el ${fav.stats.secondServePointsWon || 53}% de puntos al resto vs ${und.stats.secondServePointsWon || 48}% de ${und.shortName}.
-   • Velocidad de Pista (${match.courtConditions?.paceIndex || 'Media-Rápida'} en ${match.tournament}): El coeficiente de aceleración pondera la conversión de puntos de quiebre en un +${(Math.abs(serveDelta) * 0.4).toFixed(1)}%.
+3. Servicio y Presión al Resto (solo si hay dato real):
+   • Efectividad al 1º Saque: ${fav.shortName} (${fmt(favFirstServe, '%')}) vs ${und.shortName} (${fmt(undFirstServe, '%')}).
+   • 2º Saque / Resto: ${fav.shortName} (${fmt(favSecondReturn, '%')}) vs ${und.shortName} (${fmt(undSecondReturn, '%')}).
+   • Velocidad de Pista: ${match.courtConditions?.paceIndex || 'N/D'} en ${match.tournament || 'N/D'}.
 
-4. Calibración del Algoritmo Supervisado:
-   • Vector de 15 variables ponderado mediante descenso de gradiente supervisado.
-   • Modelo 100% estadístico determinista (cero inferencias ficticias o IA generativa). Todos los cálculos se sustentan en registros reales del circuito ATP/WTA.`;
+4. Modelo Activo:
+   • Regresión logística determinista sobre variables reales disponibles (Elo, ranking, superficie, forma, H2H y carga reciente).
+   • Los campos marcados como N/D no tienen dato real medido en este corte.`;
 
     res.json({
       success: true,
       analysis: analysisText,
-      modelUsed: 'AcePredict Pure Quantitative Engine (15 Variables + Descenso de Gradiente)',
+      modelUsed: 'AcePredict Pure Quantitative Engine (Variables Reales Medidas)',
     });
   } catch (err: any) {
     res.json({

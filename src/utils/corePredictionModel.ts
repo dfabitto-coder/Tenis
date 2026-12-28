@@ -40,8 +40,9 @@ export interface CoreModelCoefficients {
 }
 
 /**
- * Empirically converged L2-regularized logistic regression coefficients (log-odds scale)
- * calibrated on ATP 2019-2023 walk-forward dataset (11,684 matches, zero bias for P1/P2 symmetry).
+ * L2-regularized logistic regression coefficients (log-odds scale, zero bias for P1/P2 symmetry).
+ * Saved backtest report (src/backtest/output/backtest_report.json, ATP 2022-2023, 5,335 matches):
+ * Brier 0.2146 vs Pinnacle 0.2019, ROI +0.2%, max drawdown 30%.
  */
 export const DEFAULT_CORE_COEFFICIENTS: CoreModelCoefficients = {
   surfaceElo: 0.493,

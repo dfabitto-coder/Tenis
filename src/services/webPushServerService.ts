@@ -1272,8 +1272,7 @@ export async function runCronCheckOddsAndNotify(options?: {
         ...rawMatch,
         aiPrediction: computeMatchPrediction(rawMatch, userWeights),
       }))
-      .sort((a, b) => b.aiPrediction.winProbability - a.aiPrediction.winProbability)
-      .slice(0, 5);
+      .sort((a, b) => b.aiPrediction.winProbability - a.aiPrediction.winProbability);
 
     for (const match of evaluatedMatches) {
 
