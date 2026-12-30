@@ -763,75 +763,8 @@ export default function App() {
     }
   }, [pushSettings]);
 
-  const isRunningScheduledCheckRef = useRef<boolean>(false);
-
-  // Precision schedule watcher while app is open
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const checkScheduledMinute = async () => {
-      if (isRunningScheduledCheckRef.current) return;
-      const curPush = pushSettingsRef.current;
-      if (curPush.enabled === false) return;
-
-      const freq = Number(curPush.checkFrequency || 3);
-      const activeHours = (curPush.checkHours || ['10:00', '16:00', '22:00']).slice(0, freq);
-      const now = new Date();
-      const curMinutes = now.getHours() * 60 + now.getMinutes();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      const scheduleVer = String(curPush.clientUpdatedAtMs || curPush.scheduleUpdatedAt || 'v1');
-
-      for (const slot of activeHours) {
-        const [hStr, mStr] = String(slot || '').trim().split(':');
-        const h = parseInt(hStr, 10);
-        const m = parseInt(mStr || '0', 10);
-        if (isNaN(h)) continue;
-        const slotMins = h * 60 + (isNaN(m) ? 0 : m);
-        const diff = curMinutes - slotMins;
-
-        if (diff >= 0 && diff <= 30) {
-          const clientSlotKey = `acepredict_slot_exec_${todayStr}_${slot}_${scheduleVer}`;
-          if (!localStorage.getItem(clientSlotKey)) {
-            isRunningScheduledCheckRef.current = true;
-            try {
-              const res = await fetch('/api/cron/check-odds?automated=1', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  automated: true,
-                  clientNowMs: Date.now(),
-                  pushSettings: curPush,
-                  riskSettings: riskSettingsRef.current,
-                  semaphoreThresholds: semaphoreThresholdsRef.current,
-                  weights: weightsRef.current,
-                  bankroll: bankrollRef.current,
-                }),
-              });
-              if (res.ok) {
-                const data = await res.json().catch(() => null);
-                if (data && data.success && !data.skippedBySchedule) {
-                  localStorage.setItem(clientSlotKey, '1');
-                  if (data.notificationsSent > 0) {
-                    showToast(
-                      ` Alerta programada (${slot}) enviada a Telegram (${data.notificationsSent} partido(s) 🟢 APOSTAR)`
-                    );
-                  }
-                }
-              }
-            } catch {
-            } finally {
-              isRunningScheduledCheckRef.current = false;
-            }
-          }
-          break;
-        }
-      }
-    };
-
-    checkScheduledMinute();
-    const timer = setInterval(checkScheduledMinute, 10 * 1000);
-    return () => clearInterval(timer);
-  }, [showToast]);
+  // Scheduled Telegram checks run strictly on the server (server.ts scheduler + external cron),
+  // never when opening the web app in a browser.
 
   // Automatic Machine-Learning Validation from finished official results across ALL predicted matches
   const autoValidateWithResults = useCallback(

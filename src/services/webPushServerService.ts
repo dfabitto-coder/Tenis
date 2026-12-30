@@ -898,9 +898,21 @@ export async function runCronCheckOddsAndNotify(options?: {
   }
 
   const cloudProfile = await loadActiveUserScheduleAndProfile();
+  const cloudPush = cloudProfile?.pushSettings || {};
+  const overridePush = options?.overridePushSettings || {};
   const pushSettings = {
-    ...(cloudProfile?.pushSettings || {}),
-    ...(options?.overridePushSettings || {}),
+    ...cloudPush,
+    ...overridePush,
+    lastExecutedSlots: {
+      ...(overridePush.lastExecutedSlots || {}),
+      ...(cloudPush.lastExecutedSlots || {}),
+    },
+    lastNotifiedMatchIds: Array.from(
+      new Set([
+        ...(cloudPush.lastNotifiedMatchIds || []),
+        ...(overridePush.lastNotifiedMatchIds || []),
+      ])
+    ).slice(0, 100),
   };
 
   let effectiveNowMs = options?.clientNowMs || getRealNowMs();
@@ -950,7 +962,11 @@ export async function runCronCheckOddsAndNotify(options?: {
       getCurrentTimeInTimeZone(userTz, effectiveNowMs);
 
     const scheduleVersion = String(
-      pushSettings.clientUpdatedAtMs || pushSettings.scheduleUpdatedAt || 'v1'
+      cloudPush.clientUpdatedAtMs ||
+        cloudPush.scheduleUpdatedAt ||
+        pushSettings.clientUpdatedAtMs ||
+        pushSettings.scheduleUpdatedAt ||
+        'v1'
     );
     const lastExecutedSlots: Record<string, string> = pushSettings.lastExecutedSlots || {};
 
@@ -1543,6 +1559,10 @@ export async function runCronCheckOddsAndNotify(options?: {
 
   // Marcar franja horaria ejecutada solo si ESPN + Odds + Telegram completaron sin error de red
   if (matchedSlot && matchedSlotToken && !oddsNetworkFailed && !telegramNetworkError) {
+    pushSettings.lastExecutedSlots = {
+      ...(pushSettings.lastExecutedSlots || {}),
+      [matchedSlot]: matchedSlotToken,
+    };
     try {
       const mergedProfile = {
         ...(cloudProfile || { syncKey: 'd.fabitto@gmail.com' }),
@@ -1557,8 +1577,18 @@ export async function runCronCheckOddsAndNotify(options?: {
   // Guardar la memoria de partidos enviados y shadowBets (incl. liquidaciones y snapshots CLV) en Upstash
   if ((newlyNotifiedIds.length > 0 || settledShadowCount > 0 || prunedGreen || clvUpdatedCount > 0) && cloudProfile) {
     if (newlyNotifiedIds.length > 0) {
-      const mergedNotified = [...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])].slice(0, 100);
-      cloudProfile.pushSettings = { ...pushSettings, lastNotifiedMatchIds: mergedNotified };
+      const mergedNotified = Array.from(
+        new Set([...newlyNotifiedIds, ...(pushSettings.lastNotifiedMatchIds || [])])
+      ).slice(0, 100);
+      cloudProfile.pushSettings = {
+        ...pushSettings,
+        lastNotifiedMatchIds: mergedNotified,
+      };
+    } else {
+      cloudProfile.pushSettings = {
+        ...(cloudProfile.pushSettings || {}),
+        lastExecutedSlots: pushSettings.lastExecutedSlots,
+      };
     }
     await saveProfileToUpstash(cloudProfile).catch(err => console.warn('Error guardando memoria en Upstash', err));
   }
